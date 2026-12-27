@@ -25,6 +25,7 @@ struct Never final
         s32 mCount = 0;
         s32 mHurts = 0; // of them, the stops that took his health (the others: it noticed him, and a kept fact broke)
         s32 mScreen = -1; // owed from beyond a passage (WayBack): the screen it was on then. Only another screen ends that, or its death: a state of the moment is long over there
+        bool IsNobody() const { return mType == ReliveTypes::eNone && mSwitch < 0 && mGuid == Guid{} && mTlv == Guid{}; } // (no answer named one)
     };
     std::vector<Stopper> mStoppers;
     bool mLookedBeyond = false;

@@ -167,8 +167,8 @@ static const u64 kSwitchKeyFactor = 31; // search: a hash mix
 // The state of a stopper now: what the game says of the object (its key), and the value of the switch it hangs on, which a lever changes
 u64 Runner::KeyOf(AskPort& game, const Never::Stopper& stopper)
 {
-    // (an object the game has not now is not changed: its screen may not be loaded; the key of its last sight stands)
-    const u64 now = game.StopperKey(stopper.mType, stopper.mGuid, stopper.mTlv);
+    // (an object the game has not now is not changed: its screen may not be loaded; the key of its last sight stands. Nor is nobody: a dead thing without an id is not him)
+    const u64 now = stopper.IsNobody() ? 0 : game.StopperKey(stopper.mType, stopper.mGuid, stopper.mTlv);
     const u64 key = now != 0 ? now : stopper.mObject;
     return stopper.mSwitch < 0 ? key : key * kSwitchKeyFactor + static_cast<u64>(game.SwitchValue(stopper.mSwitch) + 1);
 }

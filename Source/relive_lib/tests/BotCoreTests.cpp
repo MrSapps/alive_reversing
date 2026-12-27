@@ -3334,6 +3334,49 @@ TEST(BotCoreWayOn, WhatWasJustDoneIsNoWayOn)
     }
 }
 
+// He is stranded after a switch and no answer names who it was: the game may have something dead without an id, and that is not him. The never holds, he does not
+// plan the same pull again without end
+TEST(BotCoreRunner, ANeverThatNamesNobodyIsNotOverForADeadThingWithoutAnId)
+{
+    Bot::NavGraph map;
+    const BotCore::Fact switched = BotCore::SwitchIs(5, 1);
+    LookingPort port(map);
+    port.mKeyOf = [](const Guid& tlv) { return tlv == Guid{} ? BotCore::AskPort::kGoneForGood : 7u; };
+    BotCore::Offers offers;
+    BotCore::Runner runner(port, offers, [&](const BotCore::View&, BotCore::Offers& o) { o.Add<FakeAction>("Pull", BotCore::Facts{}, BotCore::Facts{switched}, 4u); });
+    runner.SetAfterwards([](const BotCore::View&) {
+        return std::vector<BotCore::Runner::Wanted>{{BotCore::Rescued(7), [](const BotCore::View&, BotCore::Offers& o) { o.Add<FakeAction>("On", BotCore::Facts{}, BotCore::Facts{BotCore::Rescued(7)}, 2u); }}};
+    });
+    port.mRespond = [](const Bot::Ask& ask, Bot::Answer& answer) {
+        answer = Bot::Answer();
+        answer.mVerdict = Bot::Verdict::ePass;
+        std::shared_ptr<Bot::Ask> then = ask.mMakeThen(nullptr);
+        ASSERT_TRUE(then);
+        answer.mThenAnswer = std::make_shared<Bot::Answer>();
+        answer.mThenAnswer->mVerdict = Bot::Verdict::eNoWay;
+        Bot::Answer::Stop stop;
+        stop.mKind = Bot::StopKind::eAbeDead;
+        answer.mThenAnswer->mStops.push_back(stop);
+        answer.mThenAnswer->mTried.push_back({0, false});
+        for (int asks = 0; then; asks++)
+        {
+            ASSERT_LT(asks, 100);
+            then = ask.mMakeThen(answer.mThenAnswer.get());
+        }
+    };
+    BotCore::View view(map);
+    view.PretendAt(BotCore::Who::Abe(), 5);
+    runner.Begin(view, {switched});
+    BotCore::Turn turn = BotCore::Turn::eAsking;
+    for (int i = 0; i < 60 && turn == BotCore::Turn::eAsking; i++)
+    {
+        turn = runner.Step(view);
+    }
+    EXPECT_TRUE(Logged(port, "STRANDED"));
+    EXPECT_FALSE(Logged(port, "is over"));
+    EXPECT_NE(runner.Why().find("no plan"), std::string::npos) << runner.Why();
+}
+
 // The last action of a goal turns a switch, and what is wanted after it kills him from there at every start: the lever is not pulled
 TEST(BotCoreRunner, ASwitchIsNotTurnedWhenItLeavesHimNoWayOn)
 {
