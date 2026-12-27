@@ -319,7 +319,8 @@ struct SaveData;
 // AO has no mood system, invisibility potion, work wheel, evil fart or
 // healing power, so those are simply absent here rather than stubbed.
 //
-// The stone he stands at is not saved: the type is, and the stone is the TLV he stands in (found again after the restore).
+// Not saved: the live mHandStone/mMovieStone/mBellsongStone pointers. The type of the stone he is using is (mHandStoneType), and
+// the stone itself is the TLV he met last (SaveStateBase::mPathTlvId): Abe::VPostRestoreFromTlv takes it from there.
 struct AbeSaveState final : public SaveStateBase
 {
     AbeSaveState()

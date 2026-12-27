@@ -1,5 +1,6 @@
 #include "stdafx_ao.h"
 #include "QuikSaveJson.hpp"
+#include "../relive_lib/data_conversion/SaveFile.hpp"
 #include "QuikSave.hpp"
 #include <nlohmann/json.hpp>
 #include <string>
@@ -131,7 +132,6 @@ void to_json(nlohmann::json& j, const Quicksave& p)
 {
     static_assert(std::is_trivially_copyable_v<AbeSaveState>, "Abe's save state is kept as its bytes");
     j = nlohmann::json{
-        {"format", "ao_quicksave"},
         {"world_info", WorldInfoToJson(p.mWorldInfo)},
         {"switch_states", SwitchesToJson(p.mSwitchStates)},
         {"objects", ObjectDataToJson(p)},
@@ -140,6 +140,7 @@ void to_json(nlohmann::json& j, const Quicksave& p)
         {"restart_path_switch_states", SwitchesToJson(p.mRestartPathSwitchStates)},
         {"restart_path_objects", ObjectDataToJson(p.mRestartPathObjectData)},
     };
+    SaveFile::AddHeader(j, SaveFile::kAoWorld);
 }
 
 void from_json(const nlohmann::json& j, Quicksave& p)
@@ -155,6 +156,7 @@ void from_json(const nlohmann::json& j, Quicksave& p)
     }
     SwitchesFromJson(j.at("restart_path_switch_states"), p.mRestartPathSwitchStates);
     ObjectDataFromJson(j.at("restart_path_objects"), p.mRestartPathObjectData);
+    p.mRestartPointOfSave = std::make_shared<RestartPoint>(p);
 }
 
 } // namespace AO

@@ -1,6 +1,6 @@
-# A world that another run of the game saved, where Abe went by another id: SCRIPT_SAVE saves one to %WORLD%, Abe's id in it (OLD_ID, as the file
-# writes it) is made NEW_ID, and SCRIPT_LOAD loads it in a new process. The links to him in the save name the new id: they find him only if he takes it.
-# Skips if there's no game data. Pass RELIVE, DATA_DIR, SCRIPT_SAVE, SCRIPT_LOAD, OLD_ID, NEW_ID and WORK_DIR.
+# A world that is loaded by another run of the game than the one that saved it: SCRIPT_SAVE saves one to %WORLD%, OLD in it is made NEW (e.g. Abe's id,
+# which is another one in another run; without OLD the file stays as it is), and SCRIPT_LOAD loads it in a new process.
+# Skips if there's no game data. Pass RELIVE, DATA_DIR, SCRIPT_SAVE, SCRIPT_LOAD, WORK_DIR and optionally OLD, NEW and GAME_ARGS.
 if (NOT DATA_DIR OR NOT EXISTS "${DATA_DIR}/relive_data")
     message("No converted game data in '${DATA_DIR}': skipping")
     return()
@@ -20,13 +20,13 @@ foreach (run SAVE LOAD)
         list(JOIN lines "\n" lines)
         message(FATAL_ERROR "${run}: relive exited with ${result}:\n${lines}")
     endif()
-    if (run STREQUAL "SAVE")
+    if (OLD AND run STREQUAL "SAVE")
         file(READ "${WORK_DIR}/world.json" world)
-        string(FIND "${world}" "${OLD_ID}" found)
+        string(FIND "${world}" "${OLD}" found)
         if (found EQUAL -1)
-            message(FATAL_ERROR "Abe has another id than ${OLD_ID} in a new game now: give the test the one he has")
+            message(FATAL_ERROR "${OLD} is not in the world: a new game is another one now, give the test what it has")
         endif()
-        string(REPLACE "${OLD_ID}" "${NEW_ID}" world "${world}")
+        string(REPLACE "${OLD}" "${NEW}" world "${world}")
         file(WRITE "${WORK_DIR}/world.json" "${world}")
     endif()
 endforeach()

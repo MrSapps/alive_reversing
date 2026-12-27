@@ -29,6 +29,7 @@
 #include "BinaryPath.hpp"
 #include "data_conversion/relive_tlvs.hpp"
 #include "GameObjects/BaseAnimatedWithPhysicsGameObject.hpp"
+#include "../AliveLibAE/ColourfulMeter.hpp"
 #include "../AliveLibAE/LCDStatusBoard.hpp"
 #include "../AliveLibAE/MainMenu.hpp"
 

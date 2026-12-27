@@ -568,6 +568,50 @@ bool ResourceManager::IsLoading()
     return !mPendingAnimations.empty() || !mPendingCams.empty() || !mPendingFg1s.empty() || !mPendingLevelPaths.empty() || !mPendingSoundFiles.empty() || !mPendingFonts.empty();
 }
 
+// A path's json as it is in the file, empty if there is none. The level the loader takes is the first with a level_info.json, and its path files
+// are next to it.
+static std::string FindPathJson(FileSystem& fs, const std::vector<std::string>& searchPaths, EReliveLevelIds level, u32 pathId, std::string& foundBase)
+{
+    for (const std::string& basePath : searchPaths)
+    {
+        FileSystem::Path pathDir = PerLvlBasePath(basePath, level);
+        FileSystem::Path levelInfo = pathDir;
+        levelInfo.Append("level_info.json");
+        if (!fs.LoadToString(levelInfo).empty())
+        {
+            foundBase = basePath;
+            FileSystem::Path pathFile = pathDir;
+            pathFile.Append(std::to_string(pathId)).Append("path.json");
+            return fs.LoadToString(pathFile);
+        }
+    }
+    return {};
+}
+
+bool ResourceManager::HasCamera(EReliveLevelIds level, s32 pathId, s32 camera)
+{
+    if (level == EReliveLevelIds::eNone || pathId < 0)
+    {
+        return false;
+    }
+    std::string foundBase;
+    const nlohmann::json whole = nlohmann::json::parse(FindPathJson(mFs, mSearchPaths, level, static_cast<u32>(pathId), foundBase), nullptr, false);
+    if (!whole.is_object() || !whole.contains("map") || !whole["map"].contains("cameras"))
+    {
+        return false;
+    }
+    for (const nlohmann::json& cam : whole["map"]["cameras"])
+    {
+        // (as the map looks for it: by its name, which is its number)
+        const std::string name = cam.value("name", std::string());
+        if (!name.empty() && std::atoi(name.c_str()) == camera)
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
 PathThrowable ResourceManager::PeekThrowable(EReliveLevelIds level, u32 pathId)
 {
     const auto key = std::make_pair(static_cast<s32>(level), pathId);
@@ -578,41 +622,21 @@ PathThrowable ResourceManager::PeekThrowable(EReliveLevelIds level, u32 pathId)
     }
 
     PathThrowable result = PathThrowable::eNone;
-    for (const auto& basePath : mSearchPaths)
+    std::string foundBase;
+    const nlohmann::json whole = nlohmann::json::parse(FindPathJson(mFs, mSearchPaths, level, pathId, foundBase), nullptr, false);
+    if (!whole.is_discarded() && whole.contains("map"))
     {
-        FileSystem::Path pathDir = PerLvlBasePath(basePath, level);
-        FileSystem::Path levelInfo = pathDir;
-        levelInfo.Append("level_info.json");
-        if (mFs.LoadToString(levelInfo).empty())
+        // Just what the throwable needs, and what the loader would add to a file from before it was there
+        nlohmann::json small = {{"game", GetGameType() == GameType::eAo ? "AO" : "AE"}, {"map", {{"path_id", pathId}}}};
+        if (whole["map"].contains("throwable"))
         {
-            continue;
+            small["map"]["throwable"] = whole["map"]["throwable"];
         }
-        // The level the loader takes is the first with a level_info.json, and its path files are next to it
-        FileSystem::Path pathFile = pathDir;
-        pathFile.Append(std::to_string(pathId)).Append("path.json");
-        const std::string text = mFs.LoadToString(pathFile);
-        if (!text.empty())
+        else if (foundBase != mModPath)
         {
-            const nlohmann::json whole = nlohmann::json::parse(text, nullptr, false);
-            if (!whole.is_discarded() && whole.contains("map"))
-            {
-                // Just what the throwable needs, and what the loader would add to a file from before it was there
-                nlohmann::json small = {{"game", GetGameType() == GameType::eAo ? "AO" : "AE"}, {"map", {{"path_id", pathId}}}};
-                if (whole["map"].contains("throwable"))
-                {
-                    small["map"]["throwable"] = whole["map"]["throwable"];
-                }
-                else
-                {
-                    if (basePath != mModPath)
-                    {
-                        PathMeta::UpgradePathByFolderName(small, LvlDirName(level));
-                    }
-                }
-                result = PathThrowableFromString(small["map"].value("throwable", std::string("none")), "A path");
-            }
+            PathMeta::UpgradePathByFolderName(small, LvlDirName(level));
         }
-        break;
+        result = PathThrowableFromString(small["map"].value("throwable", std::string("none")), "A path");
     }
     mPeekedThrowables[key] = result;
     return result;

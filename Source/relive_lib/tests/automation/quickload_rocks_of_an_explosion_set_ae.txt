@@ -1,0 +1,37 @@
+# AE: the rocks that fall while the Mines blow up are still falling after a quick load. A save had them, but a load put back only those the camera
+# makes from the map: one that an explosion set had made was gone.
+# (Mines path 6: three switches start the countdown of 450 frames, and each is counted by the meter of its screen. Here it is one switch and one screen,
+# which Abe leaves and comes back to: the meter counts it anew. Then a rock falls every 10 frames.)
+timeout 400
+start mines 6 6 1625 875
+wait_until in_game
+invincible
+wait_frames 20
+switch 167 1
+wait_frames 5
+switch 167 0
+hold left 75
+wait_until camera mines 6 5
+wait_frames 5
+hold right 75
+wait_until camera mines 6 6
+wait_frames 5
+switch 167 1
+wait_frames 5
+switch 167 0
+hold left 75
+wait_until camera mines 6 5
+wait_frames 5
+hold right 75
+wait_until camera mines 6 6
+wait_frames 5
+switch 167 1
+wait_frames 480
+restore_check 15
+wait_frames 7
+restore_check 15
+wait_frames 7
+restore_check 15
+expect_restore_checks
+expect_objects eExplosionSet 1
+quit

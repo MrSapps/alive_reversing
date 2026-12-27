@@ -555,6 +555,8 @@ SET(data_conversion_src
     data_conversion/data_conversion.cpp
     data_conversion/file_system.hpp
     data_conversion/file_system.cpp
+    data_conversion/SaveFile.hpp
+    data_conversion/SaveFile.cpp
     data_conversion/AutoFile.hpp
     data_conversion/AutoFile.cpp
     data_conversion/AnimationConverter.hpp
@@ -1266,6 +1268,7 @@ export(TARGETS relive_lib FILE relive_lib.cmake)
 # GetGameAutoPlayer()) and to the real ALIVE_FATAL (which pulls in Sys_MessageBox/windowing) -
 # tests/TestStubs.cpp provides minimal link-time-only stand-ins for exactly those, since none of
 # these tests exercise those code paths at runtime.
+# (The bot's tests are in core_tests, whose main says which game they are of.)
 add_executable(relive_lib_tests
     tests/FileSystemTests.cpp
     tests/IniFileTests.cpp
@@ -1273,17 +1276,12 @@ add_executable(relive_lib_tests
     tests/CommandLineParserTests.cpp
     tests/CommandLineOptionsTests.cpp
     tests/AutomationTests.cpp
-    tests/BotOracleTests.cpp
-    tests/BotCoreTests.cpp
-    tests/BotCoreWayTests.cpp
-    tests/BotCoreLiveTests.cpp
-    tests/BotCoreThrowTests.cpp
-    tests/BotSligPilotTests.cpp
-    tests/BotTestsShared.hpp
     tests/BinaryPathTests.cpp
     tests/GridSnapTests.cpp
+    tests/SerializedObjectDataTests.cpp
     tests/PlacementTests.cpp
     tests/DataDrivenTests.cpp
+    tests/SaveFileTests.cpp
     tests/LcdLayoutTests.cpp
     tests/MeterLayoutTests.cpp
     tests/LightLayoutTests.cpp

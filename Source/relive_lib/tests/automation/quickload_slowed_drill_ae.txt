@@ -1,0 +1,12 @@
+# AE: a drill that its lever has slowed goes on slowly after a quick load. The save did not have the speed of the stroke it is in: after the load it
+# finished that stroke at full speed, and with no pause after it.
+timeout 200
+start brewery 12 2 1050 332
+wait_until in_game
+invincible
+wait_frames 20
+switch 104 1
+wait_frames 90
+restore_check 60
+expect_restore_checks
+quit

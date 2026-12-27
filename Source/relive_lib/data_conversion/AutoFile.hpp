@@ -74,7 +74,8 @@ public:
 
     long FileSize();
 
-    void Close();
+    // False if what was written didn't all get there
+    bool Close();
 
 private:
     AutoFILE(FILE* file, bool isWriter, bool autoFlushFile);

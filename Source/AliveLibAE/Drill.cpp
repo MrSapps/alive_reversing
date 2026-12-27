@@ -153,11 +153,7 @@ void Drill::CreateFromSaveState(SerializedObjectData& pData, ResourceManager& re
         }
     }
 
-    pDrill->mMotion.Restore(static_cast<DrillMotion::State>(pState->mState), pState->mOffTimer, pState->mXYOff.fpValue);
-    if (pState->mStrokeSaved)
-    {
-        pDrill->mMotion.RestoreStroke(pState->mStrokeSpeedRaw, pState->mStrokeOnOffSpeed);
-    }
+    pDrill->mMotion.Restore(static_cast<DrillMotion::State>(pState->mState), pState->mOffTimer, pState->mXYOff.fpValue, pState->mStrokeOnOffSpeed);
     // The saved start state: a save with it keeps what it was; the rest were made from the switch the moment it was loaded
     if (pState->mToggleStartStateSaved)
     {
@@ -338,9 +334,7 @@ void Drill::VGetSaveState(SerializedObjectData& pSaveBuffer)
     data.mXYOff.fpValue = mMotion.OffsetRaw();
     data.mToggleStartStateSaved = true;
     data.mToggleStartState_StartOn = mMotion.ToggleStartOn();
-    data.mStrokeSaved = true;
-    data.mStrokeOnOffSpeed = mMotion.OnOffSpeed();
-    data.mStrokeSpeedRaw = mMotion.CurrentSpeedRaw();
+    data.mStrokeOnOffSpeed = mMotion.StrokeOnOffSpeed();
     pSaveBuffer.Write(data);
 }
 

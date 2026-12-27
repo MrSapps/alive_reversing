@@ -1,0 +1,15 @@
+# AO: a quick save made while Abe jumps into a bird portal, and loaded. The save did not say which portal he was jumping into: after the load he
+# still held the one of before the load, whose memory was freed.
+timeout 200
+start monsaic_lines 6 7 4500 318 half
+wait_frames 45
+hold chant 100
+hold right+run 36
+hold right+run+hop 8
+wait_frames 6
+quicksave
+wait_frames 2
+quickload
+wait_frames 30
+expect_objects eAbe 1
+quit
