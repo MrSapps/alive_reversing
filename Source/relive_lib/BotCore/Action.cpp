@@ -28,6 +28,7 @@
 #include "Exoddus/Vanish.hpp"
 #include "Exoddus/WalkIn.hpp"
 #include "Exoddus/RideTo.hpp"
+#include "Exoddus/RunOut.hpp"
 #include "Exoddus/TeleportTo.hpp"
 #include "Exoddus/Fly.hpp"
 #include "Exoddus/LeaveFart.hpp"
@@ -147,6 +148,7 @@ static void FindInExoddus(const View& view, Offers& offers)
     SetItOn::Find(view, offers);
     HangAside::Find(view, offers);
     GoUnseen::Find(view, offers);
+    RunOut::Find(view, offers);
     RideTo::Find(view, offers);
     TeleportTo::Find(view, offers);
     Fly::Find(view, offers);
