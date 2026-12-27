@@ -53,6 +53,8 @@ public:
     const BaseAliveGameObject* WhomAChantTakes() const override;
     FlownAt Flown() const override; // (Ae/AeFliers.cpp)
     AirRoom AirRoomOf(bool fart) const override;
+    bool MudokonsStopAtLowCeilings() const override { return false; }
+    bool CountsTheMinesBehind() const override { return false; }
     s32 GlukkonJump() const override; // (Ae/AeGlukkons.cpp)
     HeldBody Held() const override; // (Ae/AeBodies.cpp)
     void Probe(GameNote& note) const override;

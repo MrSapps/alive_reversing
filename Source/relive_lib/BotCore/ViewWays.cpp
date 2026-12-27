@@ -1,3 +1,4 @@
+#include "../Bot/World/GameSide.hpp"
 #include "View.hpp"
 #include "Line.hpp"
 #include "PortalWay.hpp"
@@ -134,7 +135,7 @@ Facts View::ShutGatesOn(Cell from, const std::vector<Cell>& to) const
     // (the way of one that follows: it walks, falls off a floor's end and rides; it jumps nothing, so no jump over the gate is its way round it)
     const Bot::NavGraph::EdgeCost any = LineCost(false, true);
     const auto follows = [&any](const Bot::NavEdge& edge) {
-        const bool goes = edge.mKind == Bot::EdgeKind::eWalk || edge.mKind == Bot::EdgeKind::eFall || edge.mKind == Bot::EdgeKind::eLift;
+        const bool goes = edge.mKind == Bot::EdgeKind::eWalk || edge.mKind == Bot::EdgeKind::eFall || edge.mKind == Bot::EdgeKind::eLift || (edge.mKind == Bot::EdgeKind::eRoll && !Bot::GameSide::Now().MudokonsStopAtLowCeilings());
         return goes ? any(edge) : kNoLine;
     };
     s32 total = 0;

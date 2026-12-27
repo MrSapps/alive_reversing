@@ -1,4 +1,5 @@
 #include "Drops.hpp"
+#include "../Bot/World/GameSide.hpp"
 #include "../Collisions.hpp"
 #include <algorithm>
 #include <cstdlib>
@@ -13,7 +14,7 @@ static const s32 kScreenAt = 5;  // search: a point above the floor line, on the
 // (not where he has to roll: a Mudokon stops for the low ceiling as for a wall, Mudokon's WallHit at the height of its head)
 static bool AFollowerGoes(Bot::EdgeKind kind)
 {
-    return kind == Bot::EdgeKind::eWalk || kind == Bot::EdgeKind::eLift;
+    return kind == Bot::EdgeKind::eWalk || kind == Bot::EdgeKind::eLift || (kind == Bot::EdgeKind::eRoll && !Bot::GameSide::Now().MudokonsStopAtLowCeilings());
 }
 
 std::vector<s32> Drops::Stretches(const Bot::NavGraph& map, bool underLowCeilings)

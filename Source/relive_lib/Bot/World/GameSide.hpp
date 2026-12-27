@@ -190,6 +190,10 @@ public:
     }
     // What the beast he rides eats at now and hears nobody for (Oddysee's Elum at its honey; null: it does not)
     virtual const BaseGameObject* WhatHoldsTheMount() const { return nullptr; }
+    // Where he has to roll a Mudokon stops as at a wall (Oddysee: Mudokon's WallHit at the height of its head)
+    virtual bool MudokonsStopAtLowCeilings() const { return true; }
+    // A plan that does away with a mine on his way reckons with those behind it at once (Oddysee, with few to throw at them), else with the next one when he has come to it
+    virtual bool CountsTheMinesBehind() const { return true; }
     // How far across a held Glukkon's jump carries it at full scale (0: the game has none)
     virtual s32 GlukkonJump() const
     {

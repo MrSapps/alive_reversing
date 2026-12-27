@@ -536,10 +536,8 @@ StateHash StateHash::Compute(BaseMap& map, bool perPart)
         {
             h.Add(gRescuedMudokons);
             h.Add(gKilledMudokons);
-            h.Add(gZulagNumber);
-            h.Add(gMudokonsInArea);
-            h.Add(gTotalMeterBars);
-            h.Bytes(gSavedKilledMudsPerZulag.mData, sizeof(gSavedKilledMudsPerZulag.mData));
+            // (not the counts of a level, gSavedKilledMudsPerZulag, gZulagNumber, gMudokonsInArea and gTotalMeterBars: a load that changes the level leaves them as that
+            // level begins, not as they were saved)
         }
         addPart("tally", h.Value());
     }
