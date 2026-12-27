@@ -97,6 +97,7 @@ private:
 
     // The world of a saved game being loaded, see PendBlyData
     std::vector<u8> mPendingBlyData;
+    std::vector<s16> mPendingLiftNumbers;
 
     // Handle_PathTransition's state kept while its camera change waits
     bool mPathTransitionFromTlv = false;
@@ -113,7 +114,7 @@ public:
     std::vector<BinaryPath*> PathsInIdOrder();
     void SaveBlyData(u8* pSaveBuffer, u32 bufferSize);
     // Puts the world of a loaded saved game back at its camera change, once the level's paths are loaded
-    void PendBlyData(const u8* pSaveData, u32 dataSize);
+    void PendBlyData(const u8* pSaveData, u32 dataSize, const std::vector<s16>& liftNumbers);
 
     s16 mMapChanged = 0;
 

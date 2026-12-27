@@ -554,6 +554,13 @@ add_test(NAME automation_quickload_wall_of_a_ball_stopper_ao
         -DSCRIPT=${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/quickload_wall_of_a_ball_stopper_ao.txt
         -P ${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/run_automation.cmake)
 
+# AO: a lever finds the lift it has sent to another floor after a quick load and after a load of a saved game
+add_test(NAME automation_quickload_lift_called_down_ao
+    COMMAND ${CMAKE_COMMAND}
+        -DRELIVE=$<TARGET_FILE:relive> -DDATA_DIR=${RELIVE_AO_DATA_DIR} -DGAME_ARGS=-AO
+        -DSCRIPT=${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/quickload_lift_called_down_ao.txt
+        -P ${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/run_automation.cmake)
+
 # AE: a quick load does nothing while nothing is quick saved
 add_test(NAME automation_quickload_nothing_saved_ae
     COMMAND ${CMAKE_COMMAND}

@@ -13,6 +13,7 @@
 
 #include <gtest/gtest.h>
 #include <chrono>
+#include <cstring>
 #include <fstream>
 #include <memory>
 
@@ -60,6 +61,42 @@ static SaveFile::Problem ReadAo(const std::string& text, SaveFile::Unversioned u
     const SaveFile::Problem problem = AO::SaveGame::ReadText(text, unversioned, *save);
     EXPECT_EQ(save->mRescuedMudokons, problem == SaveFile::Problem::eNone ? 12 : 77);
     return problem;
+}
+
+// The numbers of the lift points are behind the flags, and a save from before they were kept loads without them
+TEST(SaveFile, KeepsTheNumbersOfTheLifts)
+{
+    auto save = std::make_unique<Quicksave>();
+    save->mWorldInfo.mLevel = EReliveLevelIds::eMines;
+    save->mWorldInfo.mPath = 4;
+    save->mObjectBlyData.WriteU32(1);
+    save->mObjectBlyData.WriteU8(3);
+    save->mObjectBlyData.WriteU8(5);
+    save->mObjectBlyData.Write<s16>(30);
+    save->mObjectBlyData.Write<s16>(-2);
+    nlohmann::json j;
+    to_json(j, *save);
+    EXPECT_EQ(j.at("lift_numbers"), nlohmann::json::array({30, -2}));
+
+    auto read = std::make_unique<Quicksave>();
+    ASSERT_EQ(QuikSave::ReadText(j.dump(), SaveFile::Unversioned::eRefuse, *read), SaveFile::Problem::eNone);
+    ASSERT_EQ(read->mObjectBlyData.Size(), save->mObjectBlyData.Size());
+    EXPECT_EQ(std::memcmp(read->mObjectBlyData.Data(), save->mObjectBlyData.Data(), save->mObjectBlyData.Size()), 0);
+
+    j.erase("lift_numbers");
+    ASSERT_EQ(QuikSave::ReadText(j.dump(), SaveFile::Unversioned::eRefuse, *read), SaveFile::Problem::eNone);
+    EXPECT_EQ(read->mObjectBlyData.Size(), 6u);
+
+    auto aoSave = std::make_unique<AO::SaveData>();
+    aoSave->mLiftNumbers = {30, 0};
+    nlohmann::json ao;
+    AO::to_json(ao, *aoSave);
+    auto aoRead = std::make_unique<AO::SaveData>();
+    ASSERT_EQ(AO::SaveGame::ReadText(ao.dump(), SaveFile::Unversioned::eRefuse, *aoRead), SaveFile::Problem::eNone);
+    EXPECT_EQ(aoRead->mLiftNumbers, aoSave->mLiftNumbers);
+    ao.erase("lift_numbers");
+    ASSERT_EQ(AO::SaveGame::ReadText(ao.dump(), SaveFile::Unversioned::eRefuse, *aoRead), SaveFile::Problem::eNone);
+    EXPECT_TRUE(aoRead->mLiftNumbers.empty());
 }
 
 static std::string Without(nlohmann::json j, const char* key)
@@ -134,8 +171,8 @@ TEST(SaveFile, EveryFieldIsRequired)
     const nlohmann::json ao = AoSave();
     for (const auto& item : ao.items())
     {
-        // (without its format it is one from nowhere, and Abe carries nothing)
-        if (item.key() != "format" && item.key() != "version")
+        // (without its format it is one from nowhere, and Abe carries nothing; one from before the lifts' numbers were kept has none)
+        if (item.key() != "format" && item.key() != "version" && item.key() != "lift_numbers")
         {
             EXPECT_EQ(ReadAo(Without(ao, item.key().c_str())), SaveFile::Problem::eDamaged) << item.key();
         }

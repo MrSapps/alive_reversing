@@ -574,6 +574,10 @@ static bool CheckCommand(const Automation::Command& command, std::string& error)
         return expectArgs(0, "checkpoint");
     }
 
+    if (name == "expect_object_near")
+    {
+        return expectArgs(4, "expect_object_near <type> <x> <y> <range>") && expectNumber(command.mArgs[1], -100000) && expectNumber(command.mArgs[2], -100000) && expectNumber(command.mArgs[3], 0);
+    }
     if (name == "expect_abe_near")
     {
         return expectArgs(3, "expect_abe_near <x> <y> <range>") && expectNumber(command.mArgs[0], -100000) && expectNumber(command.mArgs[1], -100000) && expectNumber(command.mArgs[2], 0);
@@ -1650,6 +1654,32 @@ bool Automation::RunCommand(const Command& command, BaseMap& map, bool betweenFr
         {
             Fail(command, "expected " + args[1] + " " + args[0] + ", found " + std::to_string(count));
         }
+        return true;
+    }
+
+    if (name == "expect_object_near")
+    {
+        std::string found;
+        for (s32 i = 0; i < gBaseAliveGameObjects->Size(); i++)
+        {
+            const BaseAliveGameObject* pObj = gBaseAliveGameObjects->ItemAt(i);
+            if (!pObj)
+            {
+                break;
+            }
+            if (pObj->GetDead() || args[0] != TypeName(pObj->Type()))
+            {
+                continue;
+            }
+            const s32 x = FP_GetExponent(pObj->mXPos);
+            const s32 y = FP_GetExponent(pObj->mYPos);
+            if (std::abs(x - std::stoi(args[1])) <= std::stoi(args[3]) && std::abs(y - std::stoi(args[2])) <= std::stoi(args[3]))
+            {
+                return true;
+            }
+            found += " " + std::to_string(x) + ", " + std::to_string(y) + ";";
+        }
+        Fail(command, "no " + args[0] + " is near " + args[1] + ", " + args[2] + ", they are at:" + (found.empty() ? " (none)" : found));
         return true;
     }
 

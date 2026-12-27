@@ -296,6 +296,10 @@ public:
     // struct definitions both engines use.
     void SaveQuicksaveBlyData(SerializedObjectData& pSaveBuffer);
     void RestoreQuicksaveBlyData(SerializedObjectData& pSaveData);
+    // The numbers of the loaded paths' lift points. A lift gives the floor it stops at its own number, and a lever finds the lift
+    // that is made there later by it, so a save has them too (one from before has none: they stay as they were loaded)
+    std::vector<s16> LiftNumbers();
+    void RestoreLiftNumbers(const std::vector<s16>& numbers);
 
     // --- Data members ---
 

@@ -124,7 +124,7 @@ void SaveGame::LoadFromMemory(SaveData* pData, s32 bKillObjects, BaseMap& map)
     gAbe->StartLoadedSaveSpawn(*pData, pData == &gSaveBuffer);
 
     // The switches and what the level's TLVs made, put back when the save's camera loads
-    static_cast<Map&>(map).PendBlyData(pData->field_2B0_pSaveBuffer, sizeof(pData->field_2B0_pSaveBuffer));
+    static_cast<Map&>(map).PendBlyData(pData->field_2B0_pSaveBuffer, sizeof(pData->field_2B0_pSaveBuffer), pData->mLiftNumbers);
 
     if (pData->mDeathGasTimer)
     {
@@ -299,6 +299,7 @@ void SaveGame::SaveToMemory(SaveData* pSaveData, BaseMap& map)
     }
     pSaveData->mCurrentControllerIdx = Input().CurrentController() == InputObject::PadIndex::First ? 0 : 1;
     static_cast<Map&>(map).SaveBlyData(pSaveData->field_2B0_pSaveBuffer, sizeof(pSaveData->field_2B0_pSaveBuffer));
+    pSaveData->mLiftNumbers = map.LiftNumbers();
 }
 
 

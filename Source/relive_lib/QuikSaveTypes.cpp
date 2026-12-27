@@ -42,6 +42,54 @@ static std::vector<relive::Path_TLV*> TlvsOfASave(BaseMap& map)
     return tlvs;
 }
 
+static std::vector<relive::Path_LiftPoint*> LiftPointsOf(BaseMap& map)
+{
+    std::vector<relive::Path_LiftPoint*> points;
+    for (auto& binaryPath : map.GetLoadedPaths())
+    {
+        for (auto& cam : binaryPath->GetCameras())
+        {
+            for (auto& pTlv : cam->mTlvs.mTlvs)
+            {
+                if (pTlv->mTlvType == ReliveTypes::eLiftPoint)
+                {
+                    points.push_back(static_cast<relive::Path_LiftPoint*>(pTlv.get()));
+                }
+            }
+        }
+    }
+    return points;
+}
+
+std::vector<s16> BaseMap::LiftNumbers()
+{
+    std::vector<s16> numbers;
+    for (const relive::Path_LiftPoint* pPoint : LiftPointsOf(*this))
+    {
+        numbers.push_back(pPoint->mLiftPointId);
+    }
+    return numbers;
+}
+
+void BaseMap::RestoreLiftNumbers(const std::vector<s16>& numbers)
+{
+    if (numbers.empty())
+    {
+        // A save from before they were kept
+        return;
+    }
+    const std::vector<relive::Path_LiftPoint*> points = LiftPointsOf(*this);
+    if (points.size() != numbers.size())
+    {
+        LOG_WARNING("Save data has the numbers of %d lift points, the loaded paths have %d", static_cast<s32>(numbers.size()), static_cast<s32>(points.size()));
+        return;
+    }
+    for (std::size_t i = 0; i < points.size(); i++)
+    {
+        points[i]->mLiftPointId = numbers[i];
+    }
+}
+
 void BaseMap::SaveQuicksaveBlyData(SerializedObjectData& pSaveBuffer)
 {
     pSaveBuffer.WriteRewind();
@@ -61,6 +109,10 @@ void BaseMap::SaveQuicksaveBlyData(SerializedObjectData& pSaveBuffer)
             flags.Clear(relive::TlvFlags::eBit2_Destroyed);
         }
         WriteFlags(pSaveBuffer, pTlv, flags);
+    }
+    for (const s16 number : LiftNumbers())
+    {
+        pSaveBuffer.Write(number);
     }
 }
 
@@ -97,4 +149,12 @@ void BaseMap::RestoreQuicksaveBlyData(SerializedObjectData& pSaveData)
             mRestoredResetTlvs.push_back(pTlv);
         }
     }
+
+    pSaveData.SkipRead((flagsTotal - static_cast<u32>(tlvs.size())) * 2);
+    std::vector<s16> numbers;
+    while (pSaveData.CanRead())
+    {
+        numbers.push_back(*pSaveData.ReadTmpPtr<s16>());
+    }
+    RestoreLiftNumbers(numbers);
 }

@@ -301,6 +301,7 @@ inline void to_json(nlohmann::json& j, const SaveData& p)
         {"death_gas_timer", p.mDeathGasTimer},
         {"current_controller_idx", p.mCurrentControllerIdx},
         {"save_buffer", p.field_2B0_pSaveBuffer},
+        {"lift_numbers", p.mLiftNumbers},
     };
     SaveFile::AddHeader(j, SaveFile::kAoSave);
     // What the count is of, written when something is carried (a save from before has none: it is the path's)
@@ -384,6 +385,7 @@ inline void from_json(const nlohmann::json& j, SaveData& p)
         throw std::length_error("save_buffer has " + std::to_string(j.at("save_buffer").size()) + " bytes");
     }
     j.at("save_buffer").get_to(p.field_2B0_pSaveBuffer);
+    p.mLiftNumbers = j.value("lift_numbers", std::vector<s16>{});
 }
 
 
