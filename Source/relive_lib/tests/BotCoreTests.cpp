@@ -7411,6 +7411,31 @@ TEST_P(BotCoreFromAnotherPlace, EverythingIsTriedAgain)
     EXPECT_TRUE(std::any_of(port.mLogs.begin() + static_cast<std::ptrdiff_t>(before), port.mLogs.end(), [saves](const std::string& line) { return line.find(saves ? "ask Rescue 7" : "ask Out 0") != std::string::npos; })) << AllOf(port);
 }
 
+// It moves somebody out of his way, and he stands where he stood
+class FakeRoom final : public FakeAction
+{
+public:
+    explicit FakeRoom(BotCore::Facts changes) : FakeAction("Walk it off", {}, std::move(changes), 3u) {}
+    bool OnlyMakesRoom() const override { return true; }
+};
+
+// A lever is pulled where a way on from it was seen: that a creature could be walked off from there is none (Mudanchee's sixth vault: he shut a gate again for that, and the Scrab
+// that was to clear the way behind it was beyond it)
+TEST(BotCoreRunner, WhatOnlyMakesRoomIsNoWayOn)
+{
+    Bot::NavGraph map;
+    LookingPort port(map);
+    BotCore::Offers offers;
+    const BotCore::Runner::Finder none = [](const BotCore::View&, BotCore::Offers&) {};
+    BotCore::Runner runner(port, offers, none);
+    for (const bool room : {true, false})
+    {
+        const BotCore::Runner::Finder find = [room](const BotCore::View&, BotCore::Offers& o) { room ? o.Add<FakeRoom>(BotCore::Facts{BotCore::Rescued(7)}) : o.Add<FakeAction>("On", BotCore::Facts{}, BotCore::Facts{BotCore::Rescued(7)}, 2u); };
+        BotCore::WayOn on(port, {{BotCore::Rescued(7), find}}, runner, {"Pull"}, false, -1);
+        EXPECT_EQ(on.Next(nullptr) == nullptr, room);
+    }
+}
+
 // The first way out has no plan where he comes in. On the way to the second he comes down where there is no way back from, and it fails there: the first is tried from there
 // before he is stuck (Mudanchee's fourth vault: through the door of the first half, given up for the second half's lever that he had no way to before it)
 TEST(BotCoreOwner, AWayOutGivenUpWhereHeCanNotGetBackToIsTriedAgain)

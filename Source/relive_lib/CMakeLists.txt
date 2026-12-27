@@ -870,6 +870,7 @@ SET(relive_lib_src
     BotCore/Exoddus/RunOut.cpp
     BotCore/Exoddus/BeastErrand.cpp
     BotCore/Exoddus/PutAway.cpp
+    BotCore/Exoddus/WalkOff.cpp
     BotCore/Exoddus/SetItOn.cpp
     BotCore/Exoddus/GlukkonWays.cpp
     BotCore/Exoddus/GlukkonErrand.cpp
