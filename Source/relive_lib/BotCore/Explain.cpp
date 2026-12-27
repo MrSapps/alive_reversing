@@ -29,7 +29,7 @@ static std::string NamesOfWhatChanges(const Fact& fact, const std::vector<Never>
     return out.empty() ? "" : " [" + out + "]";
 }
 
-// "fact needs ...": the first action that makes it and the first of its needs that is not true and has no way, recursively
+// "fact needs ...": every action that makes it and each of its needs that is not true, recursively
 static void Walk(const View& view, const std::vector<Bot::Goap::Action>& actions, const Fact& fact, s32 depth, std::set<u64>& seen, const std::vector<Never>& nevers, std::string& out)
 {
     const u64 key = (static_cast<u64>(fact.mKey) << kWordBits) | static_cast<u32>(fact.mValue);
@@ -55,7 +55,6 @@ static void Walk(const View& view, const std::vector<Bot::Goap::Action>& actions
             {
                 out += "; " + FactText(fact) + " <- " + action.mName + " needs " + FactText(need);
                 Walk(view, actions, need, depth + 1, seen, nevers, out);
-                break;
             }
         }
     }

@@ -252,6 +252,7 @@ private:
     std::vector<bool> mDovesMind; // by cell: in it he scares the doves of a portal that is not used up
     std::vector<s32> mGoneFeatures; // the map's things that are gone now (ViewWays.cpp)
     void NoteThrowing(const Bot::World& world, const Bot::AbeState& abe);
+    void NoteWhatIsOut(const Bot::World& world);
     void NoteThrowPlaces();
     std::vector<Cell> CellsToThrow(Place place) const;
     void NoteMudokon(const Bot::World& world, const Bot::NavGraph& map, const Bot::Entity& e);

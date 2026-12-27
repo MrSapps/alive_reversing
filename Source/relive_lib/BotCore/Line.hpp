@@ -48,6 +48,7 @@ struct Step final
     bool mHasListener = false; // eSay: said to this Mudokon, which must wait for a word first (an Until before the key)
     u32 mListener = 0;
     Fact mFact;          // eUntil
+    Facts mWhile;        // eHoldUntil of a Slig: the key is let go too as soon as one of these is no longer so
     s32 mMaxFrames = kUntilCap;
     s32 mEdge = -1;      // eEdge: the index into the map's edges; eHoldUntil: that of the drop he rolls off by
     s32 mFrames = 0;     // eHold: the frames the key is held
@@ -69,6 +70,7 @@ struct Step final
     static Step Hold(u32 bits, s32 frames);
     static Step Until(const Fact& fact, s32 maxFrames = kUntilCap);
     static Step HoldUntil(u32 bits, const Fact& fact, s32 maxFrames = kUntilCap);
+    static Step HoldWhile(u32 bits, const Facts& facts, const Fact& until);
     static Step Edge(s32 edgeIndex, bool runsOn = false);
 };
 
@@ -89,6 +91,7 @@ Bot::Prim RunJumpOf(const Bot::NavEdge& edge, bool ridden);
 // The steps of one edge, each kind its own and all ending with Until (or HoldUntil) he stands in the edge's far cell
 std::vector<Bot::LineStep> EdgeSteps(const Bot::NavEdge& edge, const Bot::NavNode& to, const LiveFact& live);
 std::vector<Bot::LineStep> ToAskLine(Who who, const Line& line, const Bot::NavGraph& map, const LiveFact& live);
+std::function<bool()> SoOrNoLonger(const Fact& so, const Facts& others, const std::function<std::function<bool()>(const Fact&)>& live); // (LiveFacts.cpp)
 
 // The walk is the step on to the cell where the other edge leaves the floor, from the side of it he stood on (WayLine.cpp)
 bool CameAlong(const Bot::NavGraph& map, const Bot::NavEdge& walk, const Bot::NavEdge& off, Cell stood);

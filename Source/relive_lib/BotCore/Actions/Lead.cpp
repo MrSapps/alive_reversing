@@ -1,7 +1,6 @@
 #include "Lead.hpp"
 #include "../Line.hpp"
 #include <algorithm>
-#include <set>
 
 namespace BotCore {
 
@@ -145,6 +144,23 @@ static s32 CostTo(const View& view, const Mudokon& mud, const Portal& portal)
     return cost;
 }
 
+// (a wall may part the cells he chants from: the Mudokon has to be on the floor of one of them, whichever. Or it is on another ledge the portal takes one from: its own, when that is so
+// short that the doves mind him everywhere on it and he chants from the next)
+std::set<s32> Lead::FloorsItIsLedOn(const View& view, const Mudokon& mud, const Portal& portal)
+{
+    std::set<s32> floors;
+    for (const Cell cell : portal.mChantCells)
+    {
+        floors.insert(mud.mCell < 0 ? 0 : view.StretchOf(cell));
+    }
+    const s32 its = view.StretchOf(mud.mCell);
+    if (mud.mCell >= 0 && std::any_of(portal.mTakesFrom.begin(), portal.mTakesFrom.end(), [&view, its](Cell cell) { return view.StretchOf(cell) == its; }))
+    {
+        floors.insert(its);
+    }
+    return floors.empty() ? std::set<s32>{0} : floors;
+}
+
 void Lead::Find(const View& view, Offers& offers)
 {
     for (const Mudokon& mud : view.Mudokons())
@@ -156,14 +172,8 @@ void Lead::Find(const View& view, Offers& offers)
         for (const Portal& portal : view.Portals())
         {
             const s32 cost = CostTo(view, mud, portal);
-            // (a wall may part the cells he chants from: the Mudokon has to be on the floor of one of them, whichever)
-            std::set<s32> stretches;
-            for (const Cell cell : portal.mChantCells)
-            {
-                stretches.insert(mud.mCell < 0 ? 0 : view.StretchOf(cell));
-            }
             const Facts gates = view.ShutGatesOn(mud.mCell, portal.mChantCells);
-            for (const s32 stretch : stretches.empty() ? std::set<s32>{0} : stretches)
+            for (const s32 stretch : FloorsItIsLedOn(view, mud, portal))
             {
                 offers.Add<Lead>(mud.mId, portal.mId, true, cost, stretch, gates);
                 offers.Add<Lead>(mud.mId, portal.mId, false, cost, stretch, gates);

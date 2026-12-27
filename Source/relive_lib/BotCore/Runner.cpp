@@ -206,7 +206,8 @@ Turn Runner::Step(const View& view)
     }
     const Action& action = *mOffers.All()[static_cast<std::size_t>(mPlan.mSteps[mAt])];
     const Facts changes = Observable(action.Changes()); // (none: it changes a creature, which nothing here can show)
-    if (!changes.empty() && view.AreTrue(changes))
+    // (what turns a creature away is planned for just that, which nothing here can show: that a piece of meat is about, or that he has none left, does not mean this one eats)
+    if (action.TurnsAway() == 0 && !changes.empty() && view.AreTrue(changes))
     {
         SkipStep(action);
         return Turn::eAsking;

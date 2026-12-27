@@ -93,6 +93,7 @@ void GameView::ReadAoParamites(Reading& reading)
         paramite.mChasing = game->mBrainState == &AO::Paramite::Brain_4_ChasingAbe;
         paramite.mAfterMeat = game->mBrainState == &AO::Paramite::Brain_5_SpottedMeat;
         paramite.mEating = paramite.mAfterMeat && game->mCurrentMotion == AO::eParamiteMotions::Motion_23_Eating;
+        paramite.mMeal = paramite.mEating ? game->mMeat : Guid{};
         world.mParamites.push_back(paramite);
     }
 }

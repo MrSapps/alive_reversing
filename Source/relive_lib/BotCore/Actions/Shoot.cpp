@@ -68,12 +68,18 @@ Lines Shoot::Do(const View& view) const
             }
             // "look out" (the Slig's word for it), each of them seen to duck, the shot
             Line warned = {Step::Face(left), Step::Press(Bot::Btn::eSpeak7)};
+            Facts down;
             for (const u32 mud : inTheWay)
             {
-                warned.push_back(Step::Until(Ducks(mud)));
+                down.push_back(Ducks(mud));
+                warned.push_back(Step::Until(down.back()));
             }
+            // (two of them one behind the other: the first takes the one shot. The key is held until the one behind it is dead, and let go when one of those in the way gets up. The
+            // last of the ways)
+            Line held = warned;
+            held.insert(held.end(), {Step::HoldWhile(Bot::Btn::eThrow, down, Dead(mTarget)), Step::Until(Dead(mTarget)), stands});
             warned.insert(warned.end(), shot.begin() + 1, shot.end());
-            return {warned, shot};
+            return {warned, shot, held};
         }
     }
     return {};

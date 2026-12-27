@@ -1,10 +1,12 @@
 #include "BotTestsShared.hpp"
+#include "BotCore/Actions/KnockDown.hpp"
 #include "BotCore/Action.hpp"
 #include "BotCore/Actions/Go.hpp"
 #include "BotCore/Actions/TakeThrowable.hpp"
 #include "BotCore/BesideIt.hpp"
 #include "BotCore/Actions/Throw.hpp"
 #include "BotCore/Plan.hpp"
+#include "BotCore/ThrowFacts.hpp"
 #include "BotCore/View.hpp"
 #include "BotCore/ViewPlaces.hpp"
 #include "Bot/AbeState.hpp"
@@ -1032,4 +1034,61 @@ TEST(BotCoreThrow, WhatAHeldSligCanSendIsBlownUpLast)
         ASSERT_EQ(offers.All().size(), 1u);
         EXPECT_EQ(offers.All()[0]->Cost(map) > 3 * BotCore::Throw(Bomb(1), true).Cost(map), which == 0) << which;
     }
+}
+
+// A sack over a ledge, and who eats meat runs about on the floor below: he jumps up at the sack, the meat falls down to it, and he is up there the while. Not for one on his own
+// ledge, for one too far off to come, nor for a Slig (the temple of Paramonia's path 2, where he has no meat left for the way back)
+TEST(BotCoreKnockDown, TheMeatOfASackOverALedgeFeedsWhoIsBelow)
+{
+    NavInput in;
+    in.mCamW = 1024;
+    in.mCamH = 480;
+    in.mLines.push_back(Line(250, 315, 3000, 315, 0));
+    in.mLines.push_back(Line(480, 217, 560, 217, 0));
+    NavGraph map;
+    map.Build(in);
+    BotCore::View view(map);
+    BotCore::Giver sack;
+    sack.mId = 15002;
+    sack.mSack = true;
+    sack.mStands = {map.NodeAt(520, 217, false)};
+    ASSERT_GE(sack.mStands[0], 0);
+    view.Add(sack);
+    const auto add = [&view](u32 id, s32 x, s32 y, bool eats) {
+        BotCore::Target target;
+        target.mId = id;
+        target.mStopKey = id;
+        target.mX = x;
+        target.mY = y;
+        target.mEats = eats;
+        view.Add(target);
+    };
+    add(1, 300, 314, true);
+    add(2, 545, 217, true);
+    add(3, 2900, 315, true);
+    add(4, 350, 315, false);
+    BotCore::Offers offers;
+    BotCore::KnockDown::Find(view, offers);
+    ASSERT_EQ(offers.All().size(), 1u);
+    const BotCore::Action& knock = *offers.All()[0];
+    EXPECT_EQ(knock.Text(), "Knock down for Paramite#1 what sack#15002 gives");
+    const BotCore::Facts changes = knock.Changes();
+    EXPECT_NE(std::find(changes.begin(), changes.end(), BotCore::Changed(1)), changes.end());
+    const BotCore::Lines lines = knock.Do(view);
+    ASSERT_EQ(lines.size(), 1u);
+    EXPECT_EQ(lines[0].back().mFact, BotCore::Eats(1)); // (seen to eat: that is what the line waits for)
+}
+
+// What lies is a Paramite's meal only when it is the piece that one eats. One far off that the game has let stand in the middle of its meal keeps no other piece from him (the temple
+// of Paramonia's path 2: the piece beside him was not picked up, and while it was out no sack gave another)
+TEST(BotCoreThrowing, OnlyThePieceThatIsEatenIsAMeal)
+{
+    using Piece = BotCore::ThrowFacts::Piece;
+    const Guid eaten = Guid::NewGuid();
+    const std::vector<Piece> out = {{eaten, 465, 2250, false, true}, {Guid::NewGuid(), 4539, 148, false, false}, {Guid::NewGuid(), 4565, 217, false, true}};
+    ASSERT_NE(BotCore::ThrowFacts::ToPickUp(out, {eaten}), nullptr);
+    EXPECT_EQ(BotCore::ThrowFacts::ToPickUp(out, {eaten})->mX, 4565); // (one that lies before one in the air)
+    EXPECT_EQ(BotCore::ThrowFacts::ToPickUp({out[0], out[1]}, {eaten})->mX, 4539);
+    EXPECT_EQ(BotCore::ThrowFacts::ToPickUp({out[0]}, {eaten}), nullptr);
+    EXPECT_EQ(BotCore::ThrowFacts::ToPickUp({out[0]}, {Guid{}})->mX, 465); // (one that does not eat has none: whoever is there first has it)
 }

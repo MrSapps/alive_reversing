@@ -24,7 +24,7 @@ std::vector<u32> ShootBelow::InTheWay(const View& view, bool left) const
 Lines ShootBelow::Do(const View& view) const
 {
     const auto to = [](bool left) { return static_cast<u32>(left ? Bot::Btn::eLeft : Bot::Btn::eRight); };
-    Lines lines;
+    Lines lines, held;
     for (const bool left : {!mWay.back().mLeft, mWay.back().mLeft})
     {
         Line line;
@@ -42,13 +42,22 @@ Lines ShootBelow::Do(const View& view) const
         {
             line.push_back(Step::Press(Bot::Btn::eSpeak7)); // ("look out")
         }
+        Facts down;
         for (const u32 mud : inTheWay)
         {
-            line.push_back(Step::Until(Ducks(mud)));
+            down.push_back(Ducks(mud));
+            line.push_back(Step::Until(down.back()));
+        }
+        // (two of them one behind the other: the first takes the one shot. After all the ways with one the key is held, as in Shoot::Do)
+        if (!down.empty())
+        {
+            held.push_back(line);
+            held.back().insert(held.back().end(), {Step::HoldWhile(Bot::Btn::eThrow, down, Dead(mTarget)), Step::Until(Dead(mTarget)), Step::Until(SligOnFloorOf(mSligId, mTargetCell))});
         }
         line.insert(line.end(), {Step::Press(Bot::Btn::eThrow), Step::Until(Dead(mTarget)), Step::Until(SligOnFloorOf(mSligId, mTargetCell))}); // (and it stands again)
         lines.push_back(line);
     }
+    lines.insert(lines.end(), held.begin(), held.end());
     return lines;
 }
 

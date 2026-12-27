@@ -220,6 +220,21 @@ bool StandsByPortal(const Bot::NavGraph& map, const Bot::Entity& mud, const Bot:
     return !mud.mGone && (mud.mLive || cell >= 0) && Bot::GameSide::Now().MudokonRunsIntoAPortal(FP_FromInteger(std::abs(x - spot.mX)), FP_FromInteger(std::abs(y - spot.mY)));
 }
 
+std::vector<Cell> TakesFrom(const Bot::NavGraph& map, const Bot::Entity& portal)
+{
+    const PortalSpot spot = SpotOfPortal(map, portal);
+    std::vector<Cell> cells;
+    for (std::size_t i = 0; i < map.Nodes().size(); i++)
+    {
+        const Bot::NavNode& n = map.Nodes()[i];
+        if (!n.mRide && Bot::GameSide::Now().MudokonRunsIntoAPortal(FP_FromInteger(std::abs(n.mX - spot.mX)), FP_FromInteger(std::abs(n.mY - spot.mY))))
+        {
+            cells.push_back(static_cast<Cell>(i));
+        }
+    }
+    return cells;
+}
+
 // The portal's birds are there. Three cases, all read from the game: its object lives and has its doves (World::mPortalsWithBirds, read from
 // BirdPortal's state); it has no object and its screen is not the loaded one, so the game makes it when the screen is loaded, unless the TLV is used
 // up (Entity::mGone: the game's own Destroyed-and-not-Created flags); its screen is loaded and it has no object, or none with doves: not there

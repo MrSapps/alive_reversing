@@ -151,7 +151,7 @@ void Runner::NeedStop(const Action& action, const View& view, const Bot::Answer&
 bool Runner::ComeNearer(const Action& action, const View& view, const Bot::Answer& answer)
 {
     const std::vector<Cell> way = WayOf(action, view);
-    if (way.empty() || !mAlike || mAlikeHits.empty())
+    if (way.empty() || !mAlike || mAlikeHits.empty() || AnotherScaresTheDoves(action))
     {
         return false;
     }
@@ -242,7 +242,7 @@ static std::vector<Cell> LandingsOnTheWay(const View& view, const std::vector<Ce
 bool Runner::StopOnTheWay(const Action& action, const View& view, const Bot::Answer& answer)
 {
     const std::vector<Cell> way = WayOf(action, view);
-    if (way.empty() || mHits.empty() || mStopsMade[action.Text()] >= kStopsOnAWay)
+    if (way.empty() || mHits.empty() || mStopsMade[action.Text()] >= kStopsOnAWay || AnotherScaresTheDoves(action))
     {
         return false;
     }

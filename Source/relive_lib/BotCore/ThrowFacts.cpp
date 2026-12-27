@@ -46,19 +46,32 @@ bool ThrowFacts::HasObject(const Guid& tlv)
     return AnyObject([&tlv](const BaseGameObject& obj) { return obj.VTlvId() == tlv; });
 }
 
-bool ThrowFacts::LiesAt(s32& x, s32& y, bool& half)
+std::vector<ThrowFacts::Piece> ThrowFacts::Out()
 {
-    return AnyObject([&](const BaseGameObject& obj) {
-        if (!Lies(obj))
+    std::vector<Piece> out;
+    AnyObject([&out](const BaseGameObject& obj) {
+        if (Throwable(obj.Type()))
         {
-            return false;
+            const auto& thing = static_cast<const BaseAnimatedWithPhysicsGameObject&>(obj);
+            out.push_back({obj.mBaseGameObjectId, FP_GetExponent(thing.mXPos), FP_GetExponent(thing.mYPos), thing.GetSpriteScale() != FP_FromInteger(1), Lies(obj)});
         }
-        const auto& thing = static_cast<const BaseAnimatedWithPhysicsGameObject&>(obj);
-        x = FP_GetExponent(thing.mXPos);
-        y = FP_GetExponent(thing.mYPos);
-        half = thing.GetSpriteScale() != FP_FromInteger(1);
-        return true;
+        return false; // (every one of them)
     });
+    return out;
+}
+
+const ThrowFacts::Piece* ThrowFacts::ToPickUp(const std::vector<Piece>& out, const std::vector<Guid>& meals)
+{
+    const Piece* best = nullptr;
+    for (const Piece& piece : out)
+    {
+        const bool eaten = std::find(meals.begin(), meals.end(), piece.mObject) != meals.end();
+        if (!eaten && (!best || (piece.mLies && !best->mLies)))
+        {
+            best = &piece;
+        }
+    }
+    return best;
 }
 
 s32 ThrowFacts::Carried()

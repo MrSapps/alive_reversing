@@ -245,6 +245,31 @@ TEST_F(BotCoreWays, APortalOnAFloorTooShortToChantOnIsAWayOnceItIsOpenedFromElse
     EXPECT_FALSE(go.Do(view).empty());
 }
 
+// Of a place beyond his portal the first cell is on a ledge he has no way on to, the next one on the floor below it: the way there with the portal opened first is offered all the
+// same (the temple of Paramonia's path 2: the Mudokons sit over the tube he rolls through)
+TEST_F(BotCoreWays, ThePortalOnTheWayIsSeenAlsoWhenThePlacesFirstCellHasNoWay)
+{
+    NavInput in = WithAbesPortal();
+    in.mLines.push_back(Line(1480, 60, 1560, 60, 0));
+    NavGraph map;
+    map.Build(in);
+    World world;
+    world.mEntities.push_back(MakeEntity(EntityKind::eBirdPortal, kPortal, 500, 250, 524, 274));
+    BotCore::View view(world, AbeState(), map);
+    BotCore::Mudokon mud;
+    mud.mId = 7;
+    mud.mTalkCells = {map.NodeAt(1500, 60, false), map.NodeAt(1500, 260, false)};
+    ASSERT_GE(mud.mTalkCells[0], 0);
+    ASSERT_GE(mud.mTalkCells[1], 0);
+    view.Add(mud);
+    view.PretendAt(BotCore::Who::Abe(), map.NodeAt(275, 260, false));
+    ASSERT_LT(view.WalkFrames(map.NodeAt(275, 260, false), mud.mTalkCells[0]), 0);
+    BotCore::Offers offers;
+    BotCore::Go::Find(view, offers);
+    const bool offered = std::any_of(offers.All().begin(), offers.All().end(), [](const auto& action) { return action->Text() == "Go to place 0#7 by portal#" + std::to_string(kPortal) + " opened first"; });
+    EXPECT_TRUE(offered);
+}
+
 // Into his portal that stands open he runs with no stop before it: who is after him has him at a stop. Shut, he stops to chant
 TEST_F(BotCoreWays, IntoAPortalThatStandsOpenHeRunsWithNoStop)
 {
@@ -1123,10 +1148,16 @@ TEST(BotCoreShootBelow, WhoIsInTheWayIsWarned)
     const BotCore::Cell lands = map.NodeAt(550, 260, false);
     const BotCore::Drop drop{map.NodeAt(300, 160, false), false, view.StretchOf(map.NodeAt(300, 160, false)), view.StretchOf(lands), lands};
     const BotCore::Lines lines = BotCore::ShootBelow(5, target, {drop}).Do(view);
-    ASSERT_EQ(lines.size(), 2u);
+    ASSERT_EQ(lines.size(), 3u);
     const auto warns = [](const BotCore::Line& line) { return std::any_of(line.begin(), line.end(), [](const BotCore::Step& step) { return step.mBits == static_cast<u32>(Btn::eSpeak7); }); };
     EXPECT_TRUE(warns(lines[0])); // (to the left, where it is)
     EXPECT_FALSE(warns(lines[1]));
+    // (the last way: warned as the first, and the key is held until the target is dead or the Mudokon gets up: another Slig may stand before it)
+    EXPECT_TRUE(warns(lines[2]));
+    const auto hold = std::find_if(lines[2].begin(), lines[2].end(), [](const BotCore::Step& step) { return !step.mWhile.empty(); });
+    ASSERT_NE(hold, lines[2].end());
+    EXPECT_EQ(hold->mFact, BotCore::Dead(6));
+    EXPECT_EQ(hold->mWhile, (BotCore::Facts{BotCore::Ducks(7)}));
 }
 
 // It is called to the lever and told to wait there; which cell he calls it from is what a no is about

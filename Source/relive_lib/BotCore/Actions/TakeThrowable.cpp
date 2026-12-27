@@ -9,6 +9,21 @@ static const std::size_t kCellsLookedAt = 7; // search: the cells of the floor n
 static const s32 kGone = 300;                 // search: turns for what is out to be gone before a giver is asked (a fuse, a meal)
 static const s32 kComesToRest = 150;         // search: turns for what a sack he flew through dropped to lie still; a jump that missed it fails by then
 
+// Where the first one lies (none is eaten: the line has waited until nothing was out before it asks the giver)
+static bool WhereItLies(s32& x, s32& y, bool& half)
+{
+    const std::vector<ThrowFacts::Piece> out = ThrowFacts::Out();
+    const ThrowFacts::Piece* piece = ThrowFacts::ToPickUp(out, {});
+    if (!piece || !piece->mLies)
+    {
+        return false;
+    }
+    x = piece->mX;
+    y = piece->mY;
+    half = piece->mHalf;
+    return true;
+}
+
 Lines TakeThrowable::Do(const View& view) const
 {
     const Cell here = view.CellOf(Who::Abe());
@@ -43,7 +58,7 @@ Lines TakeThrowable::Do(const View& view) const
         // (from beside where it came to rest, whichever cell that is: the last of the ways, for what lies where he can not crouch down on it)
         Step beside;
         beside.mKind = Step::Kind::eDriven;
-        beside.mDrive = std::make_shared<BesideIt>(view.Map(), [](s32& x, s32& y, bool& half) { return ThrowFacts::LiesAt(x, y, half); });
+        beside.mDrive = std::make_shared<BesideIt>(view.Map(), WhereItLies);
         lines.push_back({Step::Until(Thrown(Throwing::eGiven, false), kGone), Step::Press(mGiver.mSack ? Bot::Btn::eUp : Bot::Btn::eAction), Step::Until(Thrown(Throwing::eLies)), beside, Step::Press(Bot::Btn::eDown), Step::Press(Bot::Btn::eAction), Step::Until(Thrown(Throwing::eCarries), 1), Step::Press(Bot::Btn::eUp), Step::MoveTo(here, Bot::Gait::eRun)});
     }
     // (the game: he who crouches down takes what lies where he is, he who is crouched what lies one cell ahead of him. Where he can not stand,

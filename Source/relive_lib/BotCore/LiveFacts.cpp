@@ -1,4 +1,7 @@
 #include "View.hpp"
+#include <iterator>
+#include <functional>
+#include <algorithm>
 
 // The one place where the game is asked whether a fact is at the value wanted, for the waits and the keeps of a line and for the goals.
 // May know: which facts are so or not, which have several values, and which nothing reads. About 80 lines.
@@ -57,6 +60,14 @@ bool View::Live(const Bot::World& world, const Bot::AbeState& abe, const Bot::Na
 {
     const bool no = fact.mValue == 0 && ReadingOf(fact) == Reading::eYesOrNo;
     return no ? !ReadLive(world, abe, map, {fact.mKey, 1}) : ReadLive(world, abe, map, fact);
+}
+
+// The fact is so, or one of the others is no longer
+std::function<bool()> SoOrNoLonger(const Fact& so, const Facts& others, const std::function<std::function<bool()>(const Fact&)>& live)
+{
+    std::vector<std::function<bool()>> still;
+    std::transform(others.begin(), others.end(), std::back_inserter(still), live);
+    return [is = live(so), still]() { return is() || std::any_of(still.begin(), still.end(), [](const std::function<bool()>& other) { return !other(); }); };
 }
 
 } // namespace BotCore

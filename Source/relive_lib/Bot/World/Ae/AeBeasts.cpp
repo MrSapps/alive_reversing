@@ -47,6 +47,7 @@ static void ReadAParamite(World& world, const Entity* e, ::Paramite& game)
     paramite.mChasing = GameSide::Now().ParamiteHunger(game) == 1;
     paramite.mAfterMeat = GameSide::Now().ParamiteHunger(game) == 2;
     paramite.mEating = paramite.mAfterMeat && game.VGetMotion(eMotionType::eCurrentMotion) == static_cast<s16>(::eParamiteMotions::Motion_40_Eating);
+    paramite.mMeal = paramite.mEating ? game.MeatId() : Guid{};
     world.mParamites.push_back(paramite);
 }
 

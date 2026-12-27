@@ -1,6 +1,7 @@
 #include "BotTestsShared.hpp"
 #include "Bot/Ask/LinePlayer.hpp"
 #include "BotCore/Runner.hpp"
+#include "BotCore/Explain.hpp"
 #include "BotCore/WayBack.hpp"
 #include "BotCore/WayOn.hpp"
 #include "BotCore/Widen.hpp"
@@ -1295,6 +1296,47 @@ private:
     std::size_t mLength;
     std::size_t mWays;
 };
+
+// What turns a creature away is planned for just that, and nothing shows whether it is so: that all else it changes is true already (a piece of meat is about, or he has none
+// left) does not make it done. It is asked, not passed over
+class DrawItOff final : public FakeAction
+{
+public:
+    using FakeAction::FakeAction;
+    u32 TurnsAway() const override { return 5; }
+};
+
+TEST(BotCoreRunner, WhatTurnsACreatureAwayIsNeverDoneAlready)
+{
+    for (const bool turnsAway : {true, false})
+    {
+        const Bot::NavGraph map;
+        TablePort port;
+        BotCore::Offers offers;
+        BotCore::Runner runner(port, offers, [turnsAway](const BotCore::View&, BotCore::Offers& o) {
+            const BotCore::Facts changes = {BotCore::Changed(5), BotCore::Thrown(BotCore::Throwing::eGiven)};
+            turnsAway ? o.Add<DrawItOff>("Draw it off", BotCore::Facts{}, changes, 1u) : o.Add<FakeAction>("Draw it off", BotCore::Facts{}, changes, 1u);
+            o.Add<FakeAction>("Go by", BotCore::Facts{BotCore::Changed(5)}, BotCore::Facts{BotCore::Rescued(7)}, 2u);
+        });
+        BotCore::View view(map);
+        view.SetTrue(BotCore::Thrown(BotCore::Throwing::eGiven));
+        runner.Begin(view, {BotCore::Rescued(7)});
+        runner.Step(view);
+        EXPECT_EQ(port.mPuts, turnsAway ? 1 : 0); // (another action whose changes are all to be seen true is passed over still)
+    }
+}
+
+// The reason of a goal without a plan names every need that is missing, not the first alone: the second may be the one nothing makes
+TEST(BotCoreRunner, TheReasonNamesEveryMissingNeed)
+{
+    const Bot::NavGraph map;
+    BotCore::Offers offers;
+    const BotCore::Fact there = BotCore::In(BotCore::Who::Abe(), {BotCore::PlaceKind::eChantFar, 7001});
+    offers.Add<FakeAction>("Open it", BotCore::Facts{there, BotCore::BirdsAt(7001)}, BotCore::Facts{BotCore::Rescued(7)}, 1u);
+    offers.Add<FakeAction>("Go there", BotCore::Facts{}, BotCore::Facts{there}, 1u);
+    const std::string why = BotCore::ExplainNeeds(BotCore::View(map), offers, {BotCore::Rescued(7)}, {});
+    EXPECT_NE(why.find("BirdsAt(7001)=1: no action makes it"), std::string::npos) << why;
+}
 
 // A Lead begins by the Mudokon wherever he came from: its no holds on every screen. A Go begins where he stands
 TEST(BotCoreRunner, TheNoOfAnActionThatBeginsInItsOwnPlaceIsNotOfAWay)
@@ -2639,6 +2681,43 @@ TEST(BotCoreOwner, TheOrderOfThePathComesFirstAndWhatHasNoPlanIsPutOff)
         }
     }
     EXPECT_EQ(taken, "Switch(9)=1|Dead(5)=1|Switch(9)=1|Rescued(8)=1|Switch(9)=1|Rescued(7)=1|"); // (the world is another after each goal: the switch is looked at again)
+}
+
+// A door of the hub wants a switch of this path: that is no line of the file, and whoever can be rescued comes before it, however far off (Scrabania's temple, path 8: beside the
+// way to the people he ran off to the switch first, and had no way back). A line of the file comes before both, and with nobody to rescue the switch is what there is to do
+TEST(BotCoreOwner, WhatAHubsDoorWantsComesAfterThePeople)
+{
+    Bot::NavInput in;
+    in.mLines.push_back(Line(0, 100, 700, 100, 0));
+    Bot::NavGraph map;
+    map.Build(in);
+    const auto firstTaken = [&map](bool anybody, bool fromTheFile) {
+        TablePort port;
+        BotCore::Owner owner(port, [](const BotCore::View&, BotCore::Offers& o) {
+            o.Add<FakeAction>("Light it", BotCore::Facts{}, BotCore::Facts{BotCore::SwitchIs(208, 1)}, 1);
+            o.Add<FakeAction>("Rescue 7", BotCore::Facts{}, BotCore::Facts{BotCore::Rescued(7)}, 90);
+        });
+        BotCore::View view(map);
+        BotCore::Mudokon mud;
+        mud.mId = 7;
+        mud.mTalkCells = {20};
+        if (anybody)
+        {
+            view.Add(mud);
+        }
+        view.PretendAt(BotCore::Who::Abe(), 3);
+        BotCore::Order::Wish wish;
+        wish.mGoal = BotCore::SwitchIs(208, 1);
+        wish.mText = "switch 208 1";
+        wish.mAfterPeople = !fromTheFile;
+        owner.SetOrder({wish});
+        owner.Enter(view, -1, -1, true, 0);
+        owner.Step(view);
+        return Logged(port, "goal Rescued(7)=1 taken") ? 7 : Logged(port, "goal Switch(208)=1 taken") ? 208 : 0;
+    };
+    EXPECT_EQ(firstTaken(true, false), 7);
+    EXPECT_EQ(firstTaken(true, true), 208);
+    EXPECT_EQ(firstTaken(false, false), 208);
 }
 
 // A switch the order wants off after a rescue is off already when the path begins: that does not count, its turn comes after the rescue, which turned it on
@@ -5475,6 +5554,7 @@ TEST(BotCoreRunner, DovesThatSomebodyByThePortalScaresAreNotGivenUp)
         {
         }
         EXPECT_EQ(Logged(port, "asked again without it"), scarer == ReliveTypes::eNone);
+        EXPECT_EQ(Logged(port, "cells to stop in first") && scarer != ReliveTypes::eNone, false); // (nor to a stop on the way: from there nothing would keep them)
         EXPECT_TRUE(Logged(port, "never: Go to place 0#7") || scarer == ReliveTypes::eNone);
     }
 }
@@ -6347,6 +6427,77 @@ TEST(BotCoreOwner, OfTheMudokonsTheNearestIsGoneForFirst)
     owner.Step(view);
     EXPECT_TRUE(Logged(port, "goal Rescued(8)=1 taken"));
     EXPECT_FALSE(Logged(port, "goal Rescued(7)=1 taken"));
+}
+
+// The near one's plan is dear (it has to be led), the far one's is cheap (it stands by its portal): the near one is gone for first all the same (the way back through Rupture Farms,
+// path 15, where he walked past twelve for the thirteenth and met what lies on the way to it)
+TEST(BotCoreOwner, TheNearestIsGoneForFirstWhateverItsPlanCosts)
+{
+    Bot::NavInput in;
+    in.mLines.push_back(Line(0, 100, 700, 100, 0));
+    Bot::NavGraph map;
+    map.Build(in);
+    TablePort port;
+    BotCore::Owner owner(port, [](const BotCore::View&, BotCore::Offers& o) {
+        o.Add<FakeAction>("Rescue 7", BotCore::Facts{}, BotCore::Facts{BotCore::Rescued(7)}, 1);
+        // (two steps: twice the price)
+        o.Add<FakeAction>("Fetch 8", BotCore::Facts{}, BotCore::Facts{BotCore::Following(8)}, 1);
+        o.Add<FakeAction>("Rescue 8", BotCore::Facts{BotCore::Following(8)}, BotCore::Facts{BotCore::Rescued(8)}, 1);
+    });
+    BotCore::View view(map);
+    for (const u32 id : {7u, 8u})
+    {
+        BotCore::Mudokon mud;
+        mud.mId = id;
+        mud.mTalkCells = {id == 7 ? 4 : 5}; // (a cell apart: less than the second step of the plan costs)
+        view.Add(mud);
+    }
+    view.PretendAt(BotCore::Who::Abe(), 7);
+    owner.Enter(view, -1, -1, true, 0);
+    owner.Step(view);
+    EXPECT_TRUE(Logged(port, "goal Rescued(8)=1 taken"));
+    EXPECT_FALSE(Logged(port, "goal Rescued(7)=1 taken"));
+}
+
+// The nearest one's rescue sets off a rain of rocks between the others and the way in: it is gone for last, after one that has no way to it yet as well (the temple of Paramonia's
+// path 2, where the first rescue shut the way to the two others)
+TEST(BotCoreOwner, WhoSetsOffTheRocksIsRescuedLast)
+{
+    Bot::NavInput in;
+    in.mLines.push_back(Line(0, 100, 700, 100, 0));
+    in.mLines.push_back(Line(0, 400, 200, 400, 0));
+    Bot::NavGraph map;
+    map.Build(in);
+    TablePort port;
+    BotCore::Owner owner(port, [](const BotCore::View&, BotCore::Offers& o) {
+        o.Add<FakeAction>("Rescue 7", BotCore::Facts{}, BotCore::Facts{BotCore::Rescued(7)}, 1);
+        o.Add<FakeAction>("Rescue 8", BotCore::Facts{}, BotCore::Facts{BotCore::Rescued(8)}, 1);
+    });
+    BotCore::View view(map);
+    for (const u32 id : {7u, 8u})
+    {
+        BotCore::Mudokon mud;
+        mud.mId = id;
+        mud.mTalkCells = {id == 7 ? 5 : map.NodeAt(100, 400, false)};
+        mud.mSetsOffRocks = id == 7;
+        view.Add(mud);
+    }
+    view.PretendAt(BotCore::Who::Abe(), 3);
+    owner.Enter(view, -1, -1, true, 0);
+    owner.Step(view);
+    EXPECT_TRUE(Logged(port, "goal Rescued(8)=1 taken"));
+    EXPECT_FALSE(Logged(port, "goal Rescued(7)=1 taken"));
+
+    // (what falls hangs on the switch the game sets when that Mudokon is through; another thing on it is no such rain)
+    for (const EntityKind kind : {EntityKind::eDropper, EntityKind::eSecurityOrb})
+    {
+        World world;
+        world.mEntities = {MakeEntity(EntityKind::eMudokon, 7, 90, 80, 110, 100), MakeEntity(kind, 9, 300, 40, 320, 60)};
+        world.mEntities[0].mSwitch = world.mEntities[1].mSwitch = 99;
+        const BotCore::View seen(world, AbeState(), map);
+        ASSERT_EQ(seen.Mudokons().size(), 1u);
+        EXPECT_EQ(seen.Mudokons()[0].mSetsOffRocks, kind == EntityKind::eDropper);
+    }
 }
 
 // Neither way out has a plan where he stands: he goes back to where he stood before, and there every way out is tried again, not the last one alone. The first of

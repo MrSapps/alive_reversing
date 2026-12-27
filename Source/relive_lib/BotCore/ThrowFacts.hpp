@@ -14,8 +14,19 @@ public:
     static std::vector<Throwing> Asked(); // what the View has as facts
     // The game has an object made from that TLV now
     static bool HasObject(const Guid& tlv);
-    // Where one lies that he can pick up (false: none does)
-    static bool LiesAt(s32& x, s32& y, bool& half);
+    // One that is out: the game's object, where it is, and whether it has come to rest where he can pick it up
+    struct Piece final
+    {
+        Guid mObject;
+        s32 mX = 0;
+        s32 mY = 0;
+        bool mHalf = false;
+        bool mLies = false;
+    };
+    static std::vector<Piece> Out();
+    // The one to pick up: the first that lies, else the first that is still in the air (null: there is none). None that is eaten: the piece one eats is its own, not every piece while
+    // one eats somewhere, for far from him the game lets it stand there in the middle of its meal
+    static const Piece* ToPickUp(const std::vector<Piece>& out, const std::vector<Guid>& meals);
     // How many he has on him
     static s32 Carried();
 };

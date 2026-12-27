@@ -42,6 +42,7 @@ Order::Wish HubDoors::WishFor(s32 wanted, const View& view, const std::string& w
     {
         wish.mGoal = SwitchIs(wanted, 1);
         wish.mText = "switch " + std::to_string(wanted) + " 1 (" + why + ")";
+        wish.mAfterPeople = true;
     }
     return wish;
 }

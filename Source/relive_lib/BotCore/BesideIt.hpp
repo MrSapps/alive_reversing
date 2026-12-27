@@ -8,7 +8,7 @@
 // A step of Abe's: to the cell beside what lies there, on his side of it, and turned to it. Where it lies is asked of the game as the step begins: what a machine or a sack
 // gives rolls on, and nobody knows before where it comes to rest. From there, crouched, the action key takes it, also from a cell he can not crouch in (the end of a floor
 // he would climb down from).
-// May know: the map, and the place it is told (ThrowFacts::LiesAt).
+// May know: the map, and the place it is told (ThrowFacts::ToPickUp).
 namespace BotCore {
 
 class BesideIt final : public Bot::BodyStep

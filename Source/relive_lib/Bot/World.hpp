@@ -617,6 +617,7 @@ struct ParamiteAt final
         bool mChasing = false;   // after him, by its brain
         bool mAfterMeat = false; // it has seen meat: on its way to it, or eating
         bool mEating = false;    // it is at the meat and eats
+        Guid mMeal;              // while it eats: the game's object it eats (Paramite::mMeat)
     // The entity it is (0: not one of the path's)
     u32 mId = 0;
     s32 mX = 0;

@@ -948,8 +948,10 @@ SET(relive_lib_src
     BotCore/Actions/PullLever.cpp
     BotCore/Actions/Slap.cpp
     BotCore/Actions/Lead.cpp
+    BotCore/Actions/KnockDown.cpp
     BotCore/Actions/CallOff.cpp
     BotCore/Actions/LeadOn.cpp
+    BotCore/Actions/LeadApart.cpp
     BotCore/Actions/DrawOver.cpp
     BotCore/Actions/DropOn.cpp
     BotCore/Exoddus/DropMud.cpp
@@ -2707,6 +2709,9 @@ set(core_tests_src tests/CoreTestsMain.cpp tests/BotSideTests.cpp tests/BotCoreT
 if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tests/BotSligPilotTests.cpp")
     list(APPEND core_tests_src tests/BotSligPilotTests.cpp)
 endif()
+# (one file for each ability of the rooms where Mudokons are lost)
+file(GLOB core_hard_room_tests CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/tests/hard_rooms/*.cpp")
+list(APPEND core_tests_src ${core_hard_room_tests})
 add_executable(core_tests ${core_tests_src})
 target_include_directories(core_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/3rdParty" "${CMAKE_SOURCE_DIR}/3rdParty/json/single_include" src ${CMAKE_BINARY_DIR})
 target_compile_definitions(core_tests PRIVATE "_CRT_SECURE_NO_WARNINGS" "JSON_DISABLE_ENUM_SERIALIZATION=1" "GLEW_NO_GLU" "GLEW_STATIC" "SPNG_STATIC")

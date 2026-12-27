@@ -13,7 +13,7 @@ void Script::Set(const std::vector<Order::Wish>& wishes)
     mLines.clear();
     for (const Order::Wish& wish : wishes)
     {
-        mLines.push_back({{wish.mGoal, wish.mHow, static_cast<s32>(mLines.size())}, wish.mText});
+        mLines.push_back({{wish.mGoal, wish.mHow, static_cast<s32>(mLines.size()), wish.mAfterPeople}, wish.mText});
     }
     for (auto line = mLines.rbegin(); line != mLines.rend() && KindOf(line->mGoal.mFact) != FactKind::eRescued; ++line)
     {
