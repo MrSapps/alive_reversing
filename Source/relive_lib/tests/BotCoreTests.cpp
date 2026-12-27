@@ -1662,6 +1662,65 @@ TEST(BotCoreRunner, ALeverPulledForWhatDoesNotComeIsOfNoUseThoughItsSwitchTurns)
     EXPECT_EQ(pulls, 2);
 }
 
+// A lever was pulled twice to turn away who stands in the way, and did not: of no use from there. Then that one is dead, and the same lever has shut the gate he has to go
+// through: it is pulled again (Mudanchee's sixth vault: a Scrab killed the Fleeches, and he had "no plan" before the shut gate with the lever at his hand)
+TEST(BotCoreRunner, ALeverThatWasOfNoUseIsPulledAgainWhenWhoItWasPulledForIsDead)
+{
+    Bot::NavGraph map;
+    TablePort port;
+    BotCore::Offers offers;
+    const Guid fleech = Guid::NewGuid();
+    bool open = false;
+    bool dead = false;
+    s32 pulls = 0;
+    BotCore::Runner runner(port, offers, [&](const BotCore::View&, BotCore::Offers& o) {
+        const BotCore::Fact changed = BotCore::Changed(BotCore::NumberOfGuid(fleech));
+        o.Add<FakeAction>("Go", dead ? BotCore::Facts{BotCore::SwitchIs(5, 1)} : BotCore::Facts{}, BotCore::Facts{BotCore::Rescued(7)}, 2u);
+        o.Add<FakeAction>("Pull", BotCore::Facts{}, BotCore::Facts{BotCore::SwitchIs(5, open ? 0 : 1), changed}, 3u);
+        if (pulls >= 2 && !dead)
+        {
+            o.Add<FakeAction>("Kill", BotCore::Facts{}, BotCore::Facts{changed}, 4u);
+        }
+    });
+    port.mKeyOf = [&dead](const Guid&) { return dead ? BotCore::AskPort::kGoneForGood : 5u; };
+    BotCore::View view(map);
+    view.PretendAt(BotCore::Who::Abe(), 5);
+    view.SetTrue(BotCore::SwitchIs(5, 0));
+    port.mRespond = [&](const Bot::Ask& ask, Bot::Answer& answer) {
+        answer = Bot::Answer();
+        const bool stopped = ask.mLine.size() == 2 && !dead;
+        answer.mVerdict = stopped ? Bot::Verdict::eNoWay : Bot::Verdict::ePass;
+        answer.mStart = ask.mStarts.mFirst;
+        pulls += ask.mLine.size() == 3 ? 1 : 0;
+        open = ask.mLine.size() == 3 ? !open : open;
+        dead = dead || ask.mLine.size() == 4;
+        view.SetTrue(BotCore::SwitchIs(5, open ? 1 : 0));
+        ask.mLine.size() == 2 && !stopped ? view.SetTrue(BotCore::Rescued(7)) : void();
+        Bot::Answer::Stop stop;
+        stop.mKind = Bot::StopKind::eAbeDead;
+        stop.mBy = ReliveTypes::eFleech;
+        stop.mById = fleech;
+        stop.mByTlv = fleech;
+        stop.mPrim = 1;
+        for (s32 start = ask.mStarts.mFirst; stopped && start <= ask.mStarts.mLast; start += ask.mStarts.mCoarse)
+        {
+            stop.mStart = start;
+            stop.mFrame = start + 30;
+            answer.mStops.push_back(stop);
+            answer.mTried.push_back({start, false});
+        }
+    };
+    runner.Begin(view, {BotCore::Rescued(7)});
+    BotCore::Turn turn = BotCore::Turn::eAsking;
+    for (int i = 0; i < 600 && turn != BotCore::Turn::eStuck && turn != BotCore::Turn::eDone; i++)
+    {
+        turn = runner.Step(view);
+    }
+    EXPECT_EQ(turn, BotCore::Turn::eDone) << port.Said();
+    EXPECT_TRUE(dead);
+    EXPECT_EQ(pulls, 3);
+}
+
 // The Slig he means to take over shoots him: another cell is tried, though a throw could change that Slig (it would be dead, not his)
 TEST(BotCoreRunner, WhatTheActionItselfActsOnIsNotChangedByAnotherFirst)
 {
