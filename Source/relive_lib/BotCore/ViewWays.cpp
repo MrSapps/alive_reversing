@@ -37,15 +37,17 @@ static const s32 kFramesOfACell = 6; // search: a runner's price of what he runs
 static const s32 kStop = 20;         // search: what a hop or a climb costs him more: he stops before it
 static const s32 kPullsUp = 40;      // search: a running jump that ends with his hands on a ledge: he pulls himself up
 static const s32 kOnFootIsDear = 4;  // search: what his own steps cost more in a way that keeps to the beast (Beast::Way::eRidesFar)
-static const s32 kSpecialJump = 400; // search: the map's price of a jump that is only a way out of need (MapRunJumps.cpp): as it is
+static const s32 kSpecialJump = 400; // search: the map's price of a jump that is only a way out of need (MapRunJumps.cpp): as it is. And what a jump at a run costs one who does not run
 
 // By a run what he runs into and out of costs the ground it covers, and what he has to stop for costs the stop; the map's own prices are for one who stands
 static s32 CostOf(const Bot::NavGraph& map, const Bot::NavEdge& edge, bool byRun)
 {
     const s32 cells = std::abs(map.Nodes()[static_cast<std::size_t>(edge.mTo)].mX - map.Nodes()[static_cast<std::size_t>(edge.mFrom)].mX) / Bot::NavGraph::GridStep(map.Nodes()[static_cast<std::size_t>(edge.mFrom)].mHalf);
+    // (who walks or sneaks does so to be there later, or not to be heard)
+    const bool runs = !byRun && edge.mKind == Bot::EdgeKind::eRunJump && !map.Nodes()[static_cast<std::size_t>(edge.mFrom)].mRide;
     if (!byRun || edge.mCost >= kSpecialJump)
     {
-        return edge.mCost;
+        return edge.mCost + (runs ? kSpecialJump : 0);
     }
     switch (edge.mKind)
     {

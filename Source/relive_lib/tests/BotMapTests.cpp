@@ -1,6 +1,7 @@
 #include "BotTestsShared.hpp"
 #include "Bot/World/MoveProbe.hpp"
 #include "Bot/World/MovesTable.hpp"
+#include "BotCore/View.hpp"
 #include "../AliveLibAE/FootSwitch.hpp"
 #include "ResourceManager.hpp"
 #include <algorithm>
@@ -220,6 +221,43 @@ TEST(BotMap, TheRunUpOfAMadeJumpIsTheQuickestAndSeesTheMines)
     ASSERT_EQ(jumps.size(), 1u);
     EXPECT_EQ(jumps[0].mX, longer.mTakeOff);
     EXPECT_EQ(jumps[0].mClear, 0);
+}
+
+// Over a gap the running jump takes him fewer turns than the walk to its edge and the hop. Who walks takes the hop all the same: a running jump is no walk
+TEST(BotMap, WhoWalksHopsOverTheGapThatWhoRunsJumps)
+{
+    NavInput in = AFloorOverAnother();
+    in.mLines = {Line(250, 260, 400, 260, 0), Line(490, 260, 700, 260, 0)};
+    NavGraph plain;
+    plain.Build(in);
+    const auto x = [&plain](s32 at) { return plain.Nodes()[static_cast<std::size_t>(plain.NodeAt(at, 260, false))].mX; };
+    MadeMove hop;
+    hop.mX = x(390);
+    hop.mY = 260;
+    hop.mToX = x(500);
+    hop.mToY = 260;
+    hop.mTurns = 43;
+    MadeMove jump = hop;
+    jump.mKind = MadeMove::Kind::eRunJump;
+    jump.mX = x(315);
+    jump.mTakeOff = x(390);
+    jump.mToX = x(550);
+    jump.mTurns = 49;
+    in.mMeasured = true;
+    in.mMade = {hop, jump};
+    NavGraph map;
+    map.Build(in);
+    const BotCore::View view(map);
+    for (const bool byRun : {false, true})
+    {
+        std::vector<EdgeKind> kinds;
+        for (const s32 edge : view.WayEdges(map.NodeAt(jump.mX, 260, false), map.NodeAt(jump.mToX, 260, false), byRun))
+        {
+            kinds.push_back(map.Edges()[static_cast<std::size_t>(edge)].mKind);
+        }
+        EXPECT_EQ(std::count(kinds.begin(), kinds.end(), EdgeKind::eRunJump), byRun ? 1 : 0);
+        EXPECT_EQ(std::count(kinds.begin(), kinds.end(), EdgeKind::eHop), byRun ? 0 : 1);
+    }
 }
 
 // A run-up of one cell carries him somewhere else than a full one: he may come running from farther off, so that is no way. One that ends where a full one does is
