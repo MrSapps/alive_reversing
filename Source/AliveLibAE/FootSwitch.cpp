@@ -49,8 +49,9 @@ FootSwitch::FootSwitch(relive::Path_FootSwitch* pTlv, const Guid& tlvId, Resourc
     mAction = pTlv->mAction;
     mTriggeredBy = pTlv->mTriggeredBy;
 
-    mXPos = FP_FromInteger((pTlv->mTopLeftX + pTlv->mBottomRightX) / 2);
-    mYPos = FP_FromInteger(pTlv->mBottomRightY);
+    const FP_Point place = PlaceOf(*pTlv);
+    mXPos = place.x;
+    mYPos = place.y;
 
     SetDoPurpleLightEffect(true);
     mCreateSparks = false;
@@ -172,10 +173,34 @@ void FootSwitch::VScreenChanged()
     SetDead(true);
 }
 
+FP_Point FootSwitch::PlaceOf(const relive::Path_FootSwitch& tlv)
+{
+    return {FP_FromInteger((tlv.mTopLeftX + tlv.mBottomRightX) / 2), FP_FromInteger(tlv.mBottomRightY)};
+}
+
+PSX_RECT FootSwitch::StoodOnIn(PSX_RECT box)
+{
+    box.y -= 3;
+    return box;
+}
+
+PSX_RECT FootSwitch::PlateOf(const relive::Path_FootSwitch& tlv, ResourceManager& resMan)
+{
+    const std::string& theme = resMan.ResolveTheme(ThemedType::eFootSwitch, tlv.mTheme, "Foot switch", tlv.mId).mImages;
+    resMan.PendAnimation(AnimId::FootSwitch_Themed_Idle, theme);
+    const AnimResource idle = resMan.LoadAnimation(AnimId::FootSwitch_Themed_Idle, theme);
+    const FP_Point place = PlaceOf(tlv);
+    return StoodOnIn(BoundingRectAt(idle.mJsonPtr->mFrames[0], place.x, place.y, FP_FromDouble(tlv.mScale == relive::reliveScale::eHalf ? 0.5 : 1.0)));
+}
+
+bool FootSwitch::IsOn(const PSX_RECT& plate, s32 x, const PSX_RECT& his)
+{
+    return x > plate.x && x < plate.w && plate.x <= his.w && plate.w >= his.x && plate.h >= his.y && plate.y <= his.h;
+}
+
 BaseAliveGameObject* FootSwitch::WhoIsStoodOnMe()
 {
-    PSX_RECT bRectSwitch = VGetBoundingRect();
-    bRectSwitch.y -= 3;
+    const PSX_RECT bRectSwitch = StoodOnIn(VGetBoundingRect());
 
     if (mTriggeredBy == relive::Path_FootSwitch::FootSwitchTriggerBy::eAnyone)
     {
@@ -195,7 +220,7 @@ BaseAliveGameObject* FootSwitch::WhoIsStoodOnMe()
 
                 const s32 xpos = FP_GetExponent(pAliveObj->mXPos);
 
-                if (xpos > bRectSwitch.x && xpos < bRectSwitch.w && bRectSwitch.x <= theirRect.w && bRectSwitch.w >= theirRect.x && bRectSwitch.h >= theirRect.y && bRectSwitch.y <= theirRect.h && pAliveObj->GetScale() == GetScale())
+                if (IsOn(bRectSwitch, xpos, theirRect) && pAliveObj->GetScale() == GetScale())
                 {
                     return pAliveObj;
                 }
@@ -208,7 +233,7 @@ BaseAliveGameObject* FootSwitch::WhoIsStoodOnMe()
 
         const s32 xpos = FP_GetExponent(gAbe->mXPos);
 
-        if (xpos > bRectSwitch.x && xpos < bRectSwitch.w && bRectSwitch.x <= bRect.w && bRectSwitch.w >= bRect.x && bRectSwitch.h >= bRect.y && bRectSwitch.y <= bRect.h && gAbe->GetScale() == GetScale())
+        if (IsOn(bRectSwitch, xpos, bRect) && gAbe->GetScale() == GetScale())
         {
             return gAbe;
         }

@@ -4,6 +4,7 @@
 #include <cstdlib>
 #include <queue>
 #include "NavGraphHelpers.hpp"
+#include "../../../AliveLibAE/FootSwitch.hpp"
 
 namespace Bot {
 
@@ -328,6 +329,13 @@ s32 NavGraph::BarrierBetween(s32 xa, s32 xb, s32 y, bool half) const
     return found.empty() ? -1 : found.front();
 }
 
+// Who stands at that x on the floor of a cell is on that plate: as the plate itself asks (his box is what he needs to stand up in)
+bool NavGraph::OnPlate(const NavFeature& plate, s32 x, const NavNode& floor) const
+{
+    const s32 head = floor.mY - (floor.mHalf ? mInput.mStandRoom / 2 : mInput.mStandRoom);
+    return plate.mHalf == floor.mHalf && ::FootSwitch::IsOn({plate.mX1, plate.mY1, plate.mX2, plate.mY2}, x, {x, head, x, floor.mY});
+}
+
 bool NavGraph::Condition(const NavEdge& edge, s32* switchId, s32* openValue) const
 {
     if (edge.mWhen >= 0 && edge.mWell >= 0)
@@ -419,7 +427,7 @@ bool NavGraph::Condition(const NavEdge& edge, s32* switchId, s32* openValue) con
             for (const NavFeature& plate : mInput.mFeatures)
             {
                 const s32 px = (plate.mX1 + plate.mX2) / 2;
-                if (plate.mKind == FeatureKind::ePlate && plate.mSwitch == f.mSwitch && plate.mHalf == from.mHalf && plate.mA == (value == 1 ? 0 : 1) && std::abs(plate.mY2 - from.mY) <= 30 &&
+                if (plate.mKind == FeatureKind::ePlate && plate.mSwitch == f.mSwitch && plate.mA == (value == 1 ? 0 : 1) && OnPlate(plate, px, from) &&
                     (px < from.mX) == (to.mX > from.mX) && px != from.mX && std::abs(px - gx) <= 5 * cell && std::abs(px - gx) >= cell)
                 {
                     return false;

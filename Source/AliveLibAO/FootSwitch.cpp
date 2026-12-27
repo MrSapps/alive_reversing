@@ -9,6 +9,7 @@
 #include "Path.hpp"
 #include "../relive_lib/ObjectIds.hpp"
 #include "Map.hpp"
+#include "../AliveLibAE/FootSwitch.hpp"
 
 namespace AO {
 
@@ -123,7 +124,7 @@ void FootSwitch::VScreenChanged()
 
                 const s32 xpos = FP_GetExponent(pAliveObj->mXPos);
 
-                if (xpos > bRectSwitch.x && xpos < bRectSwitch.w && bRectSwitch.x <= theirRect.w && bRectSwitch.w >= theirRect.x && bRectSwitch.h >= theirRect.y && bRectSwitch.y <= theirRect.h && pAliveObj->GetSpriteScale() == GetSpriteScale())
+                if (::FootSwitch::IsOn(bRectSwitch, xpos, theirRect) && pAliveObj->GetSpriteScale() == GetSpriteScale())
                 {
                     return pAliveObj;
                 }
@@ -136,7 +137,7 @@ void FootSwitch::VScreenChanged()
 
         const s32 xpos = FP_GetExponent(gAbe->mXPos);
 
-        if (xpos > bRectSwitch.x && xpos < bRectSwitch.w && bRectSwitch.x <= bRect.w && bRectSwitch.w >= bRect.x && bRectSwitch.h >= bRect.y && bRectSwitch.y <= bRect.h && gAbe->GetSpriteScale() == GetSpriteScale())
+        if (::FootSwitch::IsOn(bRectSwitch, xpos, bRect) && gAbe->GetSpriteScale() == GetSpriteScale())
         {
             return gAbe;
         }

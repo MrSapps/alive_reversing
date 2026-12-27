@@ -700,9 +700,9 @@ void NavGraph::AddTeleportEdges(std::vector<NavEdge>& edges, s32 from) const
     bool byAPlate = false;
     for (const NavFeature& plate : mInput.mFeatures)
     {
-        if (tele && plate.mKind == FeatureKind::ePlate && plate.mSwitch == tele->mSwitch && plate.mHalf == tele->mHalf && (plate.mX1 + plate.mX2) / 2 >= tele->mX1 && (plate.mX1 + plate.mX2) / 2 <= tele->mX2 && std::abs(plate.mY2 - n.mY) <= 30)
+        if (tele && plate.mKind == FeatureKind::ePlate && plate.mSwitch == tele->mSwitch && plate.mHalf == tele->mHalf && (plate.mX1 + plate.mX2) / 2 >= tele->mX1 && (plate.mX1 + plate.mX2) / 2 <= tele->mX2 && OnPlate(plate, (plate.mX1 + plate.mX2) / 2, n))
         {
-            byAPlate = n.mX >= plate.mX1 - 2 && n.mX <= plate.mX2 + 2;
+            byAPlate = OnPlate(plate, n.mX, n);
             tele = byAPlate ? tele : nullptr;
         }
     }
