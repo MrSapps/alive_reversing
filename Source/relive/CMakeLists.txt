@@ -568,6 +568,13 @@ add_test(NAME automation_quickload_killed_in_the_area_ae
         -DSCRIPT=${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/quickload_killed_in_the_area_ae.txt
         -P ${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/run_automation.cmake)
 
+# AO: who falls beside the map finds no well there
+add_test(NAME automation_walk_off_the_left_end_of_the_map_ao
+    COMMAND ${CMAKE_COMMAND}
+        -DRELIVE=$<TARGET_FILE:relive> -DDATA_DIR=${RELIVE_AO_DATA_DIR} -DGAME_ARGS=-AO
+        -DSCRIPT=${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/walk_off_the_left_end_of_the_map_ao.txt
+        -P ${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/run_automation.cmake)
+
 # AE: a quick load does nothing while nothing is quick saved
 add_test(NAME automation_quickload_nothing_saved_ae
     COMMAND ${CMAKE_COMMAND}
