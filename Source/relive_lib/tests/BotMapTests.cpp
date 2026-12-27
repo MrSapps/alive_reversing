@@ -189,6 +189,19 @@ TEST(BotMap, WhatTheGameMadeStandsInThePlaceOfWhatIsReckoned)
             EXPECT_EQ(falls[0].mTo, FallsOff(reckoned)[0].mTo);
         }
     }
+    // (he came down where the map has no cell: what it reckons stays)
+    NavInput in = AFloorOverAnother();
+    MadeMove move;
+    move.mKind = MadeMove::Kind::eStepOff;
+    move.mX = from.mX;
+    move.mY = from.mY;
+    move.mToX = farther;
+    move.mToY = 220;
+    in.mMeasured = true;
+    in.mMade = {move};
+    NavGraph map;
+    map.Build(in);
+    EXPECT_EQ(FallsOff(map).size(), 1u);
 }
 
 // Of several run-ups from one cell to another the quickest is the way, and one over a mine wants the mine gone first

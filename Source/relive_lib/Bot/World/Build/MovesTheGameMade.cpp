@@ -99,13 +99,14 @@ s32 NavGraph::LedgeOf(const NavNode& up) const
     return best;
 }
 
-// A hop, a fall or a running jump the map reckons that the game has made from that cell: the game's word stands, wherever it took him
+// A hop, a fall or a running jump the map reckons that the game has made from that cell: the game's word stands, wherever it took him (not where he
+// came down on a floor the map has no cell of: there it can not say where that is)
 void NavGraph::DropWhatTheGameHasTried(std::vector<NavEdge>& edges) const
 {
     std::set<std::tuple<s32, EdgeKind, bool, s32>> tried;
     for (const MadeMove& move : mInput.mMade)
     {
-        if (move.mEnd != MadeMove::End::eNotSeen)
+        if (move.mEnd != MadeMove::End::eNotSeen && (!move.Lands() || NodeAt(move.mToX, move.mToY, move.mToHalf) >= 0))
         {
             tried.insert(std::make_tuple(NodeAt(move.mX, move.mY, move.mHalf), KindOf(move), move.mLeft, move.mKind == MadeMove::Kind::eRunJump ? move.mTakeOff : 0));
         }
