@@ -29,6 +29,7 @@ struct Portal final
     std::vector<Cell> mOffCells;   // cells on another screen than its own: its object is made anew when its screen is loaded again
     std::vector<Cell> mFarChantCells; // cells of the other floors of its screen: the chant opens it from there too, and who stands by it runs in
     s32 mX = 0;                    // where it is
+    std::vector<Cell> mTakesFrom;  // the cells a Mudokon runs in from once it is open, by the game's rule (BirdPortal::MudokonRunsIn): on other ledges at its height too
 };
 struct Lever final
 {

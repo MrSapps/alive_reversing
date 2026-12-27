@@ -1,6 +1,7 @@
 #pragma once
 
 #include "../Action.hpp"
+#include <set>
 
 // Bring a Mudokon to a portal and leave it standing there: hello until it answers, follow me until it follows, to a chant cell until it stands by the
 // portal (StandsBy). It is not chanted out: Rescue does that, from where the Mudokon already stands (so a lead that scared the birds is followed by a
@@ -11,7 +12,7 @@ namespace BotCore {
 class Lead final : public Action
 {
 public:
-    // stretch: the floor of the portal, where the Mudokon has to be to follow him to it (0: not known)
+    // stretch: the floor it is led along, where the Mudokon has to be to follow him (FloorsItIsLedOn; 0: not known)
     // gates: the switch facts that open what is shut on the Mudokon's way to the portal and kills nobody (a slam door)
     Lead(u32 mudId, u32 portalId, bool hello, s32 cost = kRoughCost, s32 stretch = 0, const Facts& gates = {}) : mMud(mudId), mPortal(portalId), mHello(hello), mCost(cost), mStretch(stretch), mGates(gates) {}
 
@@ -45,6 +46,8 @@ public:
     static Line LeadLine(const View& view, u32 mud, u32 portal, Cell to, Bot::Gait gait, bool hello);
     // The chant cells of the portal that have a way from where he stands, the nearest first
     static std::vector<Cell> CellsByWay(const View& view, Place chant);
+    // The pieces of floor the Mudokon has to be on already to be led to the portal (0: not known)
+    static std::set<s32> FloorsItIsLedOn(const View& view, const Mudokon& mud, const Portal& portal);
     static void Find(const View& view, Offers& offers);
 
 private:

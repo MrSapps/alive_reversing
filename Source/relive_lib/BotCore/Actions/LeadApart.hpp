@@ -12,7 +12,7 @@ namespace BotCore {
 class LeadApart final : public Action
 {
 public:
-    // stretch: the floor of the portal, where the Mudokon has to be already
+    // stretch: the floor it is led along, where it has to be already (Lead::FloorsItIsLedOn)
     LeadApart(u32 mudId, u32 portalId, s32 stretch, s32 cost) : mMud(mudId), mPortal(portalId), mStretch(stretch), mCost(cost) {}
     Who WhoDoes() const override { return Who::Abe(); }
     Facts Needs() const override { return {In(Who::Abe(), {PlaceKind::eHello, mMud}), NobodyListens(), StandsOn(mMud, mStretch)}; }

@@ -165,7 +165,7 @@ View::View(const Bot::World& world, const Bot::AbeState& abe, const Bot::NavGrap
         }
         else if (e.mKind == Bot::EntityKind::eBirdPortal && e.mRescuePortal)
         {
-            mPortals.push_back({e.mId, ChantCells(map, e, false), OffScreenCells(map, e), ChantCells(map, e, true), SpotOfPortal(map, e).mX});
+            mPortals.push_back({e.mId, ChantCells(map, e, false), OffScreenCells(map, e), ChantCells(map, e, true), SpotOfPortal(map, e).mX, TakesFrom(map, e)});
             Put(BirdsAt(e.mId).mKey, BirdsThere(world, abe, e) ? 1 : 0);
         }
         else if (e.mKind == Bot::EntityKind::eBirdPortal)

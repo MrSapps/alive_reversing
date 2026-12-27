@@ -1,4 +1,5 @@
 #include "Rooms.hpp"
+#include "BotCore/Actions/Lead.hpp"
 #include "BotCore/Actions/LeadApart.hpp"
 
 // A Mudokon and its portal are on one ledge (y 160) that he has no way on to; he stands on the floor far below it (y 420), from where the portal hears him.
@@ -77,4 +78,44 @@ TEST(BotCoreLeadApart, APortalNoOtherFloorHearsIsNoOffer)
     view.NoteDrops();
     view.Refresh();
     EXPECT_TRUE(OffersOf<BotCore::LeadApart>(view).All().empty());
+}
+
+// The portal's ledge is so short that its doves mind him everywhere on it: he chants from the next one, over a gap. The Mudokon is on the portal's own and has to be led along that, not
+// along his (Scrabania's temple, paths 6 and 8, where nobody was ever gone for). A ledge the portal takes nobody from is no offer. The same for a lead beside him
+TEST(BotCoreLeadApart, ItIsLedAlongItsOwnLedgeWhenHeChantsFromTheNext)
+{
+    NavInput in;
+    in.mCamW = 1024;
+    in.mCamH = 480;
+    in.mLines.push_back(Line(250, 160, 330, 160, 0));
+    in.mLines.push_back(Line(480, 160, 610, 160, 0));
+    in.mLines.push_back(Line(250, 420, 610, 420, 0));
+    NavGraph map;
+    map.Build(in);
+    const BotCore::Cell mudAt = map.NodeAt(575, 160, false);
+    ASSERT_GE(mudAt, 0);
+    for (const bool takes : {true, false})
+    {
+        BotCore::View view(map);
+        view.Add(MudokonAt(7, mudAt));
+        BotCore::Portal portal;
+        portal.mId = 9;
+        portal.mChantCells = {map.NodeAt(275, 160, false)};
+        portal.mFarChantCells = {map.NodeAt(375, 420, false)};
+        portal.mTakesFrom = portal.mChantCells;
+        if (takes)
+        {
+            portal.mTakesFrom.push_back(map.NodeAt(500, 160, false));
+        }
+        view.Add(portal);
+        view.SetTrue(BotCore::At(BotCore::Who::Abe(), map.NodeAt(600, 420, false)));
+        view.NoteDrops();
+        view.Refresh();
+        ASSERT_NE(view.StretchOf(mudAt), view.StretchOf(portal.mChantCells[0]));
+        const auto fromItsOwn = [&](const std::unique_ptr<BotCore::Action>& lead) { return HasFact(lead->Needs(), BotCore::StandsOn(7, view.StretchOf(mudAt))); };
+        const BotCore::Offers apart = OffersOf<BotCore::LeadApart>(view);
+        const BotCore::Offers beside = OffersOf<BotCore::Lead>(view);
+        EXPECT_EQ(std::any_of(apart.All().begin(), apart.All().end(), fromItsOwn), takes);
+        EXPECT_EQ(std::any_of(beside.All().begin(), beside.All().end(), fromItsOwn), takes);
+    }
 }

@@ -29,6 +29,7 @@ const Bot::Entity* EntityOf(const Bot::World& world, Bot::EntityKind kind, u32 i
 bool Follows(const Bot::Entity& mud);
 bool StandsByPortal(const Bot::NavGraph& map, const Bot::Entity& mud, const Bot::Entity& portal);
 bool BirdsThere(const Bot::World& world, const Bot::AbeState& abe, const Bot::Entity& portal);
+std::vector<Cell> TakesFrom(const Bot::NavGraph& map, const Bot::Entity& portal);
 std::vector<Lever::Stand> LeverStands(const Bot::NavGraph& map, const Bot::Entity& lever);
 std::vector<Lever::Stand> SpiritLockStands(const Bot::NavGraph& map, const Bot::Entity& lock);
 std::vector<Lever::Stand> OnTheScreenOf(const Bot::NavGraph& map, const Bot::Entity& thing); // every cell of its screen

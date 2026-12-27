@@ -2,7 +2,6 @@
 #include "Lead.hpp"
 #include "../Line.hpp"
 #include <algorithm>
-#include <iterator>
 #include <set>
 
 namespace BotCore {
@@ -67,10 +66,8 @@ void LeadApart::Find(const View& view, Offers& offers)
             {
                 continue;
             }
-            std::set<s32> stretches;
-            std::transform(portal.mChantCells.begin(), portal.mChantCells.end(), std::inserter(stretches, stretches.end()), [&view](Cell cell) { return view.StretchOf(cell); });
             const s32 frames = portal.mChantCells.empty() ? 0 : std::max(0, view.WalkFrames(mud.mCell, portal.mChantCells.front()));
-            for (const s32 stretch : stretches)
+            for (const s32 stretch : Lead::FloorsItIsLedOn(view, mud, portal))
             {
                 offers.Add<LeadApart>(mud.mId, portal.mId, stretch, kTimesALead * kRoughCost + frames);
             }
