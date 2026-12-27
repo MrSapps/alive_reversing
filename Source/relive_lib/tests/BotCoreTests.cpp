@@ -5173,6 +5173,58 @@ TEST(BotCoreTakeOver, ASligThatIsOwedAndHisNowIsChanged)
     EXPECT_TRUE(done(true));
 }
 
+// The same with a hunter that is owed: an action that says it changes that one only later (a chant that makes him unseen moves nobody) has done its work with its own goal, one
+// that says it changes it now has not while the hunter is on its screen
+TEST(BotCoreRunner, WhatIsOwedIsNotAskedOfAnActionThatChangesItOnlyLater)
+{
+    Bot::NavInput in;
+    in.mLines.push_back(Line(250, 110, 610, 110, 0));
+    Bot::NavGraph map;
+    map.Build(in);
+    BotCore::Hunter hunter;
+    hunter.mId = 9;
+    hunter.mGuid = Guid::NewGuid();
+    hunter.mCell = map.NodeAt(300, 110, false);
+    const BotCore::Fact changed = BotCore::Changed(BotCore::NumberOfGuid(hunter.mGuid));
+    class Later final : public FakeAction
+    {
+    public:
+        Later(const BotCore::Facts& changes, BotCore::Facts later) : FakeAction("Do it", BotCore::Facts{}, changes, 5u), mLater(std::move(later)) {}
+        BotCore::Facts ComesLater() const override { return mLater; }
+
+    private:
+        BotCore::Facts mLater;
+    };
+    for (const bool later : {false, true})
+    {
+        TablePort port;
+        port.mLook = [&]() {
+            auto now = std::make_unique<BotCore::View>(map);
+            now->Add(hunter);
+            return now;
+        };
+        std::function<bool(bool)> done;
+        port.mRespond = [&done](const Bot::Ask& ask, Bot::Answer&) { done = ask.mDone.mFact; };
+        BotCore::Offers offers;
+        BotCore::Runner runner(port, offers, [&](const BotCore::View&, BotCore::Offers& o) { o.Add<Later>(BotCore::Facts{BotCore::Unseen(), changed}, later ? BotCore::Facts{changed} : BotCore::Facts{}); });
+        BotCore::View view(map);
+        view.Add(hunter);
+        view.SetTrue(BotCore::At(BotCore::Who::Abe(), map.NodeAt(350, 110, false)));
+        BotCore::Never owed;
+        owed.mAction = "Go";
+        owed.mStoppers.emplace_back();
+        owed.mStoppers[0].mTlv = hunter.mGuid;
+        owed.mStoppers[0].mScreen = view.ScreenOfCreature(hunter.mGuid);
+        ASSERT_GE(owed.mStoppers[0].mScreen, 0);
+        runner.Begin(view, {BotCore::Unseen()});
+        runner.Owe({owed});
+        runner.Step(view);
+        ASSERT_TRUE(done);
+        EXPECT_EQ(done(true), later);
+        EXPECT_FALSE(done(false)); // (the line is not over)
+    }
+}
+
 // A Paramite is owed. Where what he goes for is on its very screen it is dealt with when it eats; when that is on another screen, only when it is gone from its own
 TEST(BotCoreRunner, OneThatIsOwedAndEatsIsNoMatterForWhatHeDoesOnItsScreen)
 {

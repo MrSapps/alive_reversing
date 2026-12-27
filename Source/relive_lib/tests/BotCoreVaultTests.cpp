@@ -591,6 +591,30 @@ TEST(BotCoreVault, TheWaitToLandEndsAtOnceWhenHeHangsFromAnotherLedge)
     }
 }
 
+// A Fleech is owed: it ended him beyond a passage he was put back before (Mudanchee 8). The chant leaves it where it is, and he is unseen: that is all it is for. A lure of the
+// same Fleech owes that it is gone from its screen, as before
+TEST(BotCoreVault, ToBeUnseenOwesNoCreatureAMove)
+{
+    NavGraph map;
+    map.Build(OneFloor());
+    World world;
+    Entity fleech = LockAt(560, 7, 0, false);
+    fleech.mKind = EntityKind::eFleech;
+    world.mEntities = {LockAt(300, 9, 90, true), fleech};
+    const BotCore::View view(world, HeStandsAt(map.Nodes()[6].mX), map);
+    BotCore::Offers offers;
+    BotCore::Vanish::Find(view, offers);
+    ASSERT_FALSE(offers.All().empty());
+    const auto unseen = std::find_if(offers.All().begin(), offers.All().end(), [](const auto& offer) { return offer->Text() == "Be unseen"; });
+    ASSERT_NE(unseen, offers.All().end());
+    const BotCore::Facts changes = (*unseen)->Changes();
+    const BotCore::Facts later = (*unseen)->ComesLater();
+    EXPECT_TRUE(Has(changes, BotCore::Changed(BotCore::NumberOfGuid(fleech.mGuid)))); // (the planner may count on it still)
+    EXPECT_TRUE(Has(later, BotCore::Changed(BotCore::NumberOfGuid(fleech.mGuid))));
+    EXPECT_FALSE(Has(later, BotCore::Unseen()));
+    EXPECT_EQ(later.size() + 1, changes.size());
+}
+
 // The last lock is slapped with a Scrab on his floor: he waits for the door on another floor, or here where nobody is about
 TEST(BotCoreVault, WithAHunterAboutHeWaitsForTheDoorOnAnotherFloor)
 {
