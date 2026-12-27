@@ -267,6 +267,7 @@ std::vector<Bot::LineStep> ToAskLine(Who who, const Line& line, const Bot::NavGr
             case Step::Kind::ePress:
                 ask.mPrim = Bot::Prim::Press(step.mBits);
                 break;
+            case Step::Kind::eDriven: ask.mDrive = step.mDrive; break;
             case Step::Kind::eHold:
                 ask.mPrim = Bot::Prim::Wait(step.mFrames, step.mBits);
                 break;

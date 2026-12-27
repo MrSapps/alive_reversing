@@ -228,7 +228,7 @@ void Runner::MakePlan(const View& view, bool spendsTheLast)
         }
         mAsk.Log("[core] the search found " + std::to_string(mPlan.mStatesFound) + " states: the facts that differ most:" + varying);
     }
-    mAsk.Log("[core] plan: " + mPlans.back() + " (" + std::to_string(mPlan.mExpanded) + " states, cost " + std::to_string(mPlan.mCost) + ")");
+    mAsk.Log("[core] plan: " + mPlans.back() + " (" + std::to_string(mPlan.mExpanded) + " states, cost " + std::to_string(mPlan.mCost) + (view.Carried() > 0 ? ", he carries " + std::to_string(view.Carried()) : "") + ")");
     if (mPlans.size() > 3) // search: the last three plans are enough to see a circle
     {
         mPlans.erase(mPlans.begin());

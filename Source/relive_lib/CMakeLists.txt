@@ -1043,6 +1043,7 @@ SET(relive_lib_src
     BotCore/OwnerFillUp.cpp
     BotCore/OwnerGoals.cpp
     BotCore/Order.cpp
+    BotCore/BesideIt.cpp
     BotCore/OwnerWorth.cpp
     BotCore/RunnerNearer.cpp
     BotCore/RunnerBeyond.cpp

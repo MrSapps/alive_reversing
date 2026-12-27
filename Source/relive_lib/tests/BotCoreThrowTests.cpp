@@ -2,6 +2,7 @@
 #include "BotCore/Action.hpp"
 #include "BotCore/Actions/Go.hpp"
 #include "BotCore/Actions/TakeThrowable.hpp"
+#include "BotCore/BesideIt.hpp"
 #include "BotCore/Actions/Throw.hpp"
 #include "BotCore/Plan.hpp"
 #include "BotCore/View.hpp"
@@ -621,6 +622,55 @@ TEST(BotCoreThrow, ASackIsJumpedAtAMachineHasAButton)
         EXPECT_EQ(lines[0][1].mBits, static_cast<u32>(sack ? Bot::Btn::eUp : Bot::Btn::eAction));
         EXPECT_EQ(lines[0][2].mFact, Thrown(Throwing::eLies));
     }
+}
+
+// What a machine gave rolled to the end of the floor, where he would climb down and not crouch (Rupture Farms' return, path 8): the last way of taking it goes to the cell beside
+// where it lies when the line comes to that, on his side of it, turns him to it and takes it crouched with the action key
+TEST(BotCoreThrow, WhatAMachineGaveIsTakenFromBesideWhereItCameToRest)
+{
+    Bot::NavGraph map;
+    map.Build(Floor());
+    BotCore::View view(map);
+    const BotCore::Cell here = map.NodeAt(440, 100, false);
+    view.SetTrue(BotCore::At(BotCore::Who::Abe(), here));
+    const BotCore::Lines lines = BotCore::TakeThrowable(BotCore::Giver{2004, {}, false}).Do(view);
+    ASSERT_GE(lines.size(), 2u);
+    const BotCore::Line& last = lines.back();
+    ASSERT_EQ(last.size(), 9u);
+    EXPECT_EQ(last[3].mKind, BotCore::Step::Kind::eDriven);
+    ASSERT_TRUE(last[3].mDrive);
+    EXPECT_EQ(last[4].mBits, static_cast<u32>(Bot::Btn::eDown));
+    EXPECT_EQ(last[5].mBits, static_cast<u32>(Bot::Btn::eAction));
+    EXPECT_EQ(last[6].mFact, Thrown(Throwing::eCarries));
+    EXPECT_EQ(last[8].mCell, here);
+    for (std::size_t i = 0; i + 1 < lines.size(); i++)
+    {
+        EXPECT_NE(lines[i][3].mKind, BotCore::Step::Kind::eDriven); // (what was taken before is taken as before)
+    }
+    const s32 floor = map.Nodes()[static_cast<std::size_t>(here)].mY;
+    const auto keysToward = [&map, floor](s32 lies, s32 stands, bool looksLeft, bool there) {
+        BotCore::BesideIt beside(map, [lies, floor, there](s32& x, s32& y, bool& half) { x = lies; y = floor; half = false; return there; });
+        Bot::AbeState abe;
+        abe.mValid = abe.mOnGround = true;
+        abe.mMove = Bot::Move::eIdle;
+        abe.mX = stands;
+        abe.mY = floor;
+        abe.mFacingLeft = looksLeft;
+        beside.Start(abe);
+        u32 bits = 0;
+        Bot::PilotStatus status = Bot::PilotStatus::eRunning;
+        for (int turn = 0; turn < 10 && status == Bot::PilotStatus::eRunning && bits == 0; turn++) // (until a key is pressed, or it is over)
+        {
+            status = beside.Step(abe, bits);
+        }
+        return std::make_pair(status, bits);
+    };
+    const s32 its = map.Nodes()[static_cast<std::size_t>(map.NodeAt(540, 100, false))].mX;
+    const s32 step = Bot::NavGraph::GridStep(false);
+    EXPECT_EQ(keysToward(its, its - 3 * step, false, true), std::make_pair(Bot::PilotStatus::eRunning, static_cast<u32>(Bot::Btn::eRight))); // he goes there
+    EXPECT_EQ(keysToward(its, its - step, false, true).first, Bot::PilotStatus::eDone); // he is there and looks at it
+    EXPECT_EQ(keysToward(its, its - step, true, true), std::make_pair(Bot::PilotStatus::eRunning, static_cast<u32>(Bot::Btn::eRight))); // he turns to it
+    EXPECT_EQ(keysToward(its, its - step, false, false).first, Bot::PilotStatus::eFailed); // nothing lies there
 }
 
 // A sack that hangs where he only flies through it: from the cell the map's drop begins in the line is that drop, and what fell is taken on the floor below

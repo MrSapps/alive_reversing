@@ -1,5 +1,7 @@
 #include "TakeThrowable.hpp"
 #include "Throw.hpp"
+#include "../BesideIt.hpp"
+#include "../ThrowFacts.hpp"
 
 namespace BotCore {
 
@@ -35,6 +37,14 @@ Lines TakeThrowable::Do(const View& view) const
             line.push_back(Step::MoveTo(here, Bot::Gait::eRun)); // (it may have rolled to where he can not stay: he takes it and is back)
         }
         lines.push_back(line);
+    }
+    if (!mGiver.mLies)
+    {
+        // (from beside where it came to rest, whichever cell that is: the last of the ways, for what lies where he can not crouch down on it)
+        Step beside;
+        beside.mKind = Step::Kind::eDriven;
+        beside.mDrive = std::make_shared<BesideIt>(view.Map(), [](s32& x, s32& y, bool& half) { return ThrowFacts::LiesAt(x, y, half); });
+        lines.push_back({Step::Until(Thrown(Throwing::eGiven, false), kGone), Step::Press(mGiver.mSack ? Bot::Btn::eUp : Bot::Btn::eAction), Step::Until(Thrown(Throwing::eLies)), beside, Step::Press(Bot::Btn::eDown), Step::Press(Bot::Btn::eAction), Step::Until(Thrown(Throwing::eCarries), 1), Step::Press(Bot::Btn::eUp), Step::MoveTo(here, Bot::Gait::eRun)});
     }
     // (the game: he who crouches down takes what lies where he is, he who is crouched what lies one cell ahead of him. Where he can not stand,
     // under a low ceiling, it is taken so, from the cell beside it)
