@@ -25,6 +25,8 @@ Bot/ThrowArc.cpp	63	1
 Bot/ThrowArc.hpp	5	0
 Bot/TrapCycle.hpp	4	0
 Bot/World.hpp	89	9
+Bot/World/Ae/AeBrew.cpp	1	0
+Bot/World/Ae/AeFliers.cpp	5	0
 Bot/World/Ae/AeSide.cpp	16	0
 Bot/World/Ae/AeSide.hpp	2	0
 Bot/World/Ae/AeThings.cpp	1	0
