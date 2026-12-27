@@ -3333,7 +3333,8 @@ TEST(BotCoreRunner, WhatIsOwedToAThingOnNoScreenHoldsUnderItsStateInTheWorldHeWa
     EXPECT_EQ(back.Owed(view)[0].mStoppers[0].mKey, owed.mKey);
 }
 
-// Put back from his end by a hunter with a gate on its floor that a lever turns, whichever way: owed is that the gate's switch is turned, for it stays on its screen
+// Put back from his end by a hunter with a gate on its floor that a lever turns, whichever way: owed is that the gate's switch is turned, for it stays on its screen. With the
+// gates of two levers on its floor each of the two ends it
 TEST(BotCoreRunner, WhatIsOwedToAHunterByAGateHangsOnTheGatesSwitch)
 {
     Bot::NavInput in;
@@ -3354,6 +3355,10 @@ TEST(BotCoreRunner, WhatIsOwedToAHunterByAGateHangsOnTheGatesSwitch)
         list.insert(list.end(), gate == Gate::eNone ? 0 : 1, BotCore::NumberOfGuid(scrab.mGuid));
         BotCore::View view(map);
         view.Add(scrab);
+        BotCore::Lever other = lever; // (it comes first)
+        other.mId = 3;
+        other.mSwitch = 161;
+        view.Add(other);
         view.Add(lever);
         Bot::Answer::Stop by;
         by.mBy = ReliveTypes::eScrab;
@@ -3365,7 +3370,8 @@ TEST(BotCoreRunner, WhatIsOwedToAHunterByAGateHangsOnTheGatesSwitch)
         ASSERT_TRUE(back.ChooseAfterHisEnd(view, by, what));
         const BotCore::Never::Stopper owed = back.Owed(view)[0].mStoppers[0];
         EXPECT_GE(owed.mScreen, 0);
-        EXPECT_EQ(owed.mGate, gate == Gate::eNone ? 0 : 162) << static_cast<s32>(gate);
+        using Gates = std::vector<std::pair<s32, bool>>;
+        EXPECT_EQ(owed.mGates, gate == Gate::eNone ? Gates{} : (Gates{{161, false}, {162, false}})) << static_cast<s32>(gate);
     }
 }
 

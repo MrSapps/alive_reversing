@@ -173,6 +173,22 @@ static std::vector<u32> ByTheGateOf(const Bot::World& world, const Bot::NavGraph
     return out;
 }
 
+// (there may be several: in Mudanchee's vault, path 4, a Scrab stands between the gates of two levers)
+std::vector<std::pair<s32, bool>> View::GatesOfHunter(u32 hunter) const
+{
+    std::vector<std::pair<s32, bool>> gates;
+    for (const Lever& lever : mLevers)
+    {
+        const auto has = [hunter](const std::vector<u32>& all) { return std::find(all.begin(), all.end(), hunter) != all.end(); };
+        const std::pair<s32, bool> gate{lever.mSwitch, IsTrue(SwitchIs(lever.mSwitch, 1))};
+        if ((has(lever.mLetsOut) || has(lever.mShutsIn)) && std::find(gates.begin(), gates.end(), gate) == gates.end())
+        {
+            gates.push_back(gate);
+        }
+    }
+    return gates;
+}
+
 // The other switch a lock with a spirit turns as it breaks, with what hangs on that and what follows it; and who comes out through the gate it opens
 void AddWhatItTurnsToo(const Bot::World& world, const Bot::NavGraph& map, s32 switchId, Lever& lever)
 {

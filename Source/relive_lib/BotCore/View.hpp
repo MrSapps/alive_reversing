@@ -196,6 +196,7 @@ public:
         const auto found = mHangSwitch.find(thing);
         return found == mHangSwitch.end() ? -1 : found->second;
     }
+    std::vector<std::pair<s32, bool>> GatesOfHunter(u32 hunter) const; // the switches of the gates on its floor that levers turn, and whether each is on
     // A cell of a place that the game has said is no use for what is done there (a never said from that cell, Runner): it is no more in the place, so the
     // fact that he stands in the place is false there and the search needs a Go to the place's other cells. Set by the Runner each turn, not the game's state.
     void SetBars(const std::vector<std::pair<Place, Cell>>& bars) const;

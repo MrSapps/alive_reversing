@@ -71,7 +71,7 @@ static void SetOutAsTheBestDid(Bot::Ask& ask, const Never* need)
 bool Runner::OwedIsDone(const Never& never, const Never::Stopper& stopper, const View& now) const
 {
     const auto eats = std::find_if(now.Hunters().begin(), now.Hunters().end(), [&](const Hunter& hunter) { return hunter.mGuid == stopper.mTlv && now.IsTrue(Eats(hunter.mId)); });
-    const bool letOut = stopper.mGate > 0 && now.IsTrue(SwitchIs(stopper.mGate, 1)) != stopper.mGateWasOn;
+    const bool letOut = std::any_of(stopper.mGates.begin(), stopper.mGates.end(), [&now](const auto& gate) { return now.IsTrue(SwitchIs(gate.first, 1)) != gate.second; });
     return letOut || now.ScreenOfCreature(stopper.mTlv) != stopper.mScreen || (eats != now.Hunters().end() && std::any_of(mOffers.All().begin(), mOffers.All().end(), [&](const auto& offer) {
                Place place;
                const std::vector<Cell> cells = offer->Text() == never.mAction && offer->Destination(place) ? now.CellsOf(place) : std::vector<Cell>();

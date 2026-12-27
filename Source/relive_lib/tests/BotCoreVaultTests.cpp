@@ -458,6 +458,8 @@ TEST(BotCoreVault, ALeverThatShutsAGateOnAScrabsFloorChangesTheScrab)
     };
     EXPECT_EQ(lists(world), std::make_pair(std::size_t(1), std::size_t(0)));
     const BotCore::View open(world, he, map);
+    using Gates = std::vector<std::pair<s32, bool>>;
+    EXPECT_EQ(open.GatesOfHunter(BotCore::NumberOfGuid(scrab.mGuid)), (Gates{{162, false}}));
     BotCore::Offers offers;
     BotCore::PullLever::Find(open, offers);
     ASSERT_FALSE(offers.All().empty());
@@ -468,6 +470,7 @@ TEST(BotCoreVault, ALeverThatShutsAGateOnAScrabsFloorChangesTheScrab)
     World shut = world;
     shut.mSwitches[162] = 1;
     EXPECT_EQ(lists(shut), std::make_pair(std::size_t(0), std::size_t(1)));
+    EXPECT_EQ(BotCore::View(shut, he, map).GatesOfHunter(BotCore::NumberOfGuid(scrab.mGuid)), (Gates{{162, true}})); // (the same gate, open or shut)
     World above = world;
     above.mEntities[1].mY2 -= 100;
     EXPECT_EQ(lists(above), std::make_pair(std::size_t(0), std::size_t(0)));
