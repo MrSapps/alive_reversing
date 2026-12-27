@@ -5486,6 +5486,36 @@ TEST(BotCoreOwner, OfTheMudokonsTheNearestIsGoneForFirst)
     EXPECT_FALSE(Logged(port, "goal Rescued(7)=1 taken"));
 }
 
+// The near one's plan is dear (it has to be led), the far one's is cheap (it stands by its portal): the near one is gone for first all the same (the way back through Rupture Farms,
+// path 15, where he walked past twelve for the thirteenth and met what lies on the way to it)
+TEST(BotCoreOwner, TheNearestIsGoneForFirstWhateverItsPlanCosts)
+{
+    Bot::NavInput in;
+    in.mLines.push_back(Line(0, 100, 700, 100, 0));
+    Bot::NavGraph map;
+    map.Build(in);
+    TablePort port;
+    BotCore::Owner owner(port, [](const BotCore::View&, BotCore::Offers& o) {
+        o.Add<FakeAction>("Rescue 7", BotCore::Facts{}, BotCore::Facts{BotCore::Rescued(7)}, 1);
+        // (two steps: twice the price)
+        o.Add<FakeAction>("Fetch 8", BotCore::Facts{}, BotCore::Facts{BotCore::Following(8)}, 1);
+        o.Add<FakeAction>("Rescue 8", BotCore::Facts{BotCore::Following(8)}, BotCore::Facts{BotCore::Rescued(8)}, 1);
+    });
+    BotCore::View view(map);
+    for (const u32 id : {7u, 8u})
+    {
+        BotCore::Mudokon mud;
+        mud.mId = id;
+        mud.mTalkCells = {id == 7 ? 4 : 5}; // (a cell apart: less than the second step of the plan costs)
+        view.Add(mud);
+    }
+    view.PretendAt(BotCore::Who::Abe(), 7);
+    owner.Enter(view, -1, -1, true, 0);
+    owner.Step(view);
+    EXPECT_TRUE(Logged(port, "goal Rescued(8)=1 taken"));
+    EXPECT_FALSE(Logged(port, "goal Rescued(7)=1 taken"));
+}
+
 // The nearest one's rescue sets off a rain of rocks between the others and the way in: it is gone for last, after one that has no way to it yet as well (the temple of Paramonia's
 // path 2, where the first rescue shut the way to the two others)
 TEST(BotCoreOwner, WhoSetsOffTheRocksIsRescuedLast)

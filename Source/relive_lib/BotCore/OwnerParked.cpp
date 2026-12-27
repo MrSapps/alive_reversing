@@ -1,5 +1,6 @@
 #include "Owner.hpp"
 #include <algorithm>
+#include <numeric>
 
 // The goals that were given up for now: why, in which world, from how far off, and when each is tried again: in another world, or from much nearer.
 namespace BotCore {
@@ -32,9 +33,11 @@ s32 Owner::FramesTo(const View& view, const Fact& goal)
             // (by the map alone, not by what the Runner in hand has learned of its ways: two of them would not be held against each other)
             const std::vector<s32> dear = view.DearEdges();
             view.SetDearEdges({});
-            const s32 frames = view.WalkFrames(here, mud.mTalkCells[0]);
+            const std::vector<s32> way = view.WayEdges(here, mud.mTalkCells[0]);
             view.SetDearEdges(dear);
-            return frames;
+            // (the frames alone, without what the map adds for a shut trap door or doves on it: that orders ways. A goal is only weighed when it has a plan, and that plan opens it)
+            const auto frames = [&view](s32 sum, s32 edge) { return sum + view.Map().Edges()[static_cast<std::size_t>(edge)].mCost; };
+            return here == mud.mTalkCells[0] ? 0 : way.empty() ? -1 : std::accumulate(way.begin(), way.end(), 0, frames);
         }
     }
     return -1;
@@ -42,7 +45,7 @@ s32 Owner::FramesTo(const View& view, const Fact& goal)
 
 static const s32 kNoWayYet = 100000; // search: a Mudokon the map has no way to now comes after those it has one to
 
-// Of the goals of one line the nearest comes first: every plan costs about the same, and a way through the whole path does not get past what lies on it. Whoever sets off a rain of
+// Of the goals of one line the nearest comes first, whatever its plan costs: a way through the whole path does not get past what lies on it. Whoever sets off a rain of
 // rocks when it is through comes after all the others, those with no way yet too: from then on the way to them may be the end of him
 s32 Owner::FarOff(const View& view, const Goal& goal)
 {

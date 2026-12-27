@@ -1,6 +1,7 @@
 #include "Owner.hpp"
 #include "Explain.hpp"
 #include <algorithm>
+#include <tuple>
 #include <iterator>
 
 // The Owner's goals one at a time: each open Mudokon has its own plan (a search of a few states, so nine of them cost nothing); the cheapest that has
@@ -86,13 +87,13 @@ void Owner::Begin(const View& view, const Fact& goal, const Runner::Finder& find
 bool Owner::ChooseGoal(const View& view)
 {
     mCurrent.reset();
-    // its line, after those the Mudokons no line names, after them what a hub's door wants; then the plan's cost and how far off it is
+    // its line, after those the Mudokons no line names, after them what a hub's door wants; then how far off it is, and of two as far off the one with the cheaper plan
     const auto placeOf = [](const Goal& goal) { return goal.mAfterPeople ? std::make_pair(2, goal.mLine) : goal.mLine >= 0 ? std::make_pair(0, goal.mLine) : std::make_pair(1, 0); };
-    std::pair<std::pair<s32, s32>, s32> best;
+    std::tuple<std::pair<s32, s32>, s32, s32> best;
     for (const Goal& goal : mScript.Open(view, Wanted(view)))
     {
         const std::pair<s32, s32> place = placeOf(goal);
-        if (!Eligible(goal, view) || (mCurrent && place > best.first))
+        if (!Eligible(goal, view) || (mCurrent && place > std::get<0>(best)))
         {
             continue;
         }
@@ -103,7 +104,7 @@ bool Owner::ChooseGoal(const View& view)
         {
             Park(goal, "no plan: " + plan.mMiss + ExplainNeeds(view, probe, {goal.mFact}, {}), view);
         }
-        else if (const std::pair<std::pair<s32, s32>, s32> cost = {place, plan.mCost + FarOff(view, goal)}; !mCurrent || cost < best)
+        else if (const std::tuple<std::pair<s32, s32>, s32, s32> cost = {place, FarOff(view, goal), plan.mCost}; !mCurrent || cost < best)
         {
             best = cost;
             mCurrent = goal;
@@ -113,7 +114,7 @@ bool Owner::ChooseGoal(const View& view)
     {
         return false;
     }
-    mPort.Log("[core] goal " + FactText(mCurrent->mFact) + " taken, cost " + std::to_string(best.second));
+    mPort.Log("[core] goal " + FactText(mCurrent->mFact) + " taken, cost " + std::to_string(std::get<2>(best)) + ", " + std::to_string(std::get<1>(best)) + " off");
     Begin(view, mCurrent->mFact, FindFor(*mCurrent), true);
     return true;
 }
