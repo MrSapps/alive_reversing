@@ -124,6 +124,15 @@ std::vector<Cell> Hang::LedgesOf(const View& view, const std::vector<Cell>& way,
     return cells;
 }
 
+static const s32 kUnderHisFeet = 16; // packing: how far below him the games look for the hoist
+
+bool Hang::DownClimbsDown(const Bot::NavGraph& map, Cell cell)
+{
+    const Bot::NavNode& at = map.Nodes()[static_cast<std::size_t>(cell)];
+    const std::vector<Bot::NavFeature>& all = map.Input().mFeatures;
+    return std::any_of(all.begin(), all.end(), [&at](const Bot::NavFeature& f) { return f.mKind == Bot::FeatureKind::eHoist && at.mX >= f.mX1 && at.mX <= f.mX2 && at.mY + kUnderHisFeet >= f.mY1 && at.mY + kUnderHisFeet <= f.mY2; });
+}
+
 void Hang::RollsOff(u32 keys, Cell to, const LiveFact& live, std::vector<Bot::LineStep>& out)
 {
     const Fact lands = OnFloorOf(to);

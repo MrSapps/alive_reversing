@@ -21,6 +21,8 @@ public:
     static bool LetsGo(const Bot::NavGraph& map, const Bot::NavEdge& edge);
     // The hop, the wait for his hands to be on the ledge, then down held until he stands below
     // A roll goes over the end of its floor and down: he lands there, or his hands are on a ledge of it (then it is up that brings him on to it)
+    // Down pressed in that cell climbs down from a ledge (the game looks for a hoist under his feet: Abe::Motion_0_Idle), and does not crouch
+    static bool DownClimbsDown(const Bot::NavGraph& map, Cell cell);
     static void RollsOff(u32 keys, Cell to, const LiveFact& live, std::vector<Bot::LineStep>& out);
     static std::vector<Bot::LineStep> LetGoSteps(const Bot::NavEdge& edge, const LiveFact& live);
     // Up from where he hangs, on to the floor of the cell he counts as being in (nothing when he does not hang)

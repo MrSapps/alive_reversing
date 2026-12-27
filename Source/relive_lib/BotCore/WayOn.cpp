@@ -64,9 +64,12 @@ private:
     u32 mTicket = 0;
 };
 
-WayOn::WayOn(AskPort& port, const std::vector<Runner::Wanted>& wanted, const Runner& learned, const std::string& done, bool playedOn, Cell over) : mPort(std::make_unique<Port>(port, playedOn)), mWanted(wanted), mOver(over), mLearned(learned)
+WayOn::WayOn(AskPort& port, const std::vector<Runner::Wanted>& wanted, const Runner& learned, const std::vector<std::string>& done, bool playedOn, Cell over) : mPort(std::make_unique<Port>(port, playedOn)), mWanted(wanted), mOver(over), mLearned(learned)
 {
-    mDone.mAction = done;
+    std::for_each(done.begin(), done.end(), [this](const std::string& action) {
+        mDone.emplace_back();
+        mDone.back().mAction = action;
+    });
 }
 
 WayOn::~WayOn() = default;
@@ -87,7 +90,7 @@ bool WayOn::Begin(const View& now)
     mRunner = std::make_unique<Runner>(*mPort, mOffers, mWanted[mAt].mFind);
     mRunner->Begin(now, {mWanted[mAt].mFact});
     mRunner->TakeLearnedFrom(mLearned);
-    mRunner->Owe({mDone});
+    mRunner->Owe(mDone);
     mRunner->SetMindsMudokons(mLearned.MindsMudokons());
     return true;
 }
@@ -131,7 +134,7 @@ std::shared_ptr<Bot::Ask> WayOn::Next(const Bot::Answer* answer)
         mRunner.reset(); // (it is stuck: what is wanted after that)
         mAt++;
     }
-    mPort->Say("[core] no way on from there, " + std::to_string(mAt) + " of " + std::to_string(mWanted.size()) + " goals looked at: " + (mLooked.empty() ? "nothing to ask" : mLooked.substr(0, kLookedShown)));
+    mPort->Say("[core] no way on from there, " + std::to_string(mAt) + " of " + std::to_string(mWanted.size()) + " goals looked at: " + (mLooked.empty() ? now->CellOf(Who::Abe()) < 0 ? "nothing to ask, he is in no cell of the map" : "nothing to ask" : mLooked.substr(0, kLookedShown)));
     return nullptr;
 }
 

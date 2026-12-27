@@ -39,13 +39,9 @@ static const s32 kLevel = 4; // search: floors no further apart in height are le
 static std::vector<Cell> ShootFromCells(const Bot::NavGraph& map, Cell target)
 {
     std::vector<Cell> cells;
-    if (target < 0 || static_cast<std::size_t>(target) >= map.Nodes().size())
+    for (std::size_t i = 0; target >= 0 && i < map.Nodes().size(); i++)
     {
-        return cells;
-    }
-    const Bot::NavNode& at = map.Nodes()[static_cast<std::size_t>(target)];
-    for (std::size_t i = 0; i < map.Nodes().size(); i++)
-    {
+        const Bot::NavNode& at = map.Nodes()[static_cast<std::size_t>(target)];
         const Bot::NavNode& node = map.Nodes()[i];
         if (std::abs(node.mY - at.mY) <= kLevel && node.mHalf == at.mHalf && static_cast<Cell>(i) != target && map.CameraOf(node.mX, node.mY) == map.CameraOf(at.mX, at.mY))
         {
@@ -91,6 +87,12 @@ static std::vector<Cell> CellsBesideLever(const Bot::NavGraph& map, const Lever&
         }
     }
     return cells;
+}
+
+static const Lever* ById(const std::vector<Lever>& levers, u32 id)
+{
+    const auto lever = std::find_if(levers.begin(), levers.end(), [id](const Lever& l) { return l.mId == id; });
+    return lever == levers.end() ? nullptr : &*lever;
 }
 
 static std::vector<Cell> LeverStandCells(const Lever& lever)
@@ -261,23 +263,20 @@ std::vector<Cell> View::CellsOfAll(Place place) const
             return portalOf(PortalOfOffScreen(place.mId)) ? OffCellsOnASide(mMap, *portalOf(PortalOfOffScreen(place.mId)), place.mId % 2 == 0) : std::vector<Cell>(); // packing
         case PlaceKind::eLeverStand:
         case PlaceKind::eBesideLever:
-            for (const Lever& lever : mLevers)
-            {
-                if (lever.mId == place.mId)
-                {
-                    return place.mKind == PlaceKind::eLeverStand ? LeverStandCells(lever) : CellsBesideLever(mMap, lever);
-                }
-            }
-            break;
+        {
+            const Lever* lever = ById(mLevers, place.mId);
+            const Lever* step = lever ? nullptr : ById(mSteps, place.mId);
+            return step ? LeverStandCells(*step) : !lever ? std::vector<Cell>() : place.mKind == PlaceKind::eLeverStand ? LeverStandCells(*lever) : CellsBesideLever(mMap, *lever);
+        }
         case PlaceKind::eSligScreen:
-            return sligOf(place.mId) && sligOf(place.mId)->mCamera >= 0 ? SligScreenCells(mMap, *sligOf(place.mId)) : CellOfThing(mHunters, place.mId) >= 0 ? CellsOfScreen(mMap, ScreenOfCell(CellOfThing(mHunters, place.mId))) : std::vector<Cell>();
+            return mAir.ScreenOf(place.mId) >= 0 ? CellsOfScreen(mMap, mAir.ScreenOf(place.mId)) : sligOf(place.mId) && sligOf(place.mId)->mCamera >= 0 ? SligScreenCells(mMap, *sligOf(place.mId)) : mGlukkons.ScreenOf(place.mId) >= 0 ? CellsOfScreen(mMap, mGlukkons.ScreenOf(place.mId)) : CellOfThing(mHunters, place.mId) >= 0 ? CellsOfScreen(mMap, ScreenOfCell(CellOfThing(mHunters, place.mId))) : std::vector<Cell>();
         case PlaceKind::eShootFrom:
             return CellOfThing(mKennels, place.mId) >= 0 ? BeforeKennelCells(mMap, CellOfThing(mKennels, place.mId)) : ShootFromCells(mMap, sligOf(place.mId) ? sligOf(place.mId)->mFloorCell : CellOfThing(mHunters, place.mId));
         case PlaceKind::eGiver:
         case PlaceKind::eBesideBomb:
         case PlaceKind::eHide:
         case PlaceKind::eThrowFrom:
-            return CellsToThrow(place);
+            return place.mKind == PlaceKind::eGiver && !mAir.StandsAt(place.mId).empty() ? mAir.StandsAt(place.mId) : CellsToThrow(place);
         case PlaceKind::eScreenOf:
         {
             const std::vector<Cell> rings = ScreenCells(place.mId);

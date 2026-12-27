@@ -28,6 +28,9 @@ static void ReadOneSlig(::Slig& game, SligAt& slig)
     slig.mZShoot = slig.mHalf && game.CanZShoot();
     slig.mZLooks = slig.mZShoot && game.LooksToZShoot();
     game.ZShootTiming(slig.mZShootDelay, slig.mZShots);
+    slig.mAwaitsAWord = game.AwaitsAGlukkonsWord();
+    slig.mLeverOnDoIt = slig.mAwaitsAWord ? game.LeverOnDoIt() : Guid{};
+    slig.mSendsItsLift = slig.mAwaitsAWord && game.SendsItsLiftOnDoIt();
 }
 
 // Every Slig that is about: where it is, what it does; and which Slig of the map each one is (Exoddus' keeps its TLV's id as its own). A dead one is gone from the map.
@@ -82,7 +85,9 @@ void AeSide::ReadWhereAbeIsAndWhatHeHas(Reading& reading)
     world.mRocks = ::gAbe ? ::gAbe->mBaseThrowableCount : 0;
     world.mAbeX = ::gAbe ? FP_GetExponent(::gAbe->mXPos) : 0;
     world.mAbeY = ::gAbe ? FP_GetExponent(::gAbe->mYPos) : 0;
-    world.mRealRocks = reading.mMap.mThrowable == PathThrowable::eRock;
+    // (a bone neither: nothing of it goes off by itself, and a mine it hits goes off as from a rock)
+    world.mGivesBones = reading.mMap.mThrowable == PathThrowable::eBone;
+    world.mRealRocks = world.mGivesBones || reading.mMap.mThrowable == PathThrowable::eRock;
     world.mThrowablesOut = gThrowableArray ? std::max(0, gThrowableArray->mCount - world.mRocks) : 0;
     world.mBrew = ::gAbe && ::gAbe->HasEvilFart();
     world.mHeals = ::gAbe && ::gAbe->mHaveHealing && ::gAbe->mRingPulseTimer;
@@ -151,6 +156,7 @@ void AeSide::ReadTheSlogs(Reading& reading)
                 e.mLive = true;
                 e.mAfterHim = slog.mChasing;
                 e.mAsleep = slog.mAsleep;
+                e.mEats = static_cast<::eSlogMotions>(slog.mMotion) == ::eSlogMotions::Motion_20_Eating;
             }
         }
     }

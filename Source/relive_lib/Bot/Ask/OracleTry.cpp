@@ -134,7 +134,7 @@ void Oracle::EndRecording(BaseMap& map, bool pass, StopKind kind)
     mAnswer.mButtons = mTry.mButtons;
     mAnswer.mButtons.resize(std::min(mAnswer.mButtons.size(), len));
     // (nothing is asked from the end of the game)
-    if (mAsk.mMakeThen && !mAsk.mThenAtGoal && Checkpoint::CanSave(map) && !GameView::GameEnds())
+    if ((mAsk.mComesDown ? mAsk.mThen || mAsk.mMakeThen : mAsk.mMakeThen && !mAsk.mThenAtGoal) && Checkpoint::CanSave(map) && !GameView::GameEnds())
     {
         KeepTheEnd(map);
     }
@@ -276,7 +276,7 @@ bool Oracle::LineTurn(BaseMap& map, const AbeState& abe, u32& bits)
         line.mGoalDone = true;
         line.mGoalTurn = line.mTurns;
         // The world here is where the next ask begins (the recorded run of the chosen start only; the tries chain from their starts)
-        if (mRec.mOn && (mAsk.mThen || mAsk.mThenAtGoal) && Checkpoint::CanSave(map))
+        if (mRec.mOn && (mAsk.mThen || mAsk.mThenAtGoal) && !mAsk.mComesDown && Checkpoint::CanSave(map))
         {
             KeepTheEnd(map);
         }
@@ -285,7 +285,8 @@ bool Oracle::LineTurn(BaseMap& map, const AbeState& abe, u32& bits)
     {
         stop = StopKind::eGoalNotReached;
     }
-    if (stop == StopKind::eNone && line.mGoalDone && line.mOver && (line.mTurns - line.mGoalTurn >= mAsk.mSafeAfter || abe.mPath != mBase.mPath || abe.mLevel != mBase.mLevel || abe.mGameEnds))
+    const bool watched = line.mTurns - line.mGoalTurn >= mAsk.mSafeAfter && (!mAsk.mComesDown || mAsk.mComesDown());
+    if (stop == StopKind::eNone && line.mGoalDone && line.mOver && (watched || abe.mPath != mBase.mPath || abe.mLevel != mBase.mLevel || abe.mGameEnds))
     {
         const bool stays = !mAsk.mStays || mAsk.mStays();
         EndTry(map, stays, stays ? StopKind::eNone : StopKind::eGoalNotReached);

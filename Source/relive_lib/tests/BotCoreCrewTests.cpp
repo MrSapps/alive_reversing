@@ -194,6 +194,24 @@ TEST(BotCoreCrew, AWheelThatIsOnIsNotTurnedAgain)
     EXPECT_EQ(offers.All()[0]->Text(), "Turn wheel#21");
 }
 
+// Nor is a stone read again whose switch it has set: where a door waits for several stones the plan goes on to the next
+TEST(BotCoreCrew, AStoneThatIsReadIsNotReadAgain)
+{
+    NavGraph map;
+    map.Build(TwoFloors());
+    BotCore::View view(map);
+    BotCore::Lever first = Wheel(20, 40, map.NodeAt(500, 260, false));
+    BotCore::Lever second = Wheel(21, 41, map.NodeAt(525, 260, false));
+    first.mKind = second.mKind = BotCore::Lever::Kind::eStone;
+    view.Add(first);
+    view.Add(second);
+    view.SetTrue(BotCore::SwitchIs(40, 1));
+    BotCore::Offers offers;
+    BotCore::PullLever::Find(view, offers);
+    ASSERT_EQ(offers.All().size(), 1u);
+    EXPECT_EQ(offers.All()[0]->Text(), "Read stone#21");
+}
+
 // Exoddus' side reads a wheel and what wants all its wheels turned; Oddysee's has neither
 TEST(BotCoreCrew, TheWheelsAreThingsOfExoddusOnly)
 {

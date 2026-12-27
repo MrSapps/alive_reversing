@@ -43,7 +43,9 @@ std::unique_ptr<WayOn> Runner::WayOnFromHere(bool playedOn, bool whenHunted)
     // (still in the pull he is in no cell: planned from the one he does it in. Not where only a later moment passed: what he does in the pull itself is then no way on)
     const Cell over = !playedOn || (mChainAction && mPlaysAll) ? -1 : mChainAction ? mChainCell : mAtCell;
     mPlaysAll = mPlaysAll || (playedOn && mChainAction);
-    return std::make_unique<WayOn>(mAsk, wanted, *this, mChainAction ? mChainAction->Text() : InHand(), playedOn, over);
+    const Action* done = mChainAction ? mChainAction : mAt < mPlan.mSteps.size() ? mOffers.All()[static_cast<std::size_t>(mPlan.mSteps[mAt])].get() : nullptr;
+    const std::string also = done ? done->DoesAlso() : std::string();
+    return std::make_unique<WayOn>(mAsk, wanted, *this, also.empty() ? std::vector<std::string>{done ? done->Text() : InHand()} : std::vector<std::string>{done->Text(), also}, playedOn, over);
 }
 
 // The line's last step is a wait with no key held that comes after another wait (the one for the switch itself)
@@ -206,10 +208,10 @@ void Runner::WayOnFailed(const Bot::Answer& then, const View& view, s32 start)
     const Cell here = view.CellOf(Who::Abe());
     if (harmed && mChainAction && mChainWho == Who::Abe() && (view.WalkFrames(mChainCell, here) >= 0 || !view.ThingsBefore(mChainCell, {here}).empty()))
     {
-        // (its clock may begin only as he comes there: he goes, no harm came to him where that line ends and he can come back, and every moment is asked from there)
-        mSafeEnds.insert({action.Text(), mChainCell});
+        // (its clock may begin only as he comes there: he goes, no harm came to him where that line ends and he can come back, if only by the lift that brought
+        // him, and every moment is asked from there)
         mLater = 0;
-        mAsk.Log("[core] " + action.Text() + ": to be asked again from where it is done");
+        AnotherTurnsItFirst(action, then, view) ? void() : AskAgainWhereItIsDone(action);
         return;
     }
     if (harmed && DoesItOtherwise(action, view))
@@ -254,7 +256,8 @@ void Runner::ChainFailed(const Bot::Answer& then, const View& view, s32 start)
     const Action& next = *mChainAction;
     if (next.WhoDoes() == mChainWho && DiedInTheLastWait(next, then, mChainLine))
     {
-        mSafeEnds.insert({next.Text(), mChainCell}); // (it is asked in hand from there, where it can be asked without that wait)
+        // (it is asked in hand from there, where it can be asked without that wait; but first the other action that turns it, if there is one)
+        AnotherTurnsItFirst(next, then, view) ? void() : void(mSafeEnds.insert({next.Text(), mChainCell}));
         return;
     }
     mAsk.Log("[core] the line passed, but " + next.Text() + " fails from its end (cell " + std::to_string(mChainCell) + "): verdict " + std::to_string(static_cast<s32>(then.mVerdict)) + ", " + std::to_string(then.mTried.size()) + " tried; nothing was played");
@@ -276,13 +279,10 @@ void Runner::ChainFailed(const Bot::Answer& then, const View& view, s32 start)
         return;
     }
     NoteStoppers(then, view);
-    const Facts changes = next.Changes();
-    bool changesItself = false;
-    for (const Never::Stopper& stopper : mStoppers)
-    {
-        changesItself = changesItself || std::any_of(changes.begin(), changes.end(), [&stopper](const Fact& c) { return c.mKey == Changed(NumberOfGuid(stopper.mTlv)).mKey; });
-    }
-    if (!changesItself && !NewChangeableStoppers(next).empty())
+    const auto changesOne = [this](const Facts& changes) {
+        return std::any_of(mStoppers.begin(), mStoppers.end(), [&changes](const Never::Stopper& s) { return std::find(changes.begin(), changes.end(), Changed(NumberOfGuid(s.mTlv))) != changes.end(); });
+    };
+    if (!changesOne(next.Changes()) && !NewChangeableStoppers(next).empty())
     {
         NoteTried(next);
         SayNever(next, then, true);
@@ -291,6 +291,7 @@ void Runner::ChainFailed(const Bot::Answer& then, const View& view, s32 start)
     // (three cells of one floor failed alike: the place's cells of another floor are another matter, behind a wall or in the background)
     if (!(next.WhoDoes() == mChainWho && (BarCell(next, view, mChainCell) || BarThisFloor(next, view, mChainCell))))
     {
+        StrikeOutTheFirst(next, then);
         SayNever(next, then, false);
     }
 }

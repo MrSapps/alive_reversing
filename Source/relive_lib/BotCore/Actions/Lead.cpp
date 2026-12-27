@@ -1,4 +1,5 @@
 #include "Lead.hpp"
+#include "../../Bot/World/GameSide.hpp"
 #include "../Line.hpp"
 #include <algorithm>
 
@@ -122,7 +123,7 @@ std::string Lead::Text() const
 // A Mudokon that follows walks, steps off the end of a floor and rides a lift with him; it goes through no door, jumps no gap and climbs nothing
 static bool CanFollow(Bot::EdgeKind kind)
 {
-    return kind == Bot::EdgeKind::eWalk || kind == Bot::EdgeKind::eFall || kind == Bot::EdgeKind::eLift;
+    return kind == Bot::EdgeKind::eWalk || kind == Bot::EdgeKind::eFall || kind == Bot::EdgeKind::eLift || (kind == Bot::EdgeKind::eRoll && !Bot::GameSide::Now().MudokonsStopAtLowCeilings());
 }
 
 static const s32 kNoWayYet = 5000; // search: a portal with no way to it yet comes after those with one

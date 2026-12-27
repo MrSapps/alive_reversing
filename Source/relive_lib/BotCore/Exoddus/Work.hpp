@@ -22,7 +22,9 @@ public:
     bool Destination(Place& place) const override;
     s32 Cost(const Bot::NavGraph&) const override { return kRoughCost; }
     std::string Text() const override;
-    static void Find(const View& view, Offers& offers); // each set of wheels, each crew that can man all but one, each wheel as his
+    // His way with those that follow him: he waits under the end of each floor until they are down
+    static Line WayWithACrew(const View& view, const std::vector<s32>& edges, Bot::Gait gait, const std::vector<u32>& crew);
+    static void Find(const View& view, Offers& offers); // each set of wheels, each crew that can man all but one, or more, each wheel as his
 
 private:
     Works mWorks;

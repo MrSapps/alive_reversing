@@ -5,10 +5,6 @@
 #include <array>
 #include <cstdio>
 #include <cstring>
-#if defined(__SANITIZE_ADDRESS__)
-// From sanitizer/allocator_interface.h, which not every compiler ships
-extern "C" std::size_t __sanitizer_get_allocated_size(const volatile void* p);
-#endif
 #include <map>
 #include <sstream>
 #include <typeinfo>
@@ -230,10 +226,23 @@ static bool IsRenderOrSoundOnlyClass(const std::string& className)
     return false;
 }
 
+#if defined(__SANITIZE_ADDRESS__)
+static bool sHashRawMemory = true;
+#else
+static bool sHashRawMemory = false;
+#endif
+
+void StateHash::HashRawMemoryToo([[maybe_unused]] bool on)
+{
+#if !defined(__SANITIZE_ADDRESS__)
+    sHashRawMemory = on;
+#endif
+}
+
 // The object's own memory, word by word, as a hash: this is what finds a timer or a counter that no save and no
 // accessor shows. Of words that are addresses only that they are one counts, as the same object is somewhere else in
-// another world, and what they point at isn't looked at (ids are what link objects). Needs the allocator to say how big the
-// object is: AddressSanitizer's allocator (every Linux Debug build) or BaseGameObject's own list of sizes (-hash_raw); otherwise there's no hash.
+// another world, and what they point at isn't looked at (ids are what link objects). Only in an AddressSanitizer build
+// (every Linux Debug build) or with -hash_raw; otherwise there's no hash.
 // pDump, if given, gets the words as hex ("?" for an address, which is left out).
 static u64 HashRawMemory(const BaseGameObject& obj, MappedRanges& mapped, std::string* pDump)
 {
@@ -242,19 +251,13 @@ static u64 HashRawMemory(const BaseGameObject& obj, MappedRanges& mapped, std::s
         return 0;
     }
 
-    // (the size the object was made with, when -hash_raw tracks it; in an AddressSanitizer build the allocator knows it)
-    std::size_t size = BaseGameObject::SizeOfObject(&obj);
-#if defined(__SANITIZE_ADDRESS__)
-    if (size == 0)
+    if (!sHashRawMemory)
     {
-        size = __sanitizer_get_allocated_size(&obj);
+        return 0;
     }
-#endif
-    if (size != 0)
-    {
-        mapped.Read();
-    }
-    if (size == 0 || mapped.Empty())
+    const std::size_t size = BaseGameObject::SizeOfObject(obj);
+    mapped.Read();
+    if (mapped.Empty())
     {
         return 0;
     }
@@ -533,10 +536,8 @@ StateHash StateHash::Compute(BaseMap& map, bool perPart)
         {
             h.Add(gRescuedMudokons);
             h.Add(gKilledMudokons);
-            h.Add(gZulagNumber);
-            h.Add(gMudokonsInArea);
-            h.Add(gTotalMeterBars);
-            h.Bytes(gSavedKilledMudsPerZulag.mData, sizeof(gSavedKilledMudsPerZulag.mData));
+            // (not the counts of a level, gSavedKilledMudsPerZulag, gZulagNumber, gMudokonsInArea and gTotalMeterBars: a load that changes the level leaves them as that
+            // level begins, not as they were saved)
         }
         addPart("tally", h.Value());
     }

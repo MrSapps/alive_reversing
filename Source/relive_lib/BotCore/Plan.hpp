@@ -2,6 +2,7 @@
 
 #include "Action.hpp"
 #include <map>
+#include <utility>
 #include "../ObjectTypes.hpp"
 #include "../data_conversion/guid.hpp"
 
@@ -25,6 +26,7 @@ struct Never final
         s32 mCount = 0;
         s32 mHurts = 0; // of them, the stops that took his health (the others: it noticed him, and a kept fact broke)
         s32 mScreen = -1; // owed from beyond a passage (WayBack): the screen it was on then. Only another screen ends that, or its death: a state of the moment is long over there
+        std::vector<std::pair<s32, bool>> mGates; // (owed) the switches of all the gates on its floor that levers turn, and how each stood when it was owed: one of them turned ends it too
         bool IsNobody() const { return mType == ReliveTypes::eNone && mSwitch < 0 && mGuid == Guid{} && mTlv == Guid{}; } // (no answer named one)
     };
     std::vector<Stopper> mStoppers;

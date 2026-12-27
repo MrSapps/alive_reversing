@@ -33,6 +33,20 @@ static MudMood MoodOf(::Mud_Emotion emotion)
     return MudMood::eNormal;
 }
 
+// The wheel whose TLV it stands in while it turns one (Mudokon::FindWheel)
+static u32 WheelItTurns(const World& world, const Entity& mud, s16 motion)
+{
+    for (const Entity& wheel : world.mEntities)
+    {
+        const bool in = wheel.mKind == EntityKind::eWorkWheel && wheel.mHalf == mud.mHalf && mud.mLiveX >= wheel.mX1 && mud.mLiveX <= wheel.mX2 && mud.mLiveY >= wheel.mY1 && mud.mLiveY <= wheel.mY2;
+        if (in && static_cast<::eMudMotions>(motion) == ::eMudMotions::Motion_58_TurnWheelLoop)
+        {
+            return wheel.mId;
+        }
+    }
+    return 0;
+}
+
 s32 AeSide::CellsAFollowerStopsFromHim() const
 {
     return ::Mudokon::kCellsItStopsFromHim;
@@ -68,6 +82,7 @@ void AeSide::ReadTheMudokons(Reading& reading)
             e.mWaitsForAWord = game.WaitsForAWord() && static_cast<::eMudMotions>(motion) == ::eMudMotions::Motion_0_Idle;
             e.mComesWithHim = game.IsFollowingAbe();
             e.mMood = MoodOf(game.Emotion());
+            e.mTurnsWheel = WheelItTurns(world, e, motion);
             e.mDucks = static_cast<::eMudMotions>(motion) == ::eMudMotions::Motion_53_Duck;
             e.mOnHisPlatform = ::gAbe && pObj->BaseAliveGameObject_PlatformId != Guid{} && pObj->BaseAliveGameObject_PlatformId == ::gAbe->BaseAliveGameObject_PlatformId;
             break;

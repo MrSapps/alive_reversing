@@ -30,6 +30,7 @@ Facts PullLever::Changes() const
         changes.push_back(Dead(mLever.mId));
     }
     std::transform(mLever.mLetsOut.begin(), mLever.mLetsOut.end(), std::back_inserter(changes), [](u32 hunter) { return Changed(hunter); });
+    std::transform(mLever.mShutsIn.begin(), mLever.mShutsIn.end(), std::back_inserter(changes), [](u32 hunter) { return Changed(hunter); }); // (as the gate shuts, not later)
     const Facts blown = mBlast ? RingBlast(0, mSetsGoing).Changes() : Facts();
     changes.insert(changes.end(), blown.begin(), blown.end());
     return changes;
@@ -150,7 +151,9 @@ Lines PullLever::Pull(const View& view) const
             return SayTheCode({Step::Until(Talk(mLever.mId, Talking::eWantsHello)), Step::Press(Bot::Btn::eSpeak1)}, pulled);
         // (the spirit takes its time and needs nobody: he stays for it, or is on his way as soon as the lock is broken)
         case Lever::Kind::eSpirit:
-            return mLever.mBroken ? Lines{{Step::Until(CanVanish())}} : Lines{Slap(view, faceLeft)};
+            return mLever.mBroken ? Lines{{Step::Until(CanVanish())}} : Slap(view, faceLeft);
+        case Lever::Kind::eStep: // (nobody pulls that: StepOn)
+            return {};
         case Lever::Kind::eLever:
             break;
     }
@@ -238,7 +241,7 @@ Lines PullLever::RingBells() const
 std::string PullLever::Text() const
 {
     static const char* const kNames[] = {"Pull lever#", "Pull ring#", "Read stone#", "Ring bells#", "Say the code to #", "Open lock#", "Ride the lift to stop#", "Sing to #", "Turn wheel#", "Slap lock#"}; // (as Lever::Kind)
-    return kNames[static_cast<std::size_t>(mLever.mKind)] + std::to_string(mLever.mId) + (mBlast ? " and blow up what goes" : "");
+    return kNames[static_cast<std::size_t>(mLever.mKind)] + std::to_string(mLever.mId) + (mBlast ? " and blow up what goes" : mLeaves ? " and be off" : "");
 }
 
 void PullLever::Find(const View& view, Offers& offers)
@@ -250,14 +253,15 @@ void PullLever::Find(const View& view, Offers& offers)
         {
             continue;
         }
-        // (not a lever that only sets its switch to what it is, nor a wheel that is on: pulled, it changes nothing)
-        const bool isSet = (lever.mKind == Lever::Kind::eLever || lever.mKind == Lever::Kind::eWheel) && lever.mSwitch > 1 && view.IsTrue(SwitchIs(lever.mSwitch, lever.mValueAfterPull));
+        // (not a lever that only sets its switch to what it is, nor a wheel that is on or a stone that is read: it changes nothing)
+        const bool isSet = (lever.mKind == Lever::Kind::eLever || lever.mKind == Lever::Kind::eWheel || lever.mKind == Lever::Kind::eStone) && lever.mSwitch > 1 && view.IsTrue(SwitchIs(lever.mSwitch, lever.mValueAfterPull));
         std::vector<RingTarget> setsGoing;
         std::copy_if(view.RingTargets().begin(), view.RingTargets().end(), std::back_inserter(setsGoing), [&lever](const RingTarget& mine) { return std::find(lever.mHangs.begin(), lever.mHangs.end(), mine.mStopKey) != lever.mHangs.end(); });
         const bool blast = !setsGoing.empty() && view.IsTrue(HasRing()) && !lever.mStands.empty() && static_cast<u32>(view.ScreenOfCell(lever.mStands[0].mCell)) == setsGoing[0].mScreen;
         if (lever.mKind != Lever::Kind::eLock && !isSet)
         {
             offers.Add<PullLever>(Who::Abe(), lever, setsGoing, blast);
+            FindSlapAndLeave(view, lever, offers);
         }
         for (const Sligger& slig : view.Sligs())
         {

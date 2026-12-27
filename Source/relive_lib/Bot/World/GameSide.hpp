@@ -174,6 +174,15 @@ public:
     virtual s32 AccountsForOnTheWayIn(BinaryPath& path) const = 0;
     // Whom his chant would take over now (null: nobody)
     virtual const BaseAliveGameObject* WhomAChantTakes() const = 0;
+    // What he flies now, without which of the path's it is (Exoddus: AeFliers.cpp), and the room it needs
+    virtual FlownAt Flown() const
+    {
+        return {};
+    }
+    virtual AirRoom AirRoomOf(bool /*fart*/) const
+    {
+        return {};
+    }
     // The body he drives now (Exoddus: AeBodies.cpp)
     virtual HeldBody Held() const
     {
@@ -181,6 +190,15 @@ public:
     }
     // What the beast he rides eats at now and hears nobody for (Oddysee's Elum at its honey; null: it does not)
     virtual const BaseGameObject* WhatHoldsTheMount() const { return nullptr; }
+    // Where he has to roll a Mudokon stops as at a wall (Oddysee: Mudokon's WallHit at the height of its head)
+    virtual bool MudokonsStopAtLowCeilings() const { return true; }
+    // A plan that does away with a mine on his way reckons with those behind it at once (Oddysee, with few to throw at them), else with the next one when he has come to it
+    virtual bool CountsTheMinesBehind() const { return true; }
+    // How far across a held Glukkon's jump carries it at full scale (0: the game has none)
+    virtual s32 GlukkonJump() const
+    {
+        return 0;
+    }
     // The game's own state of the Sligs, hunters, Mudokons and saws, for the log
     virtual void Probe(GameNote& note) const = 0;
     virtual SligDoing SligDoingOf(s16 motion) const = 0;

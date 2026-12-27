@@ -305,6 +305,12 @@ void Scrab::CreateFromSaveState(SerializedObjectData& pBuffer, ResourceManager& 
     }
 }
 
+std::vector<BaseGameObject::NotStateMemory> Scrab::VNotStateMemory()
+{
+    // The channels its sound plays on
+    return {{&field_160_sfx_bitmask, sizeof(field_160_sfx_bitmask)}};
+}
+
 void Scrab::VGetSaveState(SerializedObjectData& pSaveBuffer)
 {
     // An electrocuted one is saved too: the original left it out, as the electrocution holds a pointer to it

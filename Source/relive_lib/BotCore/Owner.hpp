@@ -18,7 +18,9 @@ class Owner final
 public:
     explicit Owner(AskPort& port, Runner::Finder find = FindAll) : mPort(port), mFind(find) {}
     // At the path change: the goals are everyone of the path, then the exit to that path of that level (-1: this one)
-    void Enter(const View& view, s32 destLevel, s32 destPath, bool savesMudokons, u32 onlyMud);
+    // (order: which of several exits to it is tried first, none: as the map has them)
+    using ExitOrder = std::function<std::vector<s32>(std::vector<s32>)>;
+    void Enter(const View& view, s32 destLevel, s32 destPath, bool savesMudokons, u32 onlyMud, const ExitOrder& order = nullptr);
     // The goals favoured on this path, the first first (Order.hpp); before Enter
     void SetOrder(const std::vector<Order::Wish>& order);
     // One turn while the core owns the path

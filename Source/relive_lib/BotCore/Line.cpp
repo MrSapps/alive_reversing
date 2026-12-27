@@ -1,8 +1,9 @@
 #include "Line.hpp"
 #include "Hang.hpp"
-#include "IntoWell.hpp"
+#include "Exoddus/IntoWell.hpp"
 #include "PortalWay.hpp"
 #include "Ride.hpp"
+#include "Exoddus/GlukkonPilot.hpp"
 #include <algorithm>
 
 namespace BotCore {
@@ -165,6 +166,7 @@ static Bot::Prim MoveOf(const Step& step, const Bot::NavGraph& map)
     Bot::Prim move = Bot::Prim::MoveTo(map.Nodes()[static_cast<std::size_t>(step.mCell)].mX, step.mGait);
     move.mRunOut = step.mRunsOn;
     move.mEndsLow = step.mEndsLow;
+    move.mWalkIn = step.mWalksIn;
     move.mRunUp = step.mRunUp >= 0 ? map.Nodes()[static_cast<std::size_t>(step.mRunUp)].mX : 0;
     return move;
 }
@@ -184,9 +186,11 @@ static void AddHoldUntil(const Step& step, const Bot::NavGraph& map, const LiveF
 std::vector<Bot::LineStep> ToAskLine(Who who, const Line& line, const Bot::NavGraph& map, const LiveFact& live)
 {
     std::vector<Bot::LineStep> out;
-    if (who.mKind == Who::Kind::eSlig)
+    // (each body by its name: one that is not named here has no pilot for a whole line, and is no Slig for that)
+    if (who.mKind != Who::Kind::eAbe)
     {
-        return SligSteps(line, map, live, out) ? out : std::vector<Bot::LineStep>{};
+        const bool slig = who.mKind == Who::Kind::eSlig && SligSteps(line, map, live, out);
+        return who.mKind == Who::Kind::eGlukkon ? GlukkonPilot::Steps(line, map, live) : slig ? out : std::vector<Bot::LineStep>{};
     }
     for (const Step& step : line)
     {
@@ -220,6 +224,7 @@ std::vector<Bot::LineStep> ToAskLine(Who who, const Line& line, const Bot::NavGr
             case Step::Kind::eUntil:
                 out.push_back(Bot::LineStep::Until(live(step.mFact), step.mMaxFrames, FactText(step.mFact)));
                 continue;
+            case Step::Kind::eByItsPilot: out.push_back(step.mMade(live)); continue;
             case Step::Kind::eEdge:
             {
                 const Bot::NavEdge& edge = map.Edges()[static_cast<std::size_t>(step.mEdge)];

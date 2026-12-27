@@ -25,10 +25,11 @@ Reading ReadingOf(const Fact& fact)
         case FactKind::ePortalOpen:
         case FactKind::eThrown:
         case FactKind::eRidesWith:
-        case FactKind::eChantOver:
         case FactKind::eThrough:
         case FactKind::eWaitsForAWord:
             return Reading::eYesOrNo;
+        case FactKind::eChantOver: // (what he flies is known by its number)
+            return fact.mKey == FliesNothing().mKey ? Reading::eByValue : Reading::eYesOrNo;
         case FactKind::eIn: // (of the places only a creature's screen is read here: the others are cells, Runner::LiveOf)
             return AsIn(fact, who, place) && place.mKind == PlaceKind::eSligScreen ? Reading::eYesOrNo : Reading::eNot;
         case FactKind::eAt:
@@ -58,6 +59,10 @@ Reading ReadingOf(const Fact& fact)
 // Whether the game has the fact at the value asked for. The one place that knows of a "not": the reads below say whether it is so
 bool View::Live(const Bot::World& world, const Bot::AbeState& abe, const Bot::NavGraph& map, const Fact& fact)
 {
+    if (GlukkonsHere::IsAbout(world, fact))
+    {
+        return GlukkonsHere::Live(world, map, fact);
+    }
     const bool no = fact.mValue == 0 && ReadingOf(fact) == Reading::eYesOrNo;
     return no ? !ReadLive(world, abe, map, {fact.mKey, 1}) : ReadLive(world, abe, map, fact);
 }

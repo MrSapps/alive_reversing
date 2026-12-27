@@ -102,7 +102,7 @@ Engine::Engine(GameType gameType, FileSystem& fs, const CommandLineOptions& opti
     , mFs(fs)
     , mOptions(options)
 {
-    BaseGameObject::TrackSizes(mOptions.mHashRaw);
+    StateHash::HashRawMemoryToo(mOptions.mHashRaw);
     mPathReloadEventType = SDL_RegisterEvents(1);
     LOG_INFO("Event base %d", mPathReloadEventType);
 

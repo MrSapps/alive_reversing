@@ -209,6 +209,14 @@ void WayBack::KeyTheThings(AskPort& game)
     }
 }
 
+// The screen it is on, and the gates that keep it in, where a lever opens one: let out it is somewhere else before long, on that screen or not. Or the gate on its floor that a
+// lever shuts: shut in it is on one side of it, on that same screen
+static void BeginsToBeOwed(Never::Stopper& stopper, const View& view)
+{
+    stopper.mScreen = view.ScreenOfCreature(stopper.mTlv);
+    stopper.mGates = view.GatesOfHunter(NumberOfGuid(stopper.mTlv));
+}
+
 std::vector<Never> WayBack::Owed(const View& view)
 {
     for (Never& owed : mOwed)
@@ -218,7 +226,7 @@ std::vector<Never> WayBack::Owed(const View& view)
             continue; // (his end was nobody's the game names)
         }
         Never::Stopper& stopper = owed.mStoppers[0];
-        stopper.mScreen = stopper.mScreen < 0 ? view.ScreenOfCreature(stopper.mTlv) : stopper.mScreen;
+        stopper.mScreen < 0 ? BeginsToBeOwed(stopper, view) : void();
         owed.mStopperId = NumberOfGuids({stopper.mTlv});
     }
     return mOwed;

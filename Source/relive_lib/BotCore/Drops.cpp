@@ -1,4 +1,5 @@
 #include "Drops.hpp"
+#include "../Bot/World/GameSide.hpp"
 #include "../Collisions.hpp"
 #include <algorithm>
 #include <cstdlib>
@@ -13,7 +14,7 @@ static const s32 kScreenAt = 5;  // search: a point above the floor line, on the
 // (not where he has to roll: a Mudokon stops for the low ceiling as for a wall, Mudokon's WallHit at the height of its head)
 static bool AFollowerGoes(Bot::EdgeKind kind)
 {
-    return kind == Bot::EdgeKind::eWalk || kind == Bot::EdgeKind::eLift;
+    return kind == Bot::EdgeKind::eWalk || kind == Bot::EdgeKind::eLift || (kind == Bot::EdgeKind::eRoll && !Bot::GameSide::Now().MudokonsStopAtLowCeilings());
 }
 
 std::vector<s32> Drops::Stretches(const Bot::NavGraph& map, bool underLowCeilings)
@@ -217,6 +218,13 @@ std::vector<Drop> Drops::OnTheWay(std::vector<Drop> drops, const std::vector<s32
         }
     }
     return drops;
+}
+
+// No way of the map comes to the cell he leaves by this edge but rolling, going the way he leaves it
+bool Drops::OnlyRolledTo(const Bot::NavGraph& map, const Bot::NavEdge& off)
+{
+    const auto comes = [&](Bot::EdgeKind kind) { return std::any_of(map.Edges().begin(), map.Edges().end(), [&](const Bot::NavEdge& edge) { return edge.mKind == kind && edge.mTo == off.mFrom && edge.mLeft == off.mLeft; }); };
+    return comes(Bot::EdgeKind::eRoll) && !comes(Bot::EdgeKind::eWalk);
 }
 
 } // namespace BotCore

@@ -234,4 +234,50 @@ bool Runner::GiveUpTheWishes(const Action& action, const View& view, bool calm)
     return true;
 }
 
+// Who ended him in the second of two actions is whom the first was to change: the first is of no use from here, else the plan is these two again, without end. What only
+// bars the way still (a lift the first one has just called) says nothing against it
+void Runner::StrikeOutTheFirst(const Action& next, const Bot::Answer& then)
+{
+    const Action& first = *mOffers.All()[static_cast<std::size_t>(mPlan.mSteps[mAt])];
+    const Facts changes = first.Changes();
+    const bool inVain = std::any_of(then.mStops.begin(), then.mStops.end(), [&changes](const Bot::Answer::Stop& stop) {
+        const bool ended = stop.mKind == Bot::StopKind::eAbeDead || stop.mKind == Bot::StopKind::eAbeHurt;
+        return ended && stop.mBy != ReliveTypes::eNone && std::find(changes.begin(), changes.end(), Changed(NumberOfGuid(stop.mByTlv))) != changes.end();
+    });
+    if (inVain && &first != &next)
+    {
+        mNoLine.insert({first.Text(), mAtCell});
+        mAsk.Log("[core] " + first.Text() + " is of no use for " + next.Text() + " from here: it ends him all the same");
+    }
+}
+
+void Runner::AskAgainWhereItIsDone(const Action& action)
+{
+    mSafeEnds.insert({action.Text(), mChainCell});
+    mAsk.Log("[core] " + action.Text() + ": to be asked again from where it is done");
+}
+
+// The look saw the end of him where this switch is turned, and he would walk there all the same to ask it again in hand. When the offers hold another action of
+// his that turns the same switch and has no never yet (a lock that is slapped and left at once), that one is asked first: this one gets its early never, once.
+// When that leaves no plan it is let go (LiftEarlyNevers) and he walks there as before
+bool Runner::AnotherTurnsItFirst(const Action& action, const Bot::Answer& then, const View& view)
+{
+    const Facts turns = action.Changes();
+    const auto other = [&](const std::unique_ptr<Action>& offer) {
+        const Facts changes = offer->Changes();
+        const bool same = std::any_of(turns.begin(), turns.end(), [&changes](const Fact& fact) { return KindOf(fact) == FactKind::eSwitch && std::find(changes.begin(), changes.end(), fact) != changes.end(); });
+        const bool said = std::any_of(mNevers.begin(), mNevers.end(), [&offer](const Never& never) { return never.mAction == offer->Text(); });
+        return offer.get() != &action && offer->WhoDoes() == action.WhoDoes() && same && !said;
+    };
+    if (mNothingToChange.count(action.Text()) != 0 || std::none_of(mOffers.All().begin(), mOffers.All().end(), other))
+    {
+        return false;
+    }
+    NoteStoppers(then, view);
+    NoteTried(action);
+    mAsk.Log("[core] " + action.Text() + ": the look saw his end there: first the other action that turns it");
+    SayNever(action, then, true);
+    return true;
+}
+
 } // namespace BotCore

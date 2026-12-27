@@ -35,7 +35,7 @@ enum class FactKind : u32
     eRidesWith, // the Mudokon stands on the lift he stands on
     eStandsOn, // the stretch of floor the Mudokon is on (Drops::Stretches): as far as it gets after him by itself
     eOnFloorOf, // Abe is on his feet on the stretch of floor of a cell, wherever on it
-    eThrough, // Abe stands on the floor under the trap door of a lever (its id)
+    eThrough, // Abe stands on the floor under the trap door of a lever (its id); with the other body's bit: a Mudokon turns the wheel of that id
     eWaitsAt, // the Mudokon stands in that cell and waits for a word
     eComesUpOn, // Abe stands on the stretch of floor of a cell, or pulls himself up on to it: the up key has done its work
     eComesBy, // the Mudokon that follows has stopped by a lever (its id): it waits for a word
@@ -71,6 +71,8 @@ enum class His : u8
     eHeals, // his next chant heals the sick on his screen (a ring gave him that)
     eNoBees, // no swarm of bees is after him (any more)
     eKennelsSpent, // (of the path) every Slog kennel that is set going has let out all it has, and no Slog that is awake is about
+    eFlies,      // what he flies takes a key: his fart, or a flying Slig he has taken over (whose: the value, Flies)
+    eFlyerWhole, // nothing has hit what he flies
 };
 // The facts of the beast he rides, which share a kind
 enum class OfTheBeast : u8
@@ -79,9 +81,14 @@ enum class OfTheBeast : u8
     eIn,
     eCame,
     eRidesStill,
-    eEats = eRidesStill + 5, // packing: behind the facts that are packed after eRidesStill (HoldsBeast and so on)
+    eHeld,
+    eReaches,
+    eHeReaches,
+    eHeStands,
+    eEats,
     eFreed,
     eStays,
+    eCharged,
 };
 // How far a talk is with a sentry, a Mudokon that sings or a door's lock, read from the game now (TalkFacts)
 enum class Talking : u8
@@ -170,7 +177,8 @@ inline Fact BidesOn(u32 mudId, s32 screen) { return {WaitsForAWord(mudId).mKey, 
 Fact Hunts(u32 hunterId, bool yes = true); // a Scrab or a Slog is after him (its id); not: it has lost him, or it is dead
 static const s32 kOnALift = 4; // packing: the values of eHunts from the fifth on (0 to 3: it has lost him, is after him, eats, came to heel)
 inline Fact OnALift(u32 hunterId, s32 stop) { return {Hunts(hunterId).mKey, kOnALift + stop}; } // a Scrab or a Slog stands on the platform of the lift at that stop (the map's feature)
-Fact Eats(u32 hunterId, bool heels = false); // a Paramite is at meat and eats it: he is nothing to it
+Fact Eats(u32 hunterId, bool heels = false); // a Paramite is at meat, or a Slog at a bone, and eats it: he is nothing to it
+static const u32 kAnyHunter = 0; // (of no hunter: Eats of whichever Slog has got the bone)
 inline Fact Heels(u32 hunterId) { return Eats(hunterId, true); } // a Slog has come to the Slig that called it and waits for its word
 Fact Ducks(u32 mudId);                  // the Mudokon is down in its duck (a Slig's "look out"): a shot goes over it
 Fact AtEase(u32 mudId, bool yes = true); // the Mudokon is itself: neither sad, angry nor sick, so that it does what it is told
@@ -193,6 +201,10 @@ inline Fact CanVanish() { return OfHim(His::eCanVanish); }
 inline Fact Unseen() { return OfHim(His::eUnseen); }
 inline Fact HasBrew(bool yes = true) { return OfHim(His::eBrew, yes); }
 inline Fact Heals(bool yes = true) { return OfHim(His::eHeals, yes); }
+inline Fact Flies(u32 flierId) { return {OfHim(His::eFlies).mKey, static_cast<s32>(flierId) + 1}; } // he flies that flying Slig (kHisFart: his fart)
+static const u32 kHisFart = 0; // packing: no flying Slig of a path has that id
+inline Fact FliesNothing() { return OfHim(His::eFlies, false); } // it has blown up, or he has not begun
+inline Fact FlyerWhole() { return OfHim(His::eFlyerWhole); } // what he flies has not been shot, bombed or fried
 inline Fact KennelsSpent() { return OfHim(His::eKennelsSpent); } // no more Slogs come
 inline Fact NoBees() { return OfHim(His::eNoBees); } // no bees are after him: they have let go of him, or took another
 inline Fact InWell() { return OfHim(His::eInWell); } // a well has him
@@ -214,16 +226,25 @@ inline Fact RidesStillAt(s32 x, s32 y)
     return {RidesStill().mKey, 2 + y * 65536 + x}; // packing
 }
 // He has taken over that Paramite or Scrab, and it is up to a key (it stands); 0: he holds none, he is himself again
-inline Fact HoldsBeast(u32 hunterId) { return {RidesStill().mKey + 1, static_cast<s32>(hunterId)}; }
-inline Fact HeReaches(s32 x, bool left) { return {RidesStill().mKey + 3, x * 2 + (left ? 1 : 0)}; } // packing: Abe himself has come to x, going that way
-inline Fact HeStands() { return {RidesStill().mKey + 4, 1}; } // packing: Abe himself is idle, he neither walks nor slides
+inline Fact HoldsBeast(u32 hunterId) { return OfBeast(OfTheBeast::eHeld, static_cast<s32>(hunterId)); }
+inline Fact HeReaches(s32 x, bool left) { return OfBeast(OfTheBeast::eHeReaches, x * 2 + (left ? 1 : 0)); } // packing: Abe himself has come to x, going that way
+inline Fact HeStands() { return OfBeast(OfTheBeast::eHeStands); } // packing: Abe himself is idle, he neither walks nor slides
+inline Fact BeastIsCharged() { return OfBeast(OfTheBeast::eCharged); } // packing: the Scrab he holds has howled, and its next attack is the spin
 // The one he holds has come to x, going that way
-inline Fact BeastReaches(s32 x, bool left) { return {RidesStill().mKey + 2, x * 2 + (left ? 1 : 0)}; } // packing
+inline Fact BeastReaches(s32 x, bool left) { return OfBeast(OfTheBeast::eReaches, x * 2 + (left ? 1 : 0)); } // packing
 Fact Through(u32 leverId);               // Abe stands on the floor under the trap door that lever opens
+Fact Turned(u32 wheelId, bool yes = true); // a Mudokon turns that wheel now
 Fact ComesBy(u32 mudId, u32 leverId);   // the Mudokon has come to that lever and waits for a word
 Fact WaitsBy(u32 mudId, u32 leverId);   // it stands there and follows nobody
 Fact WaitsAt(u32 mudId, Cell cell);      // the Mudokon stands in that cell and waits for a word
 Fact StandsBy(u32 mudId, u32 portalId);  // the Mudokon stands at the portal's chant cell
+// The same of a Slig that hears a Glukkon: a Mudokon's fact with the other body's bit (Live in ViewGlukkons.cpp)
+inline Fact OfTheSlig(const Fact& mudokons) { return {mudokons.mKey ^ At(Who::Slig(0), 0).mKey ^ At(Who::Abe(), 0).mKey, mudokons.mValue}; }
+inline Fact SligHears(u32 sligId) { return OfTheSlig(WaitsForAWord(sligId)); } // it listens to the Glukkon he holds and waits for its next word
+inline Fact SligComesBy(u32 sligId, u32 leverId) { return OfTheSlig(ComesBy(sligId, leverId)); } // so it does, and "do it" would have it pull that lever
+inline Fact SligOnItsLift(u32 sligId) { return OfTheSlig(RidesWith(sligId)); } // so it does, and "do it" would have it send the lift it stands on
+inline Fact ItIsThere(u32 glukkonId, bool yes = true) { return {Dead(glukkonId).mKey, yes ? 0 : 1}; } // a Glukkon is in, or its switch has called it and it comes
+inline Fact GlukkonOn(u32 glukkonId, s32 floor) { return StandsOn(glukkonId, floor); } // it is on that floor (GlukkonsHere::Floors): as far as it gets on foot without a drop
 // What a never names: the creature that stopped a line. The game said never under the stopper's state key; Changed(id) is a fact that is false
 // now and that an action makes true by naming what it does to the creature (Dead, Held, the switch it stands on). Nobody but the game says
 // "no threat": after the action the game is asked again, under the new key.

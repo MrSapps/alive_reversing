@@ -132,6 +132,10 @@ bool View::LiveBeast(const Bot::World& world, const Bot::AbeState& abe, const Bo
         const u32 held = world.mHeldBeast.mId;
         return static_cast<u32>(fact.mValue) == held && (held == 0 || world.mHeldBeast.mStands);
     }
+    if (fact == BeastIsCharged())
+    {
+        return world.mHeldBeast.mId != 0 && world.mHeldBeast.mCharged;
+    }
     if (fact.mKey == BeastReaches(0, false).mKey)
     {
         const s32 x = fact.mValue / 2; // packing: BeastReaches

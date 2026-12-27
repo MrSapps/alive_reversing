@@ -261,7 +261,15 @@ bool IsOrb(const Bot::Entity& thing)
 
 bool OrbGone(const Bot::World& world, const Bot::AbeState& abe, const Bot::Entity& orb)
 {
-    return orb.mCamera == abe.mCamera && !world.mScreenChanges && !ThrowFacts::HasObject(orb.mGuid);
+    return orb.mGone || (orb.mCamera == abe.mCamera && !world.mScreenChanges && !ThrowFacts::HasObject(orb.mGuid)); // (its TLV is deleted when its health is taken: ~SecurityOrb; Exoddus' any blow does that)
+}
+
+void View::PretendAt(Who who, Cell cell)
+{
+    mState.Set(At(who, 0).mKey, cell + 1);
+    mHangs = mHangs && who.mKind != Who::Kind::eAbe;
+    mDucks = mDucks && who.mKind != Who::Kind::eAbe;
+    Refresh();
 }
 
 } // namespace BotCore

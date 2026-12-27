@@ -3,6 +3,8 @@
 #include "../GameSide.hpp"
 #include "../../GameView.hpp"
 
+enum class SecurityDoorStates : s16;
+
 // Exoddus' side of the reader (GameSide.hpp): its Abe, its words, its map rules and its pieces of the world, by AE's own enums.
 // Its files include no header of Oddysee.
 namespace Bot {
@@ -49,12 +51,18 @@ public:
     s32 ParamiteHunger(BaseAliveGameObject& paramite) const override;
     s32 AccountsForOnTheWayIn(BinaryPath&) const override { return 0; }
     const BaseAliveGameObject* WhomAChantTakes() const override;
+    FlownAt Flown() const override; // (Ae/AeFliers.cpp)
+    AirRoom AirRoomOf(bool fart) const override;
+    bool MudokonsStopAtLowCeilings() const override { return false; }
+    bool CountsTheMinesBehind() const override { return false; }
+    s32 GlukkonJump() const override; // (Ae/AeGlukkons.cpp)
     HeldBody Held() const override; // (Ae/AeBodies.cpp)
     void Probe(GameNote& note) const override;
     SligDoing SligDoingOf(s16 motion) const override;
     SligSays SligSaysOf(s16 motion) const override;
     u32 SligGetHimKey() const override { return Btn::eSpeak4; }
-    Talk TalkOf(const Guid& tlvGuid) const override;
+    Talk TalkOf(const Guid& tlvGuid) const override; // (Ae/AeTalk.cpp)
+    static Talk HowFar(::SecurityDoorStates state);
     s32 Carried() const override;
     bool LetsGoOfAThrow() const override;
     bool HasShrykull() const override;
@@ -94,6 +102,10 @@ private:
     static bool BeastTakesAKey(BaseAliveGameObject& beast); // (a Paramite or a Scrab: it stands, or hangs still in a web)
     static void ReadTheBeasts(Reading& reading); // (Ae/AeBeasts.cpp)
     static void ReadTheSpiritLocks(Reading& reading); // (Ae/AeLocks.cpp)
+    static void ReadTheBrewMachines(Reading& reading); // (Ae/AeBrew.cpp)
+    static void ReadTheFliers(Reading& reading); // (Ae/AeFliers.cpp)
+    static void ReadTheGlukkons(Reading& reading); // (Ae/AeGlukkons.cpp)
+    static Talk VoiceLockTalk(const Guid& tlvGuid);
 };
 
 } // namespace Bot

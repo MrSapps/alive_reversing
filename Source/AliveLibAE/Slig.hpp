@@ -443,6 +443,7 @@ private:
     void NextGlukkonCommand(s16 speakTableIndex, s16 responseState);
     s16 HeardGlukkonToListenTo(GameSpeakEvents glukkonSpeak);
     s16 FindLiftPoint();
+    bool StandsToSendALift(const class PlatformBase* pPlatformObj) const;
     AnimId MotionToAnimId(eSligMotions motion);
 
 public:
@@ -530,6 +531,11 @@ public:
     {
         return BrainIs(&Slig::Brain_22_GetAlertedTurn) || BrainIs(&Slig::Brain_23_GetAlerted);
     }
+    // For the bot: it listens to a Glukkon, stands and waits for its next word; and what a "do it" would have it do then: the lever it would pull (its TLV's
+    // id; none in reach: an empty one), or whether it would send the lift it stands on
+    bool AwaitsAGlukkonsWord();
+    Guid LeverOnDoIt();
+    bool SendsItsLiftOnDoIt();
     // For the bot: asleep, shooting forwards or from the background, by its own motion
     bool Asleep() const
     {
