@@ -199,6 +199,12 @@ void AddWhatItTurnsToo(const Bot::World& world, const Bot::NavGraph& map, s32 sw
     lever.mFollow.insert(lever.mFollow.end(), follow.begin(), follow.end());
     lever.mLetsOut = ByTheGateOf(world, map, lever.mSwitch, true);
     lever.mShutsIn = ByTheGateOf(world, map, lever.mSwitch, false);
+    for (const Bot::NavFeature& gate : map.Input().mFeatures) // (and by the gates a timer turns after it)
+    {
+        const bool follows = std::any_of(lever.mFollow.begin(), lever.mFollow.end(), [&gate](const Fact& other) { return other.mKey == SwitchIs(gate.mSwitch, 0).mKey; });
+        const std::vector<u32> also = follows ? ByTheGateOf(world, map, gate.mSwitch, false) : std::vector<u32>();
+        std::copy_if(also.begin(), also.end(), std::back_inserter(lever.mShutsIn), [&lever](u32 hunter) { return std::find(lever.mShutsIn.begin(), lever.mShutsIn.end(), hunter) == lever.mShutsIn.end(); });
+    }
 }
 
 // What sets a switch once all of its inputs are on

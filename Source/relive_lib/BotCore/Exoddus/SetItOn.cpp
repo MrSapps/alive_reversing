@@ -118,7 +118,8 @@ void SetItOn::Find(const View& view, Offers& offers)
         std::map<s32, std::vector<Hunter>> byScreen;
         for (const Hunter& prey : view.Hunters())
         {
-            const bool there = prey.mId != beast.mId && prey.mCell >= 0 && nodes[static_cast<std::size_t>(prey.mCell)].mLine == its.mLine;
+            // (the bite of a Paramite does another one nothing: Paramite::VTakeDamage)
+            const bool there = prey.mId != beast.mId && !(beast.mEatsMeat && prey.mEatsMeat) && prey.mCell >= 0 && nodes[static_cast<std::size_t>(prey.mCell)].mLine == its.mLine;
             there ? byScreen[view.ScreenOfCell(prey.mCell)].push_back(prey) : void();
         }
         for (auto& [screen, prey] : byScreen)
