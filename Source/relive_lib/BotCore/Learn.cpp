@@ -149,8 +149,9 @@ bool Runner::BarCell(const Action& action, const View& view, Cell here)
     return false;
 }
 
-// An action that tried the floor he is on (or the one of the cell given) from end to end: all of the place's cells there are barred, as long as another floor has some
-bool Runner::BarThisFloor(const Action& action, const View& view, Cell from)
+// An action that tried the floor he is on (or the one of the cell given) about where he is: the place's cells there are barred, as long as there are others. Not further off
+// than it took him, nor on another screen: from there nothing was tried yet, and a throw from there is another one
+bool Runner::BarThisFloor(const Action& action, const View& view, Cell from, bool wholeLevel)
 {
     const Cell here = from >= 0 ? from : view.CellOf(action.WhoDoes());
     const std::vector<Bot::NavNode>& nodes = view.Map().Nodes();
@@ -166,9 +167,10 @@ bool Runner::BarThisFloor(const Action& action, const View& view, Cell from)
         }
         const Bot::NavNode& at = nodes[static_cast<std::size_t>(here)];
         const std::vector<Cell> cells = view.CellsOf(place);
-        const auto elsewhere = [&nodes, &at](Cell cell) {
+        const s32 reach = wholeLevel || from >= 0 ? 0 : ReachOf(view.Map(), action.Do(view), here);
+        const auto elsewhere = [&](Cell cell) {
             const Bot::NavNode& node = nodes[static_cast<std::size_t>(cell)];
-            return node.mLine != at.mLine || node.mHalf != at.mHalf;
+            return node.mLine != at.mLine || node.mHalf != at.mHalf || (!wholeLevel && view.ScreenOfCell(cell) != view.ScreenOfCell(here)) || (reach > 0 && std::abs(node.mX - at.mX) > reach);
         };
         if (!std::any_of(cells.begin(), cells.end(), elsewhere))
         {

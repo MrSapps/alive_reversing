@@ -2,6 +2,7 @@
 #include "Lead.hpp"
 #include "../Line.hpp"
 #include <algorithm>
+#include <set>
 
 namespace BotCore {
 
@@ -44,7 +45,7 @@ Lines LeadOn::Do(const View& view) const
         for (const Bot::Gait gait : {Bot::Gait::eRun, Bot::Gait::eWalk})
         {
             Line line = Lead::WithHim(view, mMud, cell, gait, true);
-            line.push_back(Step::Until(WaitsOnScreen(mMud, view.ScreenOfCell(mDrop.mEdge)))); // (it has come to a stop by him, not where it was called)
+            line.push_back(Step::Until(WaitsOnScreen(mMud, mScreen))); // (it has come to a stop by him, not where it was called)
             lines.push_back(line);
         }
     }
@@ -69,8 +70,43 @@ void LeadOn::Find(const View& view, Offers& offers)
             const Drop& drop = view.DropsOfPath()[i];
             if (drop.mEdge >= 0 && drop.mFrom == view.StretchOf(mud.mCell) && view.ScreenOfCell(drop.mEdge) != view.ScreenOfCell(mud.mCell))
             {
-                offers.Add<LeadOn>(mud.mId, static_cast<u32>(i), drop);
+                offers.Add<LeadOn>(mud.mId, static_cast<u32>(i), drop, view.ScreenOfCell(drop.mEdge));
             }
+        }
+    }
+}
+
+bool Halt::HasTo(const View& view, u32 number)
+{
+    const Cell edge = view.DropsOfPath()[number].mEdge;
+    std::vector<s32> way;
+    for (const Cell cell : view.CellsOf({PlaceKind::eBeyond, number}))
+    {
+        way = way.empty() ? view.WayEdges(edge, cell) : way;
+    }
+    return std::any_of(way.begin(), way.end(), [&](s32 at) { return view.ScreenOfCell(view.Map().Edges()[static_cast<std::size_t>(at)].mTo) != view.ScreenOfCell(edge); });
+}
+
+Lines Halt::Do(const View&) const
+{
+    return {{Step::SayTo(Speak::eWait, mMud), Step::Until(Fact{Following(mMud).mKey, 0}), Step::Until(NobodyListens())}};
+}
+
+void Halt::Find(const View& view, Offers& offers)
+{
+    std::set<s32> screens;
+    for (std::size_t i = 0; i < view.DropsOfPath().size(); i++)
+    {
+        if (view.DropsOfPath()[i].mEdge >= 0 && HasTo(view, static_cast<u32>(i)))
+        {
+            screens.insert(view.ScreenOfCell(view.DropsOfPath()[i].mEdge));
+        }
+    }
+    for (const Mudokon& mud : view.Mudokons())
+    {
+        for (const s32 screen : mud.mAlive && !mud.mRescuedNow ? screens : std::set<s32>())
+        {
+            offers.Add<Halt>(mud.mId, screen);
         }
     }
 }

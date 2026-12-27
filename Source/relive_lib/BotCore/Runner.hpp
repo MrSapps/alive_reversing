@@ -82,7 +82,7 @@ public:
     const std::vector<Bar>& Barred() const { return mBarred; }
 private:
     bool BarThisCell(const Action& action, const View& view);
-    bool BarThisFloor(const Action& action, const View& view, Cell from = -1);
+    bool BarThisFloor(const Action& action, const View& view, Cell from = -1, bool wholeLevel = false); // (wholeLevel: on every screen, not on his alone)
     bool BarWhereHeStood(const Action& action, const View& view, const Bot::Answer& answer);
     void NoteAlike(const Bot::Answer& answer);
     void NoteDyingEdges(const Action& action, const View& view, const Bot::Answer& answer);

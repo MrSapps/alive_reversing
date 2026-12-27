@@ -30,7 +30,8 @@ static Cell CellToPlanFrom(const Bot::AbeState& abe, const Bot::NavGraph& map)
     return cell;
 }
 
-bool View::Live(const Bot::World& world, const Bot::AbeState& abe, const Bot::NavGraph& map, const Fact& fact)
+// Whether it is so (that it is NOT is answered by View::Live alone: LiveFacts.cpp)
+bool View::ReadLive(const Bot::World& world, const Bot::AbeState& abe, const Bot::NavGraph& map, const Fact& fact)
 {
     switch (KindOf(fact))
     {

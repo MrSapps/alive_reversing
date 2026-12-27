@@ -243,4 +243,20 @@ bool CameAlong(const Bot::NavGraph& map, const Bot::NavEdge& walk, const Bot::Na
     return stood >= 0 && walk.mKind == Bot::EdgeKind::eWalk && walk.mTo == off.mFrom && (x(walk.mFrom) < x(off.mFrom)) == (x(stood) < x(off.mFrom)) && stood != off.mFrom;
 }
 
+s32 ReachOf(const Bot::NavGraph& map, const Lines& lines, Cell from)
+{
+    const std::vector<Bot::NavNode>& nodes = map.Nodes();
+    const Bot::NavNode& at = nodes[static_cast<std::size_t>(from)];
+    s32 reach = 0;
+    for (const Line& line : lines)
+    {
+        for (const Step& step : line)
+        {
+            const bool there = step.mKind == Step::Kind::eMoveTo && step.mCell >= 0 && nodes[static_cast<std::size_t>(step.mCell)].mLine == at.mLine;
+            reach = there ? std::max(reach, std::abs(nodes[static_cast<std::size_t>(step.mCell)].mX - at.mX)) : reach;
+        }
+    }
+    return reach;
+}
+
 } // namespace BotCore

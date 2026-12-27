@@ -46,7 +46,7 @@ bool View::LiveMudokon(const Bot::World& world, const Bot::NavGraph& map, const 
         case FactKind::eAnswered:
             return mud->mAlerted;
         case FactKind::eWaitsForAWord:
-            return mud->mWaitsForAWord && (fact.mValue <= 1 || map.CameraOf(mud->mLiveX, mud->mLiveY) == fact.mValue - 2);
+            return fact.mValue < 0 ? mud->mLive && !mud->mGone && fact == BidesOn(mud->mId, map.CameraOf(mud->mLiveX, mud->mLiveY)) : mud->mWaitsForAWord && (fact.mValue <= 1 || map.CameraOf(mud->mLiveX, mud->mLiveY) == fact.mValue - 2);
         case FactKind::eDucks:
             return mud->mDucks;
         case FactKind::eRidesWith:
@@ -87,7 +87,7 @@ void View::NoteMudokon(const Bot::World& world, const Bot::NavGraph& map, const 
     mud.mWalksOn = e.mBlind;
     mMuds.push_back(mud);
     Put(Answered(e.mId).mKey, e.mAlerted ? 1 : 0);
-    Put(WaitsForAWord(e.mId).mKey, e.mWaitsForAWord ? 1 : 0);
+    Put(WaitsForAWord(e.mId).mKey, BidesOn(e.mId, e.mLive ? map.CameraOf(e.mLiveX, e.mLiveY) : mud.mHomeScreen).mValue);
     Put(Following(e.mId).mKey, Follows(e) ? 1 : 0);
     Put(Rescued(e.mId).mKey, e.mGone ? 1 : 0);
     for (const Bot::Entity& lever : world.mEntities)

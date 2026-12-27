@@ -4949,6 +4949,77 @@ TEST(BotCoreRunner, AFloorThatUsedUpTheBudgetIsOutNotTheAction)
     EXPECT_FALSE(Logged(port, "never: Feed"));
 }
 
+// An action that tried the floor about where he stands: the cells of that floor on his screen are of no use, the ones of the next screen were not tried (the Stockyards' path 2:
+// a bomb was never thrown at from the only cell a throw reaches it from, for he had tried it from the other end of that floor)
+TEST(BotCoreRunner, WhatFailsFromAFloorIsStillTriedWhereThatFloorGoesOnOverTheNextScreen)
+{
+    struct FromAFloor final : public BotCore::Action
+    {
+        BotCore::Place mPlace;
+        BotCore::Cell mWalksTo;
+        FromAFloor(BotCore::Place place, BotCore::Cell walksTo) : mPlace(place), mWalksTo(walksTo) {}
+        BotCore::Who WhoDoes() const override { return BotCore::Who::Abe(); }
+        BotCore::Facts Needs() const override { return {BotCore::In(BotCore::Who::Abe(), mPlace)}; }
+        BotCore::Facts Changes() const override { return {BotCore::Dead(7005)}; }
+        BotCore::Lines Do(const BotCore::View&) const override { return {mWalksTo < 0 ? BotCore::Line{BotCore::Step::Until(BotCore::Dead(7005))} : BotCore::Line{BotCore::Step::MoveTo(mWalksTo, Bot::Gait::eRun), BotCore::Step::Until(BotCore::Dead(7005))}}; }
+        s32 Cost(const Bot::NavGraph&) const override { return 1; }
+        std::string Text() const override { return "Throw it"; }
+        Tried WhatItTries() const override { return Tried::eFloor; }
+    };
+    Bot::NavInput in;
+    in.mCamW = 1024;
+    in.mCamH = 480;
+    in.mLines.push_back(Line(250, 210, 1640, 210, 0));
+    Bot::NavGraph map;
+    map.Build(in);
+    const std::vector<BotCore::Cell> cells = {map.NodeAt(1564, 210, false), map.NodeAt(1489, 210, false), map.NodeAt(464, 210, false), map.NodeAt(1314, 210, false)};
+    ASSERT_TRUE(std::all_of(cells.begin(), cells.end(), [](BotCore::Cell cell) { return cell >= 0; }));
+    const BotCore::Place place{BotCore::PlaceKind::eHello, 7};
+    BotCore::View view(map);
+    BotCore::Mudokon mud;
+    mud.mId = 7;
+    mud.mTalkCells = cells;
+    view.Add(mud);
+    view.SetTrue(BotCore::At(BotCore::Who::Abe(), cells[0]));
+    view.Refresh();
+    ASSERT_NE(view.ScreenOfCell(cells[0]), view.ScreenOfCell(cells[2]));
+    for (const bool walks : {false, true})
+    {
+        TablePort port;
+        port.mRespond = [](const Bot::Ask& ask, Bot::Answer& answer) {
+            answer = {};
+            answer.mVerdict = Bot::Verdict::eNoWay;
+            for (int i = 0; i < 3; i++)
+            {
+                Bot::Answer::Stop stop;
+                stop.mStart = ask.mStarts.mFirst + i * 8;
+                stop.mKind = Bot::StopKind::eFactNotTrue;
+                stop.mPrim = 0;
+                stop.mFrame = stop.mStart + 600;
+                answer.mStops.push_back(stop);
+                answer.mTried.push_back({stop.mStart, false});
+            }
+        };
+        BotCore::Offers offers;
+        BotCore::Runner runner(port, offers, [&](const BotCore::View&, BotCore::Offers& o) {
+            o.Add<FromAFloor>(place, walks ? cells[1] : -1);
+            o.Add<BotCore::Go>(BotCore::Who::Abe(), place);
+        });
+        runner.Begin(view, {BotCore::Dead(7005)});
+        for (int i = 0; i < 30 && !Logged(port, "never from this floor"); i++)
+        {
+            runner.Step(view);
+        }
+        ASSERT_TRUE(Logged(port, "never from this floor")) << AllOf(port);
+        std::set<BotCore::Cell> barred;
+        for (const auto& bar : runner.Barred())
+        {
+            barred.insert(bar.mCell);
+        }
+        EXPECT_EQ(barred, walks ? (std::set<BotCore::Cell>{cells[0], cells[1]}) : (std::set<BotCore::Cell>{cells[0], cells[1], cells[3]}));
+    }
+}
+
 // Hunters are the end of him where he stands, and the place has a cell on another level, where they do not follow him: that comes before anything is done about
 // them. When there is no plan with it the floor he is on is good again, and they are fed
 TEST(BotCoreRunner, AnotherLevelOfThePlaceComesBeforeWhatIsDoneAboutTheHunters)

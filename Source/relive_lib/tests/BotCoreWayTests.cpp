@@ -620,7 +620,7 @@ TEST(BotCoreDrops, AMudokonOnAnotherScreenThanTheEndOfItsFloorIsLedOnToItBeforeI
     };
     ASSERT_NE(map.CameraOf(300, 110), map.CameraOf(1350, 110));
     ASSERT_EQ(BotCore::Drops::StretchOf(map, map.NodeAt(300, 110, false)), BotCore::Drops::StretchOf(map, map.NodeAt(1350, 110, false)));
-    EXPECT_EQ(offered(300), "Call Mudokon following|Lead Mudokon|");
+    EXPECT_EQ(offered(300), "Call Mudokon|Call Mudokon following|Lead Mudokon|");
     // (it is there when it waits for a word on that screen, not where it was called)
     World world;
     world.mEntities.push_back(MakeEntity(EntityKind::eMudokon, 7, 290, 90, 310, 110));
@@ -635,6 +635,83 @@ TEST(BotCoreDrops, AMudokonOnAnotherScreenThanTheEndOfItsFloorIsLedOnToItBeforeI
         EXPECT_EQ(BotCore::View::LiveMudokon(world, map, BotCore::WaitsOnScreen(7, map.CameraOf(1350, 110))), x == 1350);
     }
     EXPECT_EQ(offered(1300), "Call Mudokon|Call Mudokon following|");
+}
+
+// From the end of its floor his way to beyond the edge goes round over another screen, and one that follows walks after him meanwhile: it is led on, told to wait there, and
+// called off by a new hello. Where he needs not leave its screen it is called as one that follows (the Stockyards' path 2, where he went to and fro for 600,000 turns)
+TEST(BotCoreDrops, AMudokonHeHasToLeaveForAWhileIsToldToWaitAtTheEndOfItsFloor)
+{
+    for (const bool leaves : {true, false})
+    {
+        NavInput in;
+        in.mCamW = 1024;
+        in.mCamH = leaves ? 240 : 480;
+        in.mLines.push_back(Line(240, 160, 1300, 160, 0));
+        if (leaves) // (the floor below is on another screen, and from there he comes up to the ledge beyond the end)
+        {
+            in.mLines.push_back(Line(1264, 300, 1640, 300, 0));
+            in.mLines.push_back(Line(1550, 200, 1640, 200, 0));
+            NavFeature hoist = Feature(FeatureKind::eHoist, 1551, 200, 1575, 300);
+            hoist.mDir = 2;
+            in.mFeatures.push_back(hoist);
+        }
+        else
+        {
+            in.mLines.push_back(Line(1264, 260, 1640, 260, 0));
+        }
+        NavGraph map;
+        map.Build(in);
+        BotCore::View view(map);
+        BotCore::Mudokon mud;
+        mud.mId = 7;
+        mud.mCell = map.NodeAt(300, 160, false);
+        mud.mTalkCells = {mud.mCell};
+        view.Add(mud);
+        BotCore::Portal portal;
+        portal.mId = 9;
+        portal.mChantCells = {map.NodeAt(1550, leaves ? 300 : 260, false)};
+        view.Add(portal);
+        view.SetTrue(BotCore::At(BotCore::Who::Abe(), mud.mCell));
+        view.NoteDrops();
+        view.Refresh();
+        BotCore::Offers offers;
+        BotCore::CallOff::Find(view, offers);
+        BotCore::LeadOn::Find(view, offers);
+        BotCore::Halt::Find(view, offers);
+        std::string texts;
+        for (const auto& action : offers.All())
+        {
+            texts += action->Text() + "|";
+        }
+        const std::string led = leaves ? "Lead Mudokon#7 on to edge#0|Tell Mudokon#7 to wait|" : "Call Mudokon#7 off edge#0 (following)|Lead Mudokon#7 on to edge#0|";
+        EXPECT_EQ(texts, "Call Mudokon#7 off edge#0|" + led);
+    }
+    const BotCore::Halt halt(7, 3);
+    const BotCore::Line line = halt.Do(BotCore::View(NavGraph())).at(0);
+    EXPECT_EQ(line.back().mFact, BotCore::NobodyListens());
+    EXPECT_EQ(line[line.size() - 2].mFact, (BotCore::Fact{BotCore::Following(7).mKey, 0}));
+    EXPECT_EQ(BotCore::CallOff(7, 0, BotCore::Drop(), true, 3).Needs().back(), BotCore::BidesOn(7, 3)); // (by a hello from there: it has to be on that screen)
+    EXPECT_EQ(halt.Needs().back(), BotCore::BidesOn(7, 3));
+    World world;
+    world.mEntities.push_back(MakeEntity(EntityKind::eMudokon, 7, 290, 90, 310, 110));
+    world.mEntities.back().mLive = true;
+    world.mEntities.back().mLiveX = 300;
+    world.mEntities.back().mLiveY = 110;
+    NavInput in;
+    in.mLines.push_back(Line(240, 110, 1400, 110, 0));
+    NavGraph map;
+    map.Build(in);
+    EXPECT_TRUE(BotCore::View::LiveMudokon(world, map, BotCore::BidesOn(7, map.CameraOf(300, 110)))); // (it listens to nobody, and is there)
+    EXPECT_FALSE(BotCore::View::LiveMudokon(world, map, BotCore::BidesOn(7, map.CameraOf(1350, 110))));
+    // (each wait of the line comes true in the game: that it follows him no more is a fact too, and it is read)
+    for (const bool follows : {true, false})
+    {
+        world.mEntities.back().mComesWithHim = follows;
+        world.mEntities.back().mAlerted = follows;
+        EXPECT_EQ(BotCore::View::Live(world, AbeState(), map, line[line.size() - 2].mFact), !follows);
+        EXPECT_EQ(BotCore::View::Live(world, AbeState(), map, line.back().mFact), !follows);
+        EXPECT_EQ(BotCore::View::Live(world, AbeState(), map, BotCore::Following(7)), follows);
+    }
 }
 
 // A lever whose switch opens a trap door in the floor a Slig walks on: pulled until the Slig is dead. A lever of another switch, or a Slig of another floor: none
