@@ -1,0 +1,21 @@
+# The pause menu's Save under the name of a file that is there: it was written over without a question. Here he says no, and the
+# file must be as it was: the one the test put there has 0 bytes.
+start rupture_farms 15 1
+wait_frames 40
+hold pause 2
+wait_frames 4
+hold down 1
+wait_frames 2
+hold confirm 1
+wait_frames 6
+hold confirm 1
+wait_frames 20
+screenshot ${OUT}/question.png
+wait_frames 2
+dump_state ${OUT}/state.json
+# No: back to the name, to the menu, to the game
+hold back 1
+wait_frames 6
+hold back 1
+wait_frames 6
+quit

@@ -1,0 +1,11 @@
+# Exoddus: loaded in another run of the game the film is shown. The save did not say which one it is, so there was none.
+timeout 200
+start mines 1 6
+wait_until in_game
+wait_frames 10
+load_world %WORLD%
+wait_frames 20
+expect_objects eMovie 1
+hold confirm 5
+wait_frames 10
+quit

@@ -3,6 +3,7 @@
 #include "../relive_lib/SwitchStates.hpp"
 #include "../relive_lib/FatalError.hpp"
 #include "../relive_lib/QuikSaveTypes.hpp"
+#include "../relive_lib/data_conversion/SaveFile.hpp"
 #include "Abe.hpp"
 
 class BaseMap;
@@ -40,13 +41,19 @@ struct Quicksave final : PendingObjectRestoreData
 
 struct SaveFileRec final
 {
-    char_type mFileName[32];
+    std::string mFileName; // without the .json
     u32 mLastWriteTimeStamp;
 };
 
 class QuikSave final
 {
 public:
+    // A save file's text as a quick save; it is as it was if there is a problem with the text
+    static SaveFile::Problem ReadText(const std::string& text, SaveFile::Unversioned unversioned, Quicksave& quicksave);
+    // The same, made the active one, which LoadActive then loads
+    static SaveFile::Problem ActivateText(const std::string& text, SaveFile::Unversioned unversioned, ResourceManager& resMan);
+    // Whether anything was quick saved yet. LoadActive does nothing without it.
+    static bool HasActive();
     static void LoadActive(BaseMap& map);
     static void DoQuicksave(BaseMap& map);
     // Puts the active quicksave through its json and back, which is how it is saved to a file and loaded from one.
@@ -67,7 +74,7 @@ public:
     static void RestoreBlyData(PendingObjectRestoreData& pSaveData, ResourceManager& resMan, BaseMap& map);
 
 public:
-    static SaveFileRec gSaveFileRecords[128];
+    static std::vector<SaveFileRec> gSaveFileRecords;
     static Quicksave gActiveQuicksaveData;
     static s32 gSavedGameToLoadIdx;
     static s32 gTotalSaveFilesCount;

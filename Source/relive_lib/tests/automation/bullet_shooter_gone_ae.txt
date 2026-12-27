@@ -1,0 +1,10 @@
+# AE: a Slig is taken out of the world (zapped) on the frame its bullet is in the air. The bullet asked the Slig that fired it how big it is:
+# the Slig's memory was freed by then.
+timeout 200
+start mines 2 12 750 860
+wait_until in_game
+wait_frames 174
+take_damage eSlig eElectrocute
+wait_frames 30
+expect_objects eAbe 1
+quit

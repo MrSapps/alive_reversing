@@ -674,9 +674,9 @@ static bool CheckCommand(const Automation::Command& command, std::string& error)
         return true;
     }
 
-    if (name == "quicksave")
+    if (name == "quicksave" || name == "press_f5" || name == "press_f6")
     {
-        return expectArgs(0, "quicksave");
+        return expectArgs(0, name.c_str());
     }
 
     if (name == "save_game" || name == "load_game")
@@ -1917,6 +1917,13 @@ bool Automation::RunCommand(const Command& command, BaseMap& map, bool betweenFr
         return true;
     }
 
+    if (name == "press_f5" || name == "press_f6")
+    {
+        // (what the key handler does, see Sys.cpp)
+        (name == "press_f5" ? gQuicksave_SaveNextFrame : gQuicksave_LoadNextFrame) = true;
+        return true;
+    }
+
     if (name == "quicksave")
     {
         if (!betweenFrames)
@@ -2394,24 +2401,33 @@ bool Automation::RunCommand(const Command& command, BaseMap& map, bool betweenFr
                     Fail(command, "can't read " + args[0]);
                     return false;
                 }
-                if (GetGameType() != GameType::eAe && name == "load_world")
+                // (a file from before there was a version is good enough for a script: only the game's own menus refuse it)
+                const auto unversioned = SaveFile::Unversioned::eAllow;
+                SaveFile::Problem problem = SaveFile::Problem::eNone;
+                if (GetGameType() == GameType::eAe)
+                {
+                    problem = QuikSave::ActivateText(text, unversioned, mResMan);
+                }
+                else if (name == "load_world")
                 {
                     // AO: the quicksave save_world wrote, restored as the bot's checkpoints are
-                    AO::QuikSave::gActiveQuicksaveData = {};
-                    AO::from_json(nlohmann::json::parse(text), AO::QuikSave::gActiveQuicksaveData);
+                    problem = AO::QuikSave::ActivateText(text, unversioned);
                 }
-                else if (GetGameType() != GameType::eAe)
+                // AO: the game's save file (what the menu's load does); it makes Abe and starts the camera change
+                else if (AO::SaveGame::LoadFromJson(text, unversioned, map))
                 {
-                    // AO: the game's save file (what the menu's load does); it makes Abe and starts the camera change
-                    AO::SaveGame::LoadFromJson(text, map);
                     mRestoring = true;
                     mStep = 1;
                     return false;
                 }
-                if (GetGameType() == GameType::eAe)
+                else
                 {
-                    QuikSave::gActiveQuicksaveData = {};
-                    from_json(nlohmann::json::parse(text), QuikSave::gActiveQuicksaveData);
+                    problem = SaveFile::Problem::eDamaged;
+                }
+                if (problem != SaveFile::Problem::eNone)
+                {
+                    Fail(command, args[0] + ": " + SaveFile::Message(problem) + " (see the log)");
+                    return false;
                 }
             }
             map.mRestoreKeepsInput = true;

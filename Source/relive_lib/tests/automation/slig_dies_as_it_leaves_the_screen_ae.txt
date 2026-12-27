@@ -1,0 +1,23 @@
+# Exoddus: a Slig he has taken over dies of a shock in the frame in which it leaves the screen he stands on. The shock is the script's, begun so that it
+# ends in that frame: it is the one a Greeter or an electric wall gives. The map read the Slig's memory after it was freed.
+timeout 200
+start barracks 1 5 1620 1740
+invincible
+draw 0
+wait_until in_game
+wait_frames 5
+take_damage eSecurityOrb eGroundExplosion
+wait_frames 5
+hold chant 150
+wait_frames 110
+expect_controlled eSlig
+hold right+run 8
+electrocute
+hold right+run 25
+wait_frames 5
+expect_controlled eAbe
+# The screen is his, and what he does next works
+expect_abe_near 1612 1760 12
+restore_check 8
+expect_restore_checks
+quit

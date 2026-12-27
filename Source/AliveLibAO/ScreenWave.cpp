@@ -76,9 +76,10 @@ ScreenWave::ScreenWave(FP xpos, FP ypos, Layer layer, FP width, FP speed, s32 ra
     }
 }
 
-struct ScreenWave::SaveState final : public SaveStateBase
+// How far the ring has grown, and where its points are
+struct ScreenWave::WaveSaveState final : public SaveStateBase
 {
-    SaveState()
+    WaveSaveState()
         : SaveStateBase(ReliveTypes::eScreenWave, sizeof(*this))
     { }
     Layer mLayer;
@@ -104,7 +105,7 @@ std::vector<BaseGameObject::NotStateMemory> ScreenWave::VNotStateMemory()
 
 void ScreenWave::VGetSaveState(SerializedObjectData& pSaveBuffer)
 {
-    SaveState data;
+    WaveSaveState data;
     data.mLayer = mLayer;
     data.mXPos = mXPos;
     data.mYPos = mYPos;
@@ -115,16 +116,19 @@ void ScreenWave::VGetSaveState(SerializedObjectData& pSaveBuffer)
     data.mRadius = mRadius;
     data.mSpeed = mSpeed;
     data.mMaxRadius = mMaxRadius;
-    std::copy(&mSource[0][0], &mSource[0][0] + kSpokes * kPointsPerSpoke, &data.mSource[0][0]);
-    std::copy(&mDest[0][0], &mDest[0][0] + kSpokes * kPointsPerSpoke, &data.mDest[0][0]);
-    std::copy(std::begin(mVelocity), std::end(mVelocity), std::begin(data.mVelocity));
+    for (s32 spoke = 0; spoke < kSpokes; spoke++)
+    {
+        std::copy(std::begin(mSource[spoke]), std::end(mSource[spoke]), std::begin(data.mSource[spoke]));
+        std::copy(std::begin(mDest[spoke]), std::end(mDest[spoke]), std::begin(data.mDest[spoke]));
+        data.mVelocity[spoke] = mVelocity[spoke];
+    }
     pSaveBuffer.Write(data);
 }
 
 void ScreenWave::CreateFromSaveState(SerializedObjectData& pData, ResourceManager& resMan, BaseMap& map)
 {
-    const SaveState& state = *pData.ReadTmpPtr<SaveState>();
-    // What it reckons when it is made is all put over
+    const WaveSaveState& state = *pData.ReadTmpPtr<WaveSaveState>();
+    // The width is only for the points, which are put back below
     ScreenWave* p = relive_new ScreenWave(state.mXPos, state.mYPos, state.mLayer, FP_FromInteger(1), state.mSpeed, 0, resMan, map);
     if (!p)
     {
@@ -136,9 +140,12 @@ void ScreenWave::CreateFromSaveState(SerializedObjectData& pData, ResourceManage
     p->mScreenY = state.mScreenY;
     p->mRadius = state.mRadius;
     p->mMaxRadius = state.mMaxRadius;
-    std::copy(&state.mSource[0][0], &state.mSource[0][0] + kSpokes * kPointsPerSpoke, &p->mSource[0][0]);
-    std::copy(&state.mDest[0][0], &state.mDest[0][0] + kSpokes * kPointsPerSpoke, &p->mDest[0][0]);
-    std::copy(std::begin(state.mVelocity), std::end(state.mVelocity), std::begin(p->mVelocity));
+    for (s32 spoke = 0; spoke < kSpokes; spoke++)
+    {
+        std::copy(std::begin(state.mSource[spoke]), std::end(state.mSource[spoke]), std::begin(p->mSource[spoke]));
+        std::copy(std::begin(state.mDest[spoke]), std::end(state.mDest[spoke]), std::begin(p->mDest[spoke]));
+        p->mVelocity[spoke] = state.mVelocity[spoke];
+    }
 }
 
 ScreenWave::~ScreenWave()

@@ -1,0 +1,15 @@
+# Oddysee: a quick save made in the moment in which a Mudokon dies that a Scrab is after. The game keeps the dead one until the Scrab has let go of him.
+# The save left him out, and after the load the Scrab ran after nobody: the game crashed.
+timeout 200
+start stock_yards 6 1
+draw 0
+wait_until in_game
+invincible
+wait_frames 60
+take_damage eMudokon eGroundExplosion
+quicksave
+quickload
+wait_frames 40
+expect_objects eScrab 1
+expect_objects eMudokon 0
+quit

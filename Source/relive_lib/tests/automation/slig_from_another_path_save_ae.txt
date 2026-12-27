@@ -1,0 +1,9 @@
+# Exoddus: a world with one Slig, whose place in the level the test then makes that of a Slig of another path (4, not 11): as if Abe had walked it here.
+timeout 200
+start barracks 11 1
+wait_until in_game
+invincible
+wait_frames 20
+expect_objects eSlig 1
+save_world %WORLD%
+quit

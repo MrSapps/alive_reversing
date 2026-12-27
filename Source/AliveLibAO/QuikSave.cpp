@@ -1,5 +1,7 @@
 #include "stdafx_ao.h"
 #include "QuikSave.hpp"
+#include "SaveGame.hpp"
+#include "QuikSaveJson.hpp"
 #include "GameEnderController.hpp"
 #include "../relive_lib/Movie.hpp"
 #include <optional>
@@ -183,7 +185,21 @@ void QuikSave::DoQuicksave(BaseMap& map)
         gActiveQuicksaveData.mObjectsStateData.Write(EventsGetSaveState());
 
         map.SaveQuicksaveBlyData(gActiveQuicksaveData.mObjectBlyData);
+
+        gActiveQuicksaveData.mRestartPointOfSave = std::make_shared<RestartPoint>(gActiveQuicksaveData);
+        gActiveQuicksaveData.mMenuSaveOfSave = std::make_shared<SaveData>(gSaveBuffer);
     }
+}
+
+SaveFile::Problem QuikSave::ActivateText(const std::string& text, SaveFile::Unversioned unversioned)
+{
+    auto read = std::make_unique<Quicksave>();
+    const SaveFile::Problem problem = SaveFile::Read(text, SaveFile::kAoWorld, unversioned, [&read](const nlohmann::json& j) { from_json(j, *read); });
+    if (problem == SaveFile::Problem::eNone)
+    {
+        gActiveQuicksaveData = *read;
+    }
+    return problem;
 }
 
 static Quicksave sStashedQuicksave;
@@ -212,7 +228,7 @@ void QuikSave::UnstashStart()
 
 void QuikSave::LoadActive(BaseMap& map)
 {
-    // Nothing was saved (none yet, or the save was refused because Abe was dying): nothing to load
+    // Nothing was saved yet (a save is not taken while Abe is dying): there is nothing to load
     if (gActiveQuicksaveData.mWorldInfo.mLevel == EReliveLevelIds::eNone)
     {
         LOG_WARNING("quick load: there is no quick save");
@@ -236,6 +252,15 @@ void QuikSave::LoadActive(BaseMap& map)
     // the restored Abe never reaches the door state that clears it, and the next path change then looked for a door
     // in a camera that has none
     map.mPendingTransition = BaseMap::PendingTransition::eNone_0;
+
+    if (gActiveQuicksaveData.mRestartPointOfSave)
+    {
+        static_cast<RestartPoint&>(gActiveQuicksaveData) = *gActiveQuicksaveData.mRestartPointOfSave;
+    }
+    if (gActiveQuicksaveData.mMenuSaveOfSave)
+    {
+        gSaveBuffer = *gActiveQuicksaveData.mMenuSaveOfSave;
+    }
 
     RestoreWorldInfo(gActiveQuicksaveData.mWorldInfo);
     map.mRestoreGuidCounter = gActiveQuicksaveData.mWorldInfo.mGuidCounter;

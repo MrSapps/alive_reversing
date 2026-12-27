@@ -614,7 +614,7 @@ void Mudokon::CreateFromSaveState(SerializedObjectData& pBuffer, ResourceManager
 {
     const auto pState = pBuffer.ReadTmpPtr<MudokonSaveState>();
 
-    auto pTlv = map.TLV_From_Offset_Lvl_Cam(pState->field_40_tlvInfo).GetTlv<relive::Path_Mudokon>();
+    auto pTlv = map.TlvOfAnyLoadedPath(pState->field_40_tlvInfo).GetTlv<relive::Path_Mudokon>();
 
     const s16 oldCount = sAlertedMudCount_5C3010;
     auto pMud = relive_new Mudokon(pTlv, pState->field_40_tlvInfo, resMan, map);

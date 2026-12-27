@@ -146,7 +146,7 @@ void CrawlingSlig::CreateFromSaveState(SerializedObjectData& pBuffer, ResourceMa
 {
     const auto pState = pBuffer.ReadTmpPtr<CrawlingSligSaveState>();
 
-    auto pTlv = map.TLV_From_Offset_Lvl_Cam(pState->mCrawlingSligTlvId).GetTlv<relive::Path_CrawlingSlig>();
+    auto pTlv = map.TlvOfAnyLoadedPath(pState->mCrawlingSligTlvId).GetTlv<relive::Path_CrawlingSlig>();
 
     auto pCrawlingSlig = relive_new CrawlingSlig(pTlv, pState->mCrawlingSligTlvId, resMan, map);
     if (pCrawlingSlig)
@@ -1227,11 +1227,12 @@ void CrawlingSlig::Motion_1_UsingButton()
 {
     // Check for using a slig button which is a button than can trigger an id
     auto pSligButton = static_cast<CrawlingSligButton*>(sObjectIds.Find_Impl(mSligButtonId));
-    // (a load leaves the locker to be found again: one Abe holds has looked for it only when the up key was pressed)
     if (!pSligButton && !mTlvHeader)
     {
+        // The locker is not part of a save. A slig that Abe controls looks it up only when he presses the key
         mTlvHeader = FindPantsOrWings();
     }
+
     if (pSligButton && GetAnimation().GetCurrentFrame() == 8)
     {
         pSligButton->UseButton();

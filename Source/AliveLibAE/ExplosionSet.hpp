@@ -52,6 +52,7 @@ public:
     virtual void VScreenChanged() override;
     virtual void VRender(OrderingTable& ot) override;
     virtual void VUpdate() override;
+    virtual std::vector<NotStateMemory> VNotStateMemory() override;
 
     void Init(relive::Path_ExplosionSet* pTlv);
     void Start();

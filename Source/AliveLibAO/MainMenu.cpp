@@ -213,12 +213,7 @@ static const MenuButtonInputInfo sLoadInputs[2] = {
     {62, 204, InputCommands::eUnPause_OrConfirm},
     {293, 205, InputCommands::eBack}};
 
-struct SaveName final
-{
-    char_type field_0_mName[32];
-};
-
-SaveName sSaveNames_9F1DD8[128] = {}; // Got more than 128 saves? Hard luck mate
+static std::vector<std::string> sSaveNames; // The save files, without their .json
 
 static s16 sDemoPlay = 0;
 u8 gJoyResId = 0;
@@ -1373,6 +1368,25 @@ void Menu::Render_NoRefs(OrderingTable& /*ot*/)
 }
 
 
+std::vector<std::string> Menu::FindSaves(FileSystem& fs)
+{
+    std::vector<std::string> found;
+    fs.EnumerateDirectory("*.json", [&found](const char_type* fileName, u32 /*lastWriteTime*/)
+                          {
+                              const std::string name(fileName, strlen(fileName) - strlen(".json"));
+                              if (!name.empty())
+                              {
+                                  found.push_back(name);
+                              }
+                          });
+    std::sort(found.begin(), found.end(), [](const std::string& a, const std::string& b)
+              {
+                  const s32 order = _strcmpi(a.c_str(), b.c_str());
+                  return order != 0 ? order < 0 : a < b;
+              });
+    return found;
+}
+
 void Menu::To_Load_Update()
 {
     sSelectedSaveIdx = 0;
@@ -1386,28 +1400,8 @@ void Menu::To_Load_Update()
     {
         if (pMenuTrans->field_16_bDone)
         {
-            sSaveIdx = 0;
-            GetResMan().mFs.EnumerateDirectory("*.json", [](const char_type* fileName, u32 /*lastWriteTime*/)
-                                  {
-                                      if (sSaveIdx < 128) // TODO: Array len
-                                      {
-                                          size_t saveNameLen = strlen(fileName) - 5; // remove .json
-
-                                          // Limit length to prevent buffer overflow
-                                          if (saveNameLen > 19)
-                                          {
-                                              saveNameLen = 19;
-                                          }
-
-                                          if (saveNameLen > 0)
-                                          {
-                                              memcpy(sSaveNames_9F1DD8[sSaveIdx].field_0_mName, fileName, saveNameLen);
-                                              sSaveNames_9F1DD8[sSaveIdx].field_0_mName[saveNameLen] = 0;
-                                              sSaveIdx++;
-                                          }
-                                      }
-                                  });
-            qsort(sSaveNames_9F1DD8, sSaveIdx, sizeof(SaveName), &Menu::StringsEqual);
+            sSaveNames = FindSaves(GetResMan().mFs);
+            sSaveIdx = static_cast<s32>(sSaveNames.size());
 
             mIdleInputCounter = 0;
             mFnUpdate = &Menu::Load_Update;
@@ -1480,9 +1474,9 @@ void Menu::Load_Render(OrderingTable& ot)
         const auto curIdx = start + mSelectedButtonIndex.raw;
         if (curIdx >= 0 && curIdx < sSaveIdx)
         {
-            field_1F4_text = sSaveNames_9F1DD8[curIdx].field_0_mName;
+            const std::string shownName = SaveFile::ShownName(sSaveNames[curIdx]);
 
-            const auto name_width = mFont.MeasureScaledTextWidth(field_1F4_text, FP_FromInteger(1));
+            const auto name_width = mFont.MeasureScaledTextWidth(shownName.c_str(), FP_FromInteger(1));
             s16 text_x = 0;
             if (name_width >= 336)
             {
@@ -1510,7 +1504,7 @@ void Menu::Load_Render(OrderingTable& ot)
 
             const s32 nextPolyOff = mFont.DrawString(
                 ot,
-                field_1F4_text,
+                shownName.c_str(),
                 text_x,
                 text_y,
                 relive::TBlendModes::eBlend_0,
@@ -1527,7 +1521,7 @@ void Menu::Load_Render(OrderingTable& ot)
 
             polyOffset = mFont.DrawString(
                 ot,
-                field_1F4_text,
+                shownName.c_str(),
                 text_x + 2,
                 text_y + 2,
                 relive::TBlendModes::eBlend_0,
@@ -1543,6 +1537,14 @@ void Menu::Load_Render(OrderingTable& ot)
                 0);
         }
         start++;
+    }
+
+    if (mLoadProblem != SaveFile::Problem::eNone)
+    {
+        const char_type* message = SaveFile::Message(mLoadProblem);
+        const s32 messageX = (368 - mFont.MeasureScaledTextWidth(message, FP_FromInteger(1))) / 2;
+        polyOffset = mFont.DrawString(ot, message, messageX, 216, relive::TBlendModes::eBlend_0, 1, 0, Layer::eLayer_Above_FG1_39, 255, 218, 140, polyOffset, FP_FromInteger(1), 640, 0);
+        polyOffset = mFont.DrawString(ot, message, messageX + 2, 218, relive::TBlendModes::eBlend_0, 1, 0, Layer::eLayer_Above_FG1_39, 0, 0, 0, polyOffset, FP_FromInteger(1), 640, 0);
     }
 
     for (s32 i = 0; i < 2; i++)
@@ -2915,7 +2917,7 @@ void Menu::LoadSave_Update()
         gAbe = relive_new Abe(mResMan, mMap);
     }
 
-    if (!SaveGame::LoadFromFile(sSaveNames_9F1DD8[mSelectedButtonIndex.raw].field_0_mName, mMap))
+    if (!SaveGame::LoadFromFile(sSaveNames[mSelectedButtonIndex.raw], mMap))
     {
         mFnUpdate = &Menu::SaveLoadFailed_Update;
         mFnRender = &Menu::SaveLoadFailed_Render;
@@ -3051,6 +3053,10 @@ void Menu::Load_Update()
 {
     if (Input().GetHeld(InputObject::PadIndex::First))
     {
+        if (mIdleInputCounter)
+        {
+            mLoadProblem = SaveFile::Problem::eNone;
+        }
         mIdleInputCounter = 0;
     }
     else
@@ -3115,6 +3121,12 @@ void Menu::Load_Update()
     {
         if (sSaveIdx)
         {
+            mLoadProblem = SaveGame::CheckFile(sSaveNames[mSelectedButtonIndex.raw], GetResMan());
+            if (mLoadProblem != SaveFile::Problem::eNone)
+            {
+                SfxPlayMono(relive::SoundEffects::ElectricZap, 0);
+                return;
+            }
             field_230_bGoBack = 0;
             pMenuTrans->StartTrans_436560(Layer::eLayer_FadeFlash_40, 1, 0, 16);
             mFnUpdate = &Menu::Load_BackToMainScreen_Update;
@@ -3128,11 +3140,6 @@ void Menu::Load_Update()
             mLoadSave = false;
         }
     }
-}
-
-s32 Menu::StringsEqual(const void* pStr1, const void* pStr2)
-{
-    return _strcmpi(static_cast<const char_type*>(pStr1), static_cast<const char_type*>(pStr2));
 }
 
 void Menu::ToggleMotions_Render(OrderingTable& ot)

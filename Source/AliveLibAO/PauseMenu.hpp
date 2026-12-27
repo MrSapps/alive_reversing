@@ -29,6 +29,13 @@ public:
     };
     void DrawEntries(OrderingTable& ot, PauseEntry* entries, s16 compilerhack, s32 polyOffset);
 
+private:
+    // The save's name gets its cursor and takes keys
+    void TypeSaveName();
+    // The same, from the save page's questions and errors
+    void BackToSaveName();
+
+public:
     FontContext mFontContext;
     PalResource mPal;
     AliveFont field_E4_font;
@@ -40,6 +47,7 @@ public:
     s16 field_128_controller_id = 0;
     s16 field_12C = 0;
     s16 field_134 = 0;
+    bool mOverwriteSave = false; // he said that the file of that name may be written over
     Poly_G4 field_158 = {};
 };
 

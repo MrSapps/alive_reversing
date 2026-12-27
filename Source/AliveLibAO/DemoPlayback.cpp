@@ -42,8 +42,10 @@ DemoPlayback::DemoPlayback(ResourceManager& resMan, BaseMap& map)
     sprintf(fileName, "ATTR%04d.SAV.json", gJoyResId);
     auto jsonStr = GetResMan().LoadDemoFile(fileName);
 
-    nlohmann::json j = nlohmann::json::parse(jsonStr);
-    from_json(j, *mSaveData);
+    if (SaveGame::ReadText(jsonStr, SaveFile::Unversioned::eAllow, *mSaveData) != SaveFile::Problem::eNone)
+    {
+        ALIVE_FATAL("The demo's save %s can't be read, see the log", fileName);
+    }
     SaveGame::LoadFromMemory(mSaveData, 1, map);
     // TODO: can probably be removed since rng in relive won't be in sync with OG anyway?
     //sRandomSeed = pd->randomSeed;

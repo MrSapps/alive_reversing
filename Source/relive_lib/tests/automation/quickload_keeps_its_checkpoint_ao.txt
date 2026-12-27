@@ -1,0 +1,20 @@
+# Oddysee: a quick load brings back the checkpoint of the quick save as well. It left the one of the time he came from: dying after the load went back to
+# a continue point the loaded game has not reached (or to another game's), and the pause menu's Save wrote that one.
+# (Switch 250 is off in the game that is quick saved, and on when the later checkpoint is taken.)
+timeout 200
+start rupture_farms 15 1
+draw 0
+wait_until in_game
+wait_frames 30
+quicksave
+switch 250 1
+checkpoint
+wait_frames 5
+quickload
+expect_switch 250 0
+wait_frames 5
+electrocute
+wait_frames 500
+wait_until in_game
+expect_switch 250 0
+quit

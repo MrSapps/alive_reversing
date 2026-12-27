@@ -1,0 +1,37 @@
+# The pause menu's Save in Scrabanian Temple path 10 with the name it offers, "Scrabanian Temple 10", then the main menu's Load of that file. The list
+# kept 19 letters of a name and looked for "Scrabanian Temple 1.json": the game ended, or path 1's save was loaded.
+timeout 200
+start scrabania_temple 10 1
+wait_frames 40
+hold pause 2
+wait_frames 4
+hold down 1
+wait_frames 2
+hold confirm 1
+wait_frames 6
+screenshot ${OUT}/name.png
+wait_frames 2
+hold confirm 1
+wait_frames 20
+# Quit to the main menu
+hold pause 2
+wait_frames 4
+hold up 1
+wait_frames 2
+hold confirm 1
+wait_frames 4
+hold confirm 1
+wait_frames 120
+hold down 1
+wait_frames 10
+hold down 1
+wait_frames 10
+hold confirm 1
+wait_frames 120
+screenshot ${OUT}/list.png
+wait_frames 2
+hold confirm 1
+wait_until in_game
+wait_frames 20
+dump_state ${OUT}/state.json
+quit

@@ -1,0 +1,32 @@
+# The pause menu's Save where the file can't be written (a directory has its name): the menu said it was saved and closed. It must stay and say so.
+start mines 1 4
+wait_frames 40
+hold pause 2
+wait_frames 4
+hold down 1
+wait_frames 2
+hold down 1
+wait_frames 2
+hold down 1
+wait_frames 2
+hold down 1
+wait_frames 2
+# Save, the name it offers, and that it may be written over
+hold confirm 1
+wait_frames 6
+hold confirm 1
+wait_frames 6
+hold confirm 1
+wait_frames 20
+screenshot ${OUT}/failed.png
+wait_frames 2
+dump_state ${OUT}/state.json
+# Back to the name, back to the menu, back to the game
+hold back 1
+wait_frames 6
+screenshot ${OUT}/name.png
+hold back 1
+wait_frames 6
+hold back 1
+wait_frames 6
+quit
