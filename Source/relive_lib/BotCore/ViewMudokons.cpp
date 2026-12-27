@@ -76,7 +76,7 @@ void View::NoteMudokon(const Bot::World& world, const Bot::NavGraph& map, const 
 {
     Mudokon mud;
     mud.mId = e.mId;
-    mud.mAlive = !e.mGone;
+    mud.mAlive = !e.mGone && !(e.mLive && e.mAct == Bot::MudDoing::eDead); // (its body lies there a while: it is in nobody's way, ducks for nobody and is led nowhere)
     mud.mRescuedNow = e.mGone;
     mud.mTalkCells = HelloCells(map, world, e);
     mud.mCell = map.NodeAt(e.mLive ? e.mLiveX : e.CentreX(), e.mLive ? e.mLiveY : e.mY2, e.mHalf);
