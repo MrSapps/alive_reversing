@@ -7453,6 +7453,7 @@ TEST(BotCoreRunner, WhatACreatureStoodInTheWayOfIsAskedAgainWhenItWasMovedOff)
         const Guid scrab = Guid::NewGuid();
         BotCore::Runner runner(port, offers, [&scrab](const BotCore::View&, BotCore::Offers& o) {
             o.Add<FakeAction>("Go", BotCore::Facts{}, BotCore::Facts{BotCore::Rescued(7)}, 2u);
+            o.Add<FakeAction>("By the other way", BotCore::Facts{}, BotCore::Facts{BotCore::Rescued(7)}, 2u);
             o.Add<FakeMove>(BotCore::Facts{BotCore::Changed(BotCore::NumberOfGuid(scrab))});
         });
         port.mKeyOf = [](const Guid&) { return 5u; }; // (where it is on the screen is no part of it)
@@ -7489,6 +7490,8 @@ TEST(BotCoreRunner, WhatACreatureStoodInTheWayOfIsAskedAgainWhenItWasMovedOff)
         }
         EXPECT_EQ(turn, helps ? BotCore::Turn::eDone : BotCore::Turn::eStuck) << port.Said();
         EXPECT_EQ(moves, 1);
+        EXPECT_EQ(Logged(port, "the never of Go is over: who stood in its way was moved off"), true) << port.Said();
+        EXPECT_FALSE(Logged(port, "the never of By the other way is over")) << port.Said(); // (it was not done for that)
     }
 }
 
