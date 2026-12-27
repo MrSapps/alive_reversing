@@ -3,6 +3,7 @@
 #include "PortalWay.hpp"
 #include "Ride.hpp"
 #include "SligPilot.hpp"
+#include <algorithm>
 
 namespace BotCore {
 
@@ -61,6 +62,13 @@ Step Step::HoldUntil(u32 bits, const Fact& fact, s32 maxFrames)
     Step step = Until(fact, maxFrames);
     step.mKind = Kind::eHoldUntil;
     step.mBits = bits;
+    return step;
+}
+
+Step Step::HoldWhile(u32 bits, const Facts& facts, const Fact& until)
+{
+    Step step = HoldUntil(bits, until);
+    step.mWhile = facts;
     return step;
 }
 
@@ -177,7 +185,7 @@ static bool SligSteps(Who /*who*/, const Line& line, const Bot::NavGraph& map, c
                 out.push_back(Bot::LineStep::Until(live(step.mFact), step.mMaxFrames, FactText(step.mFact)));
                 continue;
             case Step::Kind::eHoldUntil:
-                out.push_back(Bot::LineStep::HoldUntil(step.mBits, live(step.mFact), step.mMaxFrames, FactText(step.mFact)));
+                out.push_back(Bot::LineStep::HoldUntil(step.mBits, SoOrNoLonger(step.mFact, step.mWhile, live), step.mMaxFrames, FactText(step.mFact)));
                 continue;
             case Step::Kind::eEdge:
             {
