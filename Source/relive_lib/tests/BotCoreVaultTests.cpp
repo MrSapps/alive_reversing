@@ -464,6 +464,15 @@ TEST(BotCoreVault, AJumpThroughASlamDoorWaitsForItToOpen)
             EXPECT_EQ(open, withDoor ? 1 : 0);
         }
         EXPECT_GT(jumps, 0);
+        // (and where no start of the jump gets there it is the door that is named, not nobody. Not in a plan from afar: he set out for its lever before all else)
+        BotCore::View view(map);
+        view.SetTrue(BotCore::SwitchIs(229, 0));
+        const std::vector<BotCore::Cell> there = {map.NodeAt(3987, 1420, false)};
+        ASSERT_GE(there[0], 0);
+        EXPECT_EQ(view.ThingsBefore(map.NodeAt(3862, 1500, false), there, true), withDoor ? std::vector<s32>{1} : std::vector<s32>());
+        EXPECT_TRUE(view.ThingsBefore(map.NodeAt(3862, 1500, false), there).empty());
+        view.SetTrue(BotCore::SwitchIs(229, 1));
+        EXPECT_TRUE(view.ThingsBefore(map.NodeAt(3862, 1500, false), there, true).empty());
     }
 }
 

@@ -120,7 +120,8 @@ bool View::GateIsShut(const Bot::NavEdge& edge, bool trapDoors) const
 {
     s32 switchId = 0;
     s32 value = 0;
-    const Bot::NavFeature* thing = edge.mClear < 0 && edge.mFeature >= 0 ? &mMap.Input().mFeatures[static_cast<std::size_t>(edge.mFeature)] : nullptr;
+    const s32 gate = trapDoors ? edge.GateOn() : edge.mFeature;
+    const Bot::NavFeature* thing = edge.mClear < 0 && gate >= 0 ? &mMap.Input().mFeatures[static_cast<std::size_t>(gate)] : nullptr;
     const bool solid = thing && (thing->mSolid || (trapDoors && thing->mKind == Bot::FeatureKind::eTrapDoor));
     return solid && BarrierOf(edge, switchId, value) && switchId > 1 && !IsTrue(SwitchIs(switchId, value));
 }
