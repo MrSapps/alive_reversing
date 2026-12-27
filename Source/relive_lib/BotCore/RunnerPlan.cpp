@@ -8,7 +8,7 @@ namespace BotCore {
 
 bool Runner::IsGone(const Never::Stopper& s) const
 {
-    return mAsk.StopperKey(s.mType, s.mGuid, s.mTlv) == AskPort::kGoneForGood;
+    return !s.IsNobody() && mAsk.StopperKey(s.mType, s.mGuid, s.mTlv) == AskPort::kGoneForGood;
 }
 
 bool Runner::HasChanged(const Never::Stopper& stopper, const View& view) const

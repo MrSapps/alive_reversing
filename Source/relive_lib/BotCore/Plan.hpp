@@ -27,6 +27,7 @@ struct Never final
         s32 mScreen = -1; // owed from beyond a passage (WayBack): the screen it was on then. Only another screen ends that, or its death: a state of the moment is long over there
         s32 mGate = 0;    // (owed) the switch of the gate that lets it out (0: none), which ends it too once it is turned:
         bool mGateWasOn = false; // how that stood when it was owed
+        bool IsNobody() const { return mType == ReliveTypes::eNone && mSwitch < 0 && mGuid == Guid{} && mTlv == Guid{}; } // (no answer named one)
     };
     std::vector<Stopper> mStoppers;
     static Stopper OfThing(const Bot::NavFeature& thing); // a thing of the map that bars a way (a lift that is away, a shut door, a mine): no key yet
