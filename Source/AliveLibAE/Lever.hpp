@@ -34,6 +34,10 @@ public:
     virtual void VUpdate() override;
     virtual void VScreenChanged() override;
     virtual s16 VPull(s16 bLeftDirection);
+    const Guid& VTlvId() const override
+    {
+        return mTlvId;
+    }
 
 private:
     s16 mSwitchId = 0;

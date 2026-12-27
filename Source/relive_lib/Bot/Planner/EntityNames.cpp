@@ -47,6 +47,8 @@ const char* EntityKindName(EntityKind kind)
         case EntityKind::eSwitchZone: return "SwitchZone";
         case EntityKind::eBrewMachine: return "BrewMachine";
         case EntityKind::eFlier: return "Flier";
+        case EntityKind::eGlukkon: return "Glukkon";
+        case EntityKind::eVoiceLock: return "VoiceLock";
     }
     return "?";
 }

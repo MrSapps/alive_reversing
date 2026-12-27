@@ -21,6 +21,28 @@ static void AllOf(Entity& logic, s32 out, const s32 (&inputs)[6])
     }
 }
 
+// A Glukkon, and a lock that wants to hear one
+static bool OfTheGlukkons(const relive::Path_TLV& tlv, Entity& thing)
+{
+    if (tlv.mTlvType == ReliveTypes::eGlukkon)
+    {
+        const auto& glukkon = static_cast<const relive::Path_Glukkon&>(tlv);
+        thing.mKind = EntityKind::eGlukkon;
+        thing.mHalf = glukkon.mScale == relive::reliveScale::eHalf;
+        thing.mSwitch = static_cast<s32>(glukkon.mSpawnSwitchId);
+        return true;
+    }
+    if (tlv.mTlvType == ReliveTypes::eGlukkonSwitch)
+    {
+        const auto& lock = static_cast<const relive::Path_GlukkonSwitch&>(tlv);
+        thing.mKind = EntityKind::eVoiceLock;
+        thing.mHalf = lock.mScale == relive::reliveScale::eHalf;
+        thing.mSwitch = static_cast<s32>(lock.mOkSwitchId);
+        return true;
+    }
+    return false;
+}
+
 bool AeSide::ThingOf(const relive::Path_TLV& tlv, Entity& thing) const
 {
     switch (tlv.mTlvType)
@@ -115,7 +137,7 @@ bool AeSide::ThingOf(const relive::Path_TLV& tlv, Entity& thing) const
             return true;
         }
         default:
-            return false;
+            return OfTheGlukkons(tlv, thing);
     }
 }
 

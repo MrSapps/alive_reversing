@@ -98,6 +98,8 @@ Line WayLine(const Bot::NavGraph& map, const std::vector<s32>& edges, Bot::Gait 
 Bot::Prim RunJumpOf(const Bot::NavEdge& edge, bool ridden);
 // The steps of one edge, each kind its own and all ending with Until (or HoldUntil) he stands in the edge's far cell
 std::vector<Bot::LineStep> EdgeSteps(const Bot::NavEdge& edge, const Bot::NavNode& to, const LiveFact& live);
+// Those of a held Slig; false: it can not do a step of it (SligLine.cpp)
+bool SligSteps(const Line& line, const Bot::NavGraph& map, const LiveFact& live, std::vector<Bot::LineStep>& out);
 std::vector<Bot::LineStep> ToAskLine(Who who, const Line& line, const Bot::NavGraph& map, const LiveFact& live);
 
 // The walk is the step on to the cell where the other edge leaves the floor, from the side of it he stood on (WayLine.cpp)

@@ -7,6 +7,7 @@
 #include "ThrowThings.hpp"
 #include "ViewBeast.hpp"
 #include "Exoddus/AirThings.hpp"
+#include "ViewGlukkons.hpp"
 #include "../data_conversion/guid.hpp"
 #include <algorithm>
 #include <map>
@@ -65,11 +66,10 @@ public:
     Beast& TheBeast() { return mBeast; } // (for the unit tests)
     const AirThings& Air() const { return mAir; }
     AirThings& Air() { return mAir; } // (for the unit tests)
+    const GlukkonsHere& Glukkons() const { return mGlukkons; }
+    GlukkonsHere& Glukkons() { return mGlukkons; } // (for the unit tests)
     bool WayWantsTheBeast(Cell from, const std::vector<Cell>& to) const; // the map has a way there that only lacks the beast to ride
-    const Bot::NavGraph& Map() const
-    {
-        return mMap;
-    }
+    const Bot::NavGraph& Map() const { return mMap; }
     const std::vector<Mudokon>& Mudokons() const { return mMuds; }
     const std::vector<Portal>& Portals() const { return mPortals; }
     const std::vector<Lever>& Levers() const { return mLevers; }
@@ -227,6 +227,7 @@ private:
     AirThings mAir;
     void NoteAir(const Bot::World& world, const Bot::AbeState& abe); // (Exoddus/ViewAir.cpp)
     void NoteAirPlaces();
+    GlukkonsHere mGlukkons;
     std::vector<Cell> CellsOfAll(Place place) const;
     void NotePlaces();
     void Put(u32 key, s32 value);
@@ -234,6 +235,7 @@ private:
     void NoteHunters(const Bot::World& world);
     void NotePlates(const Bot::World& world);
     void NoteBeast(const Bot::World& world, const Bot::AbeState& abe);
+    void NoteGlukkons(const Bot::World& world);
     void NoteTakeOverOrder();
     void NoteWhatIsGone(const Bot::World& world);
     void NoteLifts(const Bot::World& world);

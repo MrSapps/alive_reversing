@@ -972,6 +972,15 @@ SET(relive_lib_src
     BotCore/Exoddus/Vanish.cpp
     BotCore/Exoddus/GoUnseen.cpp
     BotCore/Exoddus/BeastErrand.cpp
+    BotCore/Exoddus/GlukkonWays.cpp
+    BotCore/Exoddus/GlukkonErrand.cpp
+    BotCore/Exoddus/CallGlukkon.cpp
+    BotCore/Exoddus/SligOrder.cpp
+    BotCore/Exoddus/OrderPull.cpp
+    BotCore/Exoddus/OrderLift.cpp
+    BotCore/Exoddus/OrderFire.cpp
+    BotCore/Exoddus/CallHelp.cpp
+    BotCore/Exoddus/StepOnMine.cpp
     BotCore/Exoddus/HangAside.cpp
     BotCore/Exoddus/BeastSurvey.cpp
     BotCore/Exoddus/WalkIn.cpp
@@ -989,7 +998,6 @@ SET(relive_lib_src
     BotCore/Exoddus/Soothe.cpp
     BotCore/Exoddus/TakeGlukkon.cpp
     BotCore/Exoddus/Answer.cpp
-    BotCore/Exoddus/Order.cpp
     BotCore/Exoddus/NakedButton.cpp
     BotCore/Actions/ShootBelow.cpp
     BotCore/Actions/EmptyKennel.cpp
@@ -1008,6 +1016,7 @@ SET(relive_lib_src
     BotCore/Hang.cpp
     BotCore/Ride.cpp
     BotCore/ViewBeast.cpp
+    BotCore/ViewGlukkons.cpp
     BotCore/ViewLifts.cpp
     BotCore/ViewSingers.cpp
     BotCore/OwnerParked.cpp
@@ -1035,6 +1044,7 @@ SET(relive_lib_src
     BotCore/Explain.cpp
     BotCore/Facts.cpp
     BotCore/Line.cpp
+    BotCore/SligLine.cpp
     BotCore/PortalWay.cpp
     BotCore/IntoWell.cpp
     BotCore/Owner.cpp
@@ -2705,7 +2715,7 @@ add_test(NAME relive_lib_tests COMMAND relive_lib_tests)
 
 # core_tests: the core's tests only (BotCore, the Oracle, the slig pilot where it exists), linked against whatever relive_lib holds. With RELIVE_BOT_OLD=OFF
 # not one file of the old bot is compiled for it.
-set(core_tests_src tests/CoreTestsMain.cpp tests/BotSideTests.cpp tests/BotCoreTests.cpp tests/BotCoreWayTests.cpp tests/BotCoreThrowTests.cpp tests/BotCoreRideTests.cpp tests/BotCoreCarTests.cpp tests/BotCoreCrewTests.cpp tests/BotCoreShaftTests.cpp tests/BotCoreVaultTests.cpp tests/BotCoreBeastTests.cpp tests/BotCoreErrandTests.cpp tests/BotCoreFlightTests.cpp tests/BotOracleTests.cpp tests/TestStubs.cpp)
+set(core_tests_src tests/CoreTestsMain.cpp tests/BotSideTests.cpp tests/BotCoreTests.cpp tests/BotCoreWayTests.cpp tests/BotCoreThrowTests.cpp tests/BotCoreRideTests.cpp tests/BotCoreCarTests.cpp tests/BotCoreCrewTests.cpp tests/BotCoreShaftTests.cpp tests/BotCoreVaultTests.cpp tests/BotCoreBeastTests.cpp tests/BotCoreGlukkonTests.cpp tests/BotCoreErrandTests.cpp tests/BotCoreFlightTests.cpp tests/BotOracleTests.cpp tests/TestStubs.cpp)
 if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tests/BotSligPilotTests.cpp")
     list(APPEND core_tests_src tests/BotSligPilotTests.cpp)
 endif()

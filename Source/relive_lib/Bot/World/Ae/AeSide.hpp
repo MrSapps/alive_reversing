@@ -52,6 +52,7 @@ public:
     const BaseAliveGameObject* WhomAChantTakes() const override;
     FlownAt Flown() const override; // (Ae/AeFliers.cpp)
     AirRoom AirRoomOf(bool fart) const override;
+    s32 GlukkonJump() const override; // (Ae/AeGlukkons.cpp)
     HeldBody Held() const override; // (Ae/AeBodies.cpp)
     void Probe(GameNote& note) const override;
     SligDoing SligDoingOf(s16 motion) const override;
@@ -100,6 +101,8 @@ private:
     static void ReadTheSpiritLocks(Reading& reading); // (Ae/AeLocks.cpp)
     static void ReadTheBrewMachines(Reading& reading); // (Ae/AeBrew.cpp)
     static void ReadTheFliers(Reading& reading); // (Ae/AeFliers.cpp)
+    static void ReadTheGlukkons(Reading& reading); // (Ae/AeGlukkons.cpp)
+    static Talk VoiceLockTalk(const Guid& tlvGuid);
 };
 
 } // namespace Bot

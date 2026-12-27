@@ -12,12 +12,13 @@ static const s32 kAround = 24; // search: the starts to each side of the one the
 static const s32 kEvery = 8;   // search: every so many of them is tried
 static const s32 kHorizonFrames = 4000; // search: a try longer than this is a no way (a path of thirty screens sneaked from end to end is 3,000)
 
-// A Slig he holds is the body the line drives: the Ask reads it (Abe's own state is still what the judge watches: Abe unhurt always)
+// A Slig or a Glukkon he holds is the body the line drives: the Ask reads it (Abe's own state is still what the judge watches: Abe unhurt always)
 static void SetDrivenBody(Bot::Ask& ask, const View& view, const Action& action)
 {
-    if (action.WhoDoes().mKind == Who::Kind::eSlig)
+    if (action.WhoDoes().mKind == Who::Kind::eSlig || action.WhoDoes().mKind == Who::Kind::eGlukkon)
     {
-        const Guid object = view.SligObject(action.WhoDoes().mId);
+        const u32 id = action.WhoDoes().mId;
+        const Guid object = action.WhoDoes().mKind == Who::Kind::eGlukkon ? view.Glukkons().ObjectOf(id) : view.SligObject(id);
         ask.mDriven = object;
         ask.mReadBody = SligBody::Reader(object);
         ask.mEndsPossession = action.MayBeItsEnd();

@@ -214,6 +214,13 @@ Fact ComesBy(u32 mudId, u32 leverId);   // the Mudokon has come to that lever an
 Fact WaitsBy(u32 mudId, u32 leverId);   // it stands there and follows nobody
 Fact WaitsAt(u32 mudId, Cell cell);      // the Mudokon stands in that cell and waits for a word
 Fact StandsBy(u32 mudId, u32 portalId);  // the Mudokon stands at the portal's chant cell
+// The same of a Slig that hears a Glukkon: a Mudokon's fact with the other body's bit (Live in ViewGlukkons.cpp)
+inline Fact OfTheSlig(const Fact& mudokons) { return {mudokons.mKey ^ At(Who::Slig(0), 0).mKey ^ At(Who::Abe(), 0).mKey, mudokons.mValue}; }
+inline Fact SligHears(u32 sligId) { return OfTheSlig(WaitsForAWord(sligId)); } // it listens to the Glukkon he holds and waits for its next word
+inline Fact SligComesBy(u32 sligId, u32 leverId) { return OfTheSlig(ComesBy(sligId, leverId)); } // so it does, and "do it" would have it pull that lever
+inline Fact SligOnItsLift(u32 sligId) { return OfTheSlig(RidesWith(sligId)); } // so it does, and "do it" would have it send the lift it stands on
+inline Fact ItIsThere(u32 glukkonId, bool yes = true) { return {Dead(glukkonId).mKey, yes ? 0 : 1}; } // a Glukkon is in, or its switch has called it and it comes
+inline Fact GlukkonOn(u32 glukkonId, s32 floor) { return StandsOn(glukkonId, floor); } // it is on that floor (GlukkonsHere::Floors): as far as it gets on foot without a drop
 // What a never names: the creature that stopped a line. The game said never under the stopper's state key; Changed(id) is a fact that is false
 // now and that an action makes true by naming what it does to the creature (Dead, Held, the switch it stands on). Nobody but the game says
 // "no threat": after the action the game is asked again, under the new key.

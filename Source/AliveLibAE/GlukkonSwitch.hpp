@@ -40,6 +40,20 @@ public:
     }
     virtual void VScreenChanged() override;
 
+    // For the bot: which of the two words it waits for now
+    const Guid& VTlvId() const override
+    {
+        return mTlvId;
+    }
+    bool WantsHey() const
+    {
+        return mState == State::eWaitForHeyInput;
+    }
+    bool WantsDoIt() const
+    {
+        return mState == State::eWaitForDoItInput;
+    }
+
 private:
     bool PlayerNearMe() const;
 

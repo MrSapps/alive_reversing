@@ -29,6 +29,10 @@ struct Who final
     {
         return {Kind::eSlig, id};
     }
+    static Who Glukkon(u32 id)
+    {
+        return {Kind::eGlukkon, id};
+    }
     bool operator==(const Who& rhs) const
     {
         return mKind == rhs.mKind && mId == rhs.mId;

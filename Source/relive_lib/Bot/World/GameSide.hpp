@@ -184,6 +184,11 @@ public:
     {
         return {};
     }
+    // How far across a held Glukkon's jump carries it at full scale (0: the game has none)
+    virtual s32 GlukkonJump() const
+    {
+        return 0;
+    }
     // The game's own state of the Sligs, hunters, Mudokons and saws, for the log
     virtual void Probe(GameNote& note) const = 0;
     virtual SligDoing SligDoingOf(s16 motion) const = 0;

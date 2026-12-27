@@ -20,8 +20,13 @@ Talk AeSide::HowFar(::SecurityDoorStates state)
     }
 }
 
+// (a lock that listens to a Glukkon says so first: there is no other of its TLV)
 Talk AeSide::TalkOf(const Guid& tlvGuid) const
 {
+    if (const Talk voice = VoiceLockTalk(tlvGuid); voice != Talk::eGone)
+    {
+        return voice;
+    }
     const s32 objects = gBaseGameObjects ? gBaseGameObjects->Size() : 0; // (a table world has no game)
     for (s32 i = 0; i < objects; i++)
     {

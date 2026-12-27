@@ -32,15 +32,14 @@ static Cell CellToPlanFrom(const Bot::AbeState& abe, const Bot::NavGraph& map)
 
 bool View::Live(const Bot::World& world, const Bot::AbeState& abe, const Bot::NavGraph& map, const Fact& fact)
 {
+    if (GlukkonsHere::IsAbout(world, fact))
+    {
+        return GlukkonsHere::Live(world, map, fact);
+    }
     switch (KindOf(fact))
     {
         case FactKind::eAt:
-        {
-            Who who;
-            Cell cell = -1;
-            AsAt(fact, who, cell);
-            return who.mKind == Who::Kind::eSlig ? LiveSlig(world, map, fact) : AbeCell(abe, map) == cell && abe.OnHisFeet();
-        }
+            return IsOfASlig(fact) ? LiveSlig(world, map, fact) : AbeCell(abe, map) == fact.mValue - 1 && abe.OnHisFeet();
         case FactKind::eOnFloorOf:
         case FactKind::eComesUpOn:
         case FactKind::eHangsBy:
@@ -189,6 +188,7 @@ View::View(const Bot::World& world, const Bot::AbeState& abe, const Bot::NavGrap
     NoteWorks(world);
     NoteSteps(world);
     NoteSligs(world);
+    NoteGlukkons(world);
     NoteHunters(world);
     NotePlates(world);
     NoteWhatIsGone(world);
@@ -254,6 +254,7 @@ void View::NotePlaces()
         }
     }
     std::for_each(mHunters.begin(), mHunters.end(), [&note](const Hunter& hunter) { note(PlaceKind::eShootFrom, hunter.mId), hunter.mCanBeTaken ? note(PlaceKind::eSligScreen, hunter.mId) : void(); });
+    std::for_each(mGlukkons.mAll.begin(), mGlukkons.mAll.end(), [&note](const Glukkon& glukkon) { note(PlaceKind::eSligScreen, glukkon.mId); });
     std::for_each(mKennels.begin(), mKennels.end(), [&note](const Kennel& kennel) { note(PlaceKind::eShootFrom, kennel.mId); });
     for (std::size_t i = 0; i < mDrops.size(); i++)
     {

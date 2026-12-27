@@ -23,7 +23,7 @@ public:
         needs.insert(needs.end(), mMadeBy != 0 ? 1 : 0, SwitchIs(mMadeBy, 1));
         return needs;
     }
-    // Another Slig taken instead fails the try: none of the others is held
+    // Another Slig, or a Glukkon, taken instead fails the try: none of the others is held
     Facts Keeps(const View&) const override
     {
         Facts keeps;
