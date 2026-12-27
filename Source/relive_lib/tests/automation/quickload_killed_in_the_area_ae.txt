@@ -1,0 +1,17 @@
+# Exoddus: how many Mudokons of each area have been killed (what a status board counts down from), after a saved game is loaded in ANOTHER level, as from the
+# menu. The level's change cleared the counts after the load had put them back: the board said that none was dead.
+# (a file: the game takes a quick save of its own when he comes into the other level)
+timeout 180
+start mines 1 33
+wait_until in_game
+wait_frames 40
+kill_mudokon
+wait_frames 20
+save_game killed_in_the_area_ae.json
+hash_mark saved
+start necrum 2 1
+wait_until in_game
+wait_frames 60
+load_game killed_in_the_area_ae.json
+expect_hash saved
+quit

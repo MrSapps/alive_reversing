@@ -12,6 +12,7 @@ struct Path_SlogSpawner;
 struct Path_MeatSaw;
 }
 class BaseMap;
+class ResourceManager;
 class BaseAliveGameObject;
 class BinaryPath;
 
@@ -52,6 +53,7 @@ public:
     static s32 SwitchOfSawThatGoes(const relive::Path_MeatSaw& saw);
     // The same for the path the game is in (saves: for a run that saves Mudokons, NavInput::mSaves)
     static NavInput BuildNavInput(BaseMap& map, bool saves = false);
+    static void GiveThePlatesTheirOwnBoxes(NavInput& in, BinaryPath& path, ResourceManager& resMan);
     // The entities of the current path (made again if the path has changed) as they are now
     static void ReadWorld(BaseMap& map, World& world);
     // AO: where a kennel makes its Slog, which way it comes out facing, and at what scale: {x, 1 if left, 1 if half}

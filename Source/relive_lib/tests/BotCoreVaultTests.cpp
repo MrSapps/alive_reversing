@@ -3,6 +3,7 @@
 #include "BotCore/Actions/PullLever.hpp"
 #include "BotCore/Exoddus/AllOn.hpp"
 #include "BotCore/Exoddus/GoUnseen.hpp"
+#include "BotCore/Exoddus/RunOut.hpp"
 #include "BotCore/Exoddus/Vanish.hpp"
 #include "BotCore/Hang.hpp"
 #include "BotCore/Exoddus/IntoWell.hpp"
@@ -323,6 +324,103 @@ TEST(BotCoreVault, ATeleporterWithAPlateInItIsAPartOfTheWay)
         ASSERT_GE(line.size(), 2u);
         EXPECT_TRUE(line[0].mWalksOn);
         EXPECT_EQ(line[1].mRunUp, rollsFrom);
+    }
+}
+
+// The plates that set off a teleporter, all of Exoddus' (left, right, in the background): the game asks for him strictly inside the plate, so the way goes in from the cells that are
+TEST(BotCoreVault, APlateSetsItsTeleporterOffFromTheCellsInsideIt)
+{
+    struct Plate final
+    {
+        s32 mX1;
+        s32 mX2;
+        bool mHalf;
+    };
+    static const Plate plates[] = {{850, 874, false}, {951, 975, false}, {450, 474, false}, {1200, 1224, false}, {248, 262, true}, {625, 649, false}, {800, 825, false}, {1400, 1425, false}, {1204, 1220, true}, {1575, 1602, false}};
+    for (const Plate& at : plates)
+    {
+        NavInput in = OneFloor();
+        in.mCamW = 375;
+        in.mCamH = 260;
+        in.mGrid = {12, 362, 6, 370, 12, 6, 0, 375, 0, 260, 375, 260}; // (Exoddus' screens lie side by side)
+        in.mLines = {Line(at.mX1 - 150, 200, at.mX1 + 150, 200, at.mHalf ? 4 : 0), Line(at.mX1 - 150, 60, at.mX1 + 150, 60, 0)};
+        NavFeature from;
+        from.mKind = FeatureKind::eTeleporter;
+        from.mX1 = at.mX1 - 25;
+        from.mX2 = at.mX2 + 25;
+        from.mY1 = 150;
+        from.mY2 = 204;
+        from.mHalf = at.mHalf;
+        from.mA = 3;
+        from.mB = 4;
+        from.mSwitch = 185;
+        NavFeature to = from;
+        to.mY1 = 20;
+        to.mY2 = 64;
+        to.mHalf = false;
+        to.mA = 4;
+        to.mB = 0;
+        to.mSwitch = 0;
+        from.mDestCamera = to.mCamera;
+        NavFeature plate = from;
+        plate.mKind = FeatureKind::ePlate;
+        plate.mX1 = at.mX1;
+        plate.mX2 = at.mX2;
+        in.mFeatures = {from, to, plate};
+        NavGraph map;
+        map.Build(in);
+        s32 ways = 0;
+        for (const NavEdge& edge : map.Edges())
+        {
+            const s32 x = map.Nodes()[static_cast<std::size_t>(edge.mFrom)].mX;
+            ways += edge.mKind == EdgeKind::eTeleport ? 1 : 0;
+            EXPECT_TRUE(edge.mKind != EdgeKind::eTeleport || (x > at.mX1 && x < at.mX2)) << x << " for the plate " << at.mX1 << ".." << at.mX2;
+        }
+        EXPECT_GE(ways, 1) << at.mX1;
+    }
+}
+
+// Out by a way that is walked through, on a floor a Scrab hunts on: one line, and in it no stop before the way out. With nobody on that floor, and by a door, it is no offer
+TEST(BotCoreVault, HeRunsOutWithoutAStopWhereSomebodyHunts)
+{
+    for (const FeatureKind kind : {FeatureKind::ePathExit, FeatureKind::eDoor})
+    {
+        for (const bool hunted : {true, false})
+        {
+            NavInput in = OneFloor();
+            NavFeature out;
+            out.mKind = kind;
+            out.mX1 = 560;
+            out.mX2 = 620;
+            out.mY1 = 200;
+            out.mY2 = 264;
+            out.mDestPath = 9;
+            in.mFeatures = {out};
+            NavGraph map;
+            map.Build(in);
+            ASSERT_FALSE(map.Exits().empty());
+            BotCore::View view(World(), HeStandsAt(300), map);
+            BotCore::Hunter scrab;
+            scrab.mId = 1010;
+            scrab.mCell = map.NodeAt(400, 260, false);
+            if (hunted)
+            {
+                view.Add(scrab);
+            }
+            BotCore::Offers offers;
+            BotCore::RunOut::Find(view, offers);
+            ASSERT_EQ(offers.All().empty(), !hunted || kind != FeatureKind::ePathExit);
+            for (const auto& offer : offers.All())
+            {
+                EXPECT_TRUE(offer->Needs().empty());
+                const BotCore::Lines lines = offer->Do(view);
+                ASSERT_EQ(lines.size(), 1u);
+                EXPECT_TRUE(std::none_of(lines[0].begin(), lines[0].end(), [](const BotCore::Step& step) { return step.mKind == BotCore::Step::Kind::eMoveTo; }));
+                EXPECT_EQ(lines[0].back().mKind, BotCore::Step::Kind::eHoldUntil);
+                EXPECT_EQ(lines[0].back().mBits, static_cast<u32>(Btn::eRun | Btn::eRight));
+                EXPECT_EQ(BotCore::Facts{lines[0].back().mFact}, offer->Changes());
+            }
+        }
     }
 }
 

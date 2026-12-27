@@ -804,6 +804,7 @@ SET(relive_lib_src
     Bot/World/Read/MinesAndLasers.cpp
     Bot/World/Read/AoKennels.cpp
     Bot/World/Read/MovingBombsRingsAndBells.cpp
+    Bot/World/Read/Plates.cpp
     Bot/World/Read/PortalsAndFlyingSligs.cpp
     Bot/World/Read/ReadAoTrapDoorsThatTakeTurns.cpp
     Bot/World/Read/ReadTheRoundEachAoBatFlies.cpp
@@ -866,6 +867,7 @@ SET(relive_lib_src
     BotCore/Exoddus/AllOn.cpp
     BotCore/Exoddus/Vanish.cpp
     BotCore/Exoddus/GoUnseen.cpp
+    BotCore/Exoddus/RunOut.cpp
     BotCore/Exoddus/BeastErrand.cpp
     BotCore/Exoddus/PutAway.cpp
     BotCore/Exoddus/SetItOn.cpp
@@ -970,6 +972,7 @@ SET(relive_lib_src
     BotCore/RunnerStops.cpp
     BotCore/RunnerWays.cpp
     BotCore/RunnerLandings.cpp
+    BotCore/RunnerLastResort.cpp
     BotCore/RunnerTried.cpp
     BotCore/RunnerAsk.cpp
     BotCore/Widen.cpp
@@ -1323,7 +1326,7 @@ endif()
 add_test(NAME relive_lib_tests COMMAND relive_lib_tests)
 
 # core_tests: the core's tests only (BotCore, the Oracle, the slig pilot where it exists), linked against whatever relive_lib holds.
-set(core_tests_src tests/CoreTestsMain.cpp tests/BotSideTests.cpp tests/BotCoreTests.cpp tests/BotCoreWayTests.cpp tests/BotCoreLiveTests.cpp tests/BotCoreThrowTests.cpp tests/BotCoreRideTests.cpp tests/BotCoreCarTests.cpp tests/BotCoreCrewTests.cpp tests/BotCoreShaftTests.cpp tests/BotCoreVaultTests.cpp tests/BotCoreBeastTests.cpp tests/BotCoreGlukkonTests.cpp tests/BotCoreErrandTests.cpp tests/BotCoreFlightTests.cpp tests/BotOracleTests.cpp tests/TestStubs.cpp)
+set(core_tests_src tests/CoreTestsMain.cpp tests/BotSideTests.cpp tests/BotCoreTests.cpp tests/BotCoreWayTests.cpp tests/BotCoreLiveTests.cpp tests/BotCoreThrowTests.cpp tests/BotCoreRideTests.cpp tests/BotCoreCarTests.cpp tests/BotCoreCrewTests.cpp tests/BotCoreShaftTests.cpp tests/BotCoreVaultTests.cpp tests/BotCoreBeastTests.cpp tests/BotCoreGlukkonTests.cpp tests/BotCoreErrandTests.cpp tests/BotCoreFlightTests.cpp tests/BotOracleTests.cpp tests/TestStubs.cpp tests/BotMapTests.cpp)
 if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tests/BotSligPilotTests.cpp")
     list(APPEND core_tests_src tests/BotSligPilotTests.cpp)
 endif()

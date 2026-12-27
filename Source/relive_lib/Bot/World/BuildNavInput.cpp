@@ -731,6 +731,7 @@ NavInput GameView::BuildNavInput(BaseMap& map, bool saves)
         return {};
     }
     NavInput in = BuildNavInput(*pPath, static_cast<s32>(map.mCurrentLevel), map.mCurrentPath);
+    GiveThePlatesTheirOwnBoxes(in, *pPath, map.GetResourceManager());
     // (with the things of the path as the map has them, apart from the world the bot keeps)
     World things;
     BuildEntities(*pPath, things);

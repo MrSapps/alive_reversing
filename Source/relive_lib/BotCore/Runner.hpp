@@ -44,10 +44,11 @@ public:
     // The goal, from now. `saves`: whether a Mudokon killed ends the plan (it is a failure whatever else happens)
     void Begin(const View& view, const Facts& goal);
     void BeginToStandIn(const View& view, Cell cell); // the goal is to stand there
+    // The next goal of the same world goes on with what the last one learned: the nevers (each is over when its stopper has changed); who was turned away how often, in every world of the path
+    void TakeLearnedFrom(const Runner& from, bool sameWorld = true);
     // One game turn: what the core is doing now (bits stay 0: the Ask plays the line itself)
     Turn Step(const View& view);
     const Counts& Count() const { return mCount; }
-    // A question the owner may answer yes to at a boundary: the Runner then does not begin the next action this turn (the owner looks at what the game holds)
     // The Sligs that must live through whatever is done (Dead(id) = 0): the order takes them over yet
     void SetSpared(const Facts& alive) { mSpared = alive; }
     // Not when only the way out is wanted: those left behind may die (the game kills some as he leaves)
@@ -60,7 +61,7 @@ public:
         Finder mFind;
     };
     void SetAfterwards(std::function<std::vector<Wanted>(const View&)> afterwards) { mAfterwards = std::move(afterwards); }
-    void SetPause(std::function<bool(const View&)> pause) { mPause = std::move(pause); }
+    void SetPause(std::function<bool(const View&)> pause) { mPause = std::move(pause); } // (yes at a boundary: the next action is not begun this turn, the owner looks at what the game holds)
     void SetRounds(class Rounds* rounds) { mRounds = rounds; } void SetOnlyAWish() { mOnlyAWish = true; } // (nothing depends on it: at the first never of its way it is let go, and nothing is fed or drawn off for it)
     // Nothing is asked or played: the line before has been done and verified, the next action not begun (where a goal may be put in its place)
     bool AtBoundary() const { return mTicket == 0 && !mVerify; }
@@ -157,10 +158,8 @@ private:
     bool BeginsAsAFailedOne(const View& view, const Action& action, std::size_t variant);
     std::vector<FailedLine> mFailedLines; // of this step of the plan
     void BeginStep();
-public:
-    // The next goal of the same world goes on with what the last one learned: the nevers (each is over when its stopper has changed); who was turned away how often, in every world of the path
-    void TakeLearnedFrom(const Runner& from, bool sameWorld = true);
-private:
+    bool PutsItOff(const Action& action); // (RunnerLastResort.cpp)
+    bool TakesTheLastResort(const Action& action);
     void CheckBudget(const Bot::Answer& answer, const View& view);
     bool OnlyKeepsStopped() const;
     bool ViewIsWhole(const View& view);
@@ -229,6 +228,7 @@ private:
     std::vector<Never::Stopper> mStoppers; // everything that stopped a try of this step of the plan, with how often
     std::set<std::string> mNothingToChange; // the actions whose early never left no plan, from where he stands
     std::set<std::string> mNoOtherLevel; // actions whose place has no way to a cell on another level (Bar::mGuess), until a line is played
+    std::map<std::string, std::pair<std::size_t, s32>> mLastResorts; // an action -> the way and the width of it that pass, and then every way on is the end of him: from where he stands
     std::map<std::string, s32> mResumeStage; // an action whose early never was let go: the width it goes on at
     std::map<std::string, std::vector<Bot::Answer::Stop>> mResumeHits; // and where its tries had ended on the way
     std::map<std::pair<std::string, u32>, u64> mLeverTried; // (action, stopper) -> the stopper's state key then: planned around once; tried for good only once changed since (and still stopping)

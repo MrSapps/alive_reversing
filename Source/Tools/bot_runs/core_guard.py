@@ -3,6 +3,7 @@
 lists as "taken as it is" (map, world reading, Goap/Effect, LevelGraph, Pilot, Checkpoint, Ask), and keeps the limits of new code: functions up to 60
 lines, files up to 300, actions up to 40, no level/path/id/coordinate numbers named in the core. Exit 1 on any failure."""
 import os, re, sys
+import numbers_guard # (what Bot/ holds of numbers and margins)
 
 ALLOWED = {
     'World.hpp', 'GameView.hpp', 'NavGraph.hpp', 'Goap.hpp', 'Action.hpp', 'Effect.hpp', 'LevelGraph.hpp', 'Pilot.hpp', 'Checkpoint.hpp',
@@ -86,4 +87,5 @@ if total > MAX_CORE:
 for b in bad:
     print('core_guard:', b)
 print('core_guard: %s, %d lines, %d more only for Exoddus' % ('FAILED, %d' % len(bad) if bad else 'ok', total, exoddus))
-sys.exit(1 if bad else 0)
+numbers = numbers_guard.main([root])
+sys.exit(1 if bad or numbers else 0)

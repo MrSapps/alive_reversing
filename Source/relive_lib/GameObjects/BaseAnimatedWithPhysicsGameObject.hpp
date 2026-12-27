@@ -82,6 +82,8 @@ public:
     virtual void VRender(OrderingTable& ot) override;
 
     virtual PSX_RECT VGetBoundingRect();
+    // The box of an object that shows that frame of an animation at that place
+    static PSX_RECT BoundingRectAt(const struct PerFrameInfo& frame, FP x, FP y, FP spriteScale, bool flipX = false, bool flipY = false);
     virtual bool VIsObjNearby(FP radius, BaseAnimatedWithPhysicsGameObject* pObj);
     virtual bool VIsObj_GettingNear_On_X(BaseAnimatedWithPhysicsGameObject* pObj);
     virtual bool VIsFacingMe(BaseAnimatedWithPhysicsGameObject* pOther);

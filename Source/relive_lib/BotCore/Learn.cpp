@@ -72,6 +72,7 @@ bool Runner::VerifyPassedLine(const View& view, Turn& turn)
                       return never.mEarly && std::none_of(holding.begin(), holding.end(), [&never](const Never& h) { return h.mAction == never.mAction && h.mWayFrom == never.mWayFrom; });
                   }), mNevers.end());
     mNothingToChange.clear();
+    mLastResorts.clear();
     mNoOtherLevel.clear();
     mNoStopAt.clear();
     mStopsMade.clear(); // (where a way could not be cut from the last place it may be from this one, and one that had no way round it there may have one)
