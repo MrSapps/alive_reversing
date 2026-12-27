@@ -32,6 +32,8 @@ struct DoveSaveState final : public SaveStateBase
     s32 mAbePortalTimer;
     s16 mAbePortalWidth;
     s16 mAbePortalDirection;
+    // Where it is in the list that All_FlyAway goes over (-1: not in it, or an older save): each takes a random number there in turn
+    s16 mListIndex = -1;
 };
 
 class Dove final : public ::BaseAnimatedWithPhysicsGameObject
@@ -59,6 +61,9 @@ public:
 
     static void All_FlyAway(bool spookedInstantly);
 
+    // Every dove of a restored save is made: their list is put in the order it had
+    static void ReorderList();
+
 private:
     s16 mFlyAwayCounter = 0;
     enum class State : s16
@@ -76,4 +81,5 @@ private:
     FP mJoinY = {};
     s32 mJoinDeadTimer = 0;
     s8 mAngle = 0;
+    s16 mRestoredListIndex = -1;
 };

@@ -2771,6 +2771,7 @@ inline void to_json(nlohmann::json& j, const DoveSaveState& p)
         {"abe_portal_timer", p.mAbePortalTimer},
         {"abe_portal_width", p.mAbePortalWidth},
         {"abe_portal_direction", p.mAbePortalDirection},
+        {"list_index", p.mListIndex},
     };
 }
 
@@ -2798,6 +2799,7 @@ inline void from_json(const nlohmann::json& j, DoveSaveState& p)
     j.at("abe_portal_timer").get_to(p.mAbePortalTimer);
     j.at("abe_portal_width").get_to(p.mAbePortalWidth);
     j.at("abe_portal_direction").get_to(p.mAbePortalDirection);
+    p.mListIndex = j.value("list_index", static_cast<s16>(-1));
 }
 
 inline void to_json(nlohmann::json& j, const MinesAlarmSaveState& p)

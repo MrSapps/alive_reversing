@@ -22,6 +22,7 @@ extern "C" std::size_t __sanitizer_get_allocated_size(const volatile void* p);
 #include "SwitchStates.hpp"
 #include "GameObjects/BaseAliveGameObject.hpp"
 #include "GameObjects/PlatformBase.hpp"
+#include "GameObjects/Leaf.hpp"
 #include "Animation.hpp"
 #include "BinaryPath.hpp"
 #include "data_conversion/relive_tlvs.hpp"
@@ -506,6 +507,7 @@ StateHash StateHash::Compute(BaseMap& map, bool perPart)
     {
         Hasher h;
         h.Add(sRandomSeed);
+        h.Add(Leaf::GetRandIdx()); // (the leaves' own: one leaf more or less, and every later one flies another way)
         addPart("rng", h.Value());
     }
     {

@@ -15,6 +15,8 @@
 #include "BaseAliveGameObject.hpp"
 #include "BaseMap.hpp"
 #include "../SerializedObjectData.hpp"
+#include <algorithm>
+#include <vector>
 
 static bool bTheOneControllingTheMusic = false;
 static DynamicArrayT<Dove> gDovesArray{10};
@@ -388,6 +390,14 @@ void Dove::VGetSaveState(SerializedObjectData& pSaveBuffer)
     data.mAbePortalTimer = sAbePortalTimer;
     data.mAbePortalWidth = sAbePortalWidth;
     data.mAbePortalDirection = sAbePortalDirection;
+    data.mListIndex = -1;
+    for (s32 i = 0; i < gDovesArray.Size(); i++)
+    {
+        if (gDovesArray.ItemAt(i) == this)
+        {
+            data.mListIndex = static_cast<s16>(i);
+        }
+    }
 
     pSaveBuffer.Write(data);
 }
@@ -434,6 +444,23 @@ void Dove::CreateFromSaveState(SerializedObjectData& pData, ResourceManager& res
     sAbePortalTimer = pState->mAbePortalTimer;
     sAbePortalWidth = pState->mAbePortalWidth;
     sAbePortalDirection = pState->mAbePortalDirection;
+    pDove->mRestoredListIndex = pState->mListIndex;
+}
+
+void Dove::ReorderList()
+{
+    std::vector<Dove*> doves;
+    for (s32 i = 0; i < gDovesArray.Size(); i++)
+    {
+        doves.push_back(gDovesArray.ItemAt(i));
+    }
+    // (the ones that no index is known of stay behind the others, in the order they were made)
+    std::stable_sort(doves.begin(), doves.end(), [](const Dove* pLeft, const Dove* pRight) { return static_cast<u16>(pLeft->mRestoredListIndex) < static_cast<u16>(pRight->mRestoredListIndex); });
+    for (s32 i = 0; i < gDovesArray.Size(); i++)
+    {
+        gDovesArray.SetAt(i, doves[static_cast<std::size_t>(i)]);
+        doves[static_cast<std::size_t>(i)]->mRestoredListIndex = -1;
+    }
 }
 
 void Dove::All_FlyAway(bool spookedInstantly)

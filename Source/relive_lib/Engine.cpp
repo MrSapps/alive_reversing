@@ -1,6 +1,7 @@
 #include "Engine.hpp"
 #include "SwitchStates.hpp"
 #include "StateHash.hpp"
+#include "GameObjects/Dove.hpp"
 #include "GameObjects/Leaf.hpp"
 #include "relive_config.h"
 #include "Automation.hpp"
@@ -787,6 +788,7 @@ void Engine::RunFrame(BaseMap& map)
         // What the restore made and killed is gone, as in the world that was saved, before the rest is put in order
         BaseGameObject::DestroyDeadObjects();
         BaseGameObject::ReorderObjects(map.mRestoreObjectOrder);
+        Dove::ReorderList();
         PlatformBase::SyncLinesAfterRestore();
         BaseGameObject::ReorderLists(map.mRestoreDrawablesOrder, map.mRestoreAliveOrder, map.mRestoreAnimationsOrder, map.mRestorePlatformsOrder);
 
