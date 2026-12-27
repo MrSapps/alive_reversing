@@ -43,6 +43,7 @@ struct Never final
     s32 mNearer = -1; // not a never at all but a need: to stand in the place eNearer of this number first (Runner::ComeNearer)
     Cell mWayFrom = -1; // a never of a way of his: where he stood when it was said. From another screen it is another way (-1: it holds from everywhere)
     Fact mWaited; // nothing stopped the tries but a wait that ran out: the fact it waited for. The never is over once that holds (key 0: none)
+    bool mFailedBothWays = false; // over when a switch was turned, failed that way too, and turned back: to turn it once more is no help. What else changes a stopper is
     bool mEarly = false; // said before every width was tried, because an action can change a stopper (the lever of a saw): widening is for when that fails
 };
 

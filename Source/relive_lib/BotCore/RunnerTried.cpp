@@ -182,6 +182,7 @@ void Runner::SayNever(const Action& action, const Bot::Answer& answer, bool earl
     }
     Never never = MakeNever(action, answer);
     never.mEarly = early;
+    never.mFailedBothWays = FailedTheOtherWay(never, true);
     never.mAtStage = mStage;
     never.mHits = early ? mHits : never.mHits;
     // (a wait for a fact, and no creature in it: the never hangs on that fact, not on a stopper nobody named)

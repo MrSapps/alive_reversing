@@ -84,8 +84,8 @@ std::vector<Bot::Goap::Action> Offers::ForSearch(const View& view, const std::ve
         // (turned away that often and in his way again: once more only for what ends something, the ball that needs it fed first)
         const bool worn = times >= kTurnedAwayInVain;
         const auto endsSomething = [this](const std::string& text) { return EndsSomething(mActions, text); };
-        // (the need of what ends something is its own, the set's number and one: what is worn makes that one alone)
-        const auto setOf = [&endsSomething](const Never& never) { return endsSomething(never.mAction) ? never.mStopperId + 1 : never.mStopperId; };
+        // (the need of what ends something is its own, the set's number and one: what is worn makes that one alone. So is that of a never the turn of a switch is no help to)
+        const auto setOf = [&endsSomething](const Never& never) { return never.mFailedBothWays || endsSomething(never.mAction) ? never.mStopperId + 1 : never.mStopperId; };
         if (worn)
         {
             a.mEffects.erase(std::remove(a.mEffects.begin(), a.mEffects.end(), Changed(action->TurnsAway())), a.mEffects.end());
@@ -99,7 +99,9 @@ std::vector<Bot::Goap::Action> Offers::ForSearch(const View& view, const std::ve
                 a.mPre.push_back(never.mNearer >= 0 ? In(action->WhoDoes(), {PlaceKind::eNearer, static_cast<u32>(never.mNearer)}) : Changed(setOf(never)));
             }
             // an action that changes one of the stoppers changes the set
-            for (const Never::Stopper& stopper : never.mStoppers)
+            const Facts changes = action->Changes();
+            const bool noHelp = never.mFailedBothWays && std::any_of(changes.begin(), changes.end(), [](const Fact& fact) { return KindOf(fact) == FactKind::eSwitch; });
+            for (const Never::Stopper& stopper : noHelp ? std::vector<Never::Stopper>() : never.mStoppers)
             {
                 for (const Fact& effect : action->Changes())
                 {

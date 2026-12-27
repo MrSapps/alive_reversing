@@ -17,6 +17,7 @@
 #include "BotCore/Actions/TakeOver.hpp"
 #include "BotCore/Actions/Throw.hpp"
 #include "BotCore/View.hpp"
+#include "PsxDisplay.hpp"
 #include <map>
 
 // The core's Runner (BotCore/Runner.hpp) against an AskPort made of a table: what it asks, and what it does with the answers.
@@ -3375,6 +3376,119 @@ TEST(BotCoreRunner, ANeverThatNamesNobodyIsNotOverForADeadThingWithoutAnId)
     EXPECT_TRUE(Logged(port, "STRANDED"));
     EXPECT_FALSE(Logged(port, "is over"));
     EXPECT_NE(runner.Why().find("no plan"), std::string::npos) << runner.Why();
+}
+
+// A lever turns a saw's switch to and fro, and he gets past it neither way: it is pulled once and back, and then that is no plan any more. What does away with the saw still is
+TEST(BotCoreRunner, ALeverWhoseTwoWaysBothFailIsNotPulledForEver)
+{
+    for (const bool canThrow : {false, true})
+    {
+        Bot::NavGraph map;
+        TablePort port;
+        const Guid saw = Guid::NewGuid();
+        BotCore::Offers offers;
+        BotCore::View view(map);
+        s32 pulls = 0;
+        bool sawIsGone = false;
+        BotCore::Runner runner(port, offers, [&](const BotCore::View&, BotCore::Offers& o) {
+            o.Add<FakeAction>("Go past", BotCore::Facts{}, BotCore::Facts{BotCore::Rescued(7)}, 1u);
+            o.Add<FakeAction>("Pull", BotCore::Facts{}, BotCore::Facts{BotCore::SwitchIs(37, 1 - pulls % 2), BotCore::Changed(BotCore::NumberOfGuid(saw))}, 3u);
+            pulls > 1 && canThrow ? o.Add<FakeAction>("Throw", BotCore::Facts{}, BotCore::Facts{BotCore::Changed(BotCore::NumberOfGuid(saw))}, 5u) : void();
+        });
+        port.mKeyOf = [&](const Guid&) { return sawIsGone ? 9ull : 5ull; };
+        port.mRespond = [&](const Bot::Ask& ask, Bot::Answer& answer) {
+            answer = Bot::Answer();
+            const bool fails = ask.mLine.size() == 1 && !sawIsGone;
+            answer.mVerdict = fails ? Bot::Verdict::eNoWay : Bot::Verdict::ePass;
+            answer.mStart = ask.mStarts.mFirst;
+            pulls += ask.mLine.size() == 3 ? 1 : 0;
+            port.mSwitches[37] = pulls % 2;
+            view.SetTrue(BotCore::SwitchIs(37, pulls % 2));
+            sawIsGone = sawIsGone || ask.mLine.size() == 5;
+            Bot::Answer::Stop stop;
+            stop.mKind = Bot::StopKind::eAbeDead;
+            stop.mBy = ReliveTypes::eMeatSaw;
+            stop.mById = stop.mByTlv = saw;
+            fails ? answer.mStops.push_back(stop) : void();
+            answer.mTried.push_back({0, !fails});
+        };
+        BotCore::Lever lever;
+        lever.mId = 1003;
+        lever.mSwitch = 37;
+        lever.mHangs.push_back(BotCore::NumberOfGuid(saw));
+        view.Add(lever);
+        view.PretendAt(BotCore::Who::Abe(), 5);
+        view.SetTrue(BotCore::SwitchIs(37, 0));
+        runner.Begin(view, {BotCore::Rescued(7)});
+        BotCore::Turn turn = BotCore::Turn::eAsking;
+        for (int i = 0; i < 400 && turn == BotCore::Turn::eAsking && pulls < 6; i++)
+        {
+            turn = runner.Step(view);
+        }
+        EXPECT_EQ(pulls, 2) << port.Said();
+        EXPECT_TRUE(Logged(port, "holds again")) << port.Said();
+        EXPECT_EQ(sawIsGone, canThrow) << port.Said();
+        EXPECT_EQ(Logged(port, "plan: Throw > Go past"), canThrow) << port.Said();
+    }
+}
+
+// What bars the way untried is no failure: he has turned the switch, and what hangs on it (a lift, a portal) is some turns in coming. The way is asked again, and not given up as
+// one that failed both ways (Paramonia, path 7: he sang the lift up, it was still on its way, and he walked out without his beast)
+TEST(BotCoreRunner, AWayStillBarredJustAfterTheSwitchWasTurnedHasNotFailedTheOtherWay)
+{
+    const auto widthBefore = gPsxDisplay.mWidth;
+    gPsxDisplay.mWidth = 640; // (who runs into a portal is told by the display's width)
+    Bot::NavInput in;
+    in.mCamW = 1024;
+    in.mCamH = 480;
+    in.mLines.push_back(Line(250, 260, 610, 260, 0));
+    in.mLines.push_back(Line(1350, 260, 1600, 260, 0));
+    Bot::NavFeature portal = Feature(Bot::FeatureKind::ePortal, 500, 250, 524, 274);
+    portal.mId = 4015;
+    portal.mDestPath = -1;
+    portal.mDestCamera = 7;
+    portal.mSwitch = 198;
+    portal.mGuid = Guid::NewGuid();
+    in.mFeatures.push_back(portal);
+    Bot::NavFeature exit = Feature(Bot::FeatureKind::ePortalExit, 1400, 250, 1424, 274);
+    exit.mCamera = 7;
+    in.mFeatures.push_back(exit);
+    Bot::NavGraph map;
+    map.Build(in);
+    TablePort port;
+    s32 pulls = 0;
+    port.mRespond = [&](const Bot::Ask& ask, Bot::Answer& answer) {
+        answer = Bot::Answer();
+        answer.mVerdict = Bot::Verdict::ePass;
+        pulls += ask.mLine.size() == 3 ? 1 : 0;
+        port.mSwitches[198] = pulls % 2;
+    };
+    const BotCore::Place far{BotCore::PlaceKind::eLeverStand, 3};
+    BotCore::Offers offers;
+    BotCore::Runner runner(port, offers, [&](const BotCore::View& view, BotCore::Offers& o) {
+        o.Add<FakeAction>("Pull", BotCore::Facts{}, BotCore::Facts{BotCore::SwitchIs(77, 1 - pulls % 2), BotCore::Changed(BotCore::NumberOfGuid(portal.mGuid))}, 3u);
+        o.Add<BotCore::Go>(BotCore::Who::Abe(), far, 0, view.GoesByAKennel(far));
+    });
+    const auto world = [&]() {
+        BotCore::View view(Bot::World(), Bot::AbeState(), map); // (the portal is not made yet, though the switch is on)
+        BotCore::Lever lever;
+        lever.mId = 3;
+        lever.mStands.push_back({map.NodeAt(1500, 260, false), true});
+        view.Add(lever);
+        view.PretendAt(BotCore::Who::Abe(), map.NodeAt(275, 260, false));
+        view.SetTrue(BotCore::SwitchIs(77, pulls % 2));
+        return view;
+    };
+    runner.Begin(world(), {BotCore::In(BotCore::Who::Abe(), far)});
+    for (int i = 0; i < 40 && !(pulls == 1 && Logged(port, "is over") && !runner.Nevers().empty()); i++)
+    {
+        runner.Step(world());
+    }
+    EXPECT_EQ(pulls, 1) << port.Said();
+    ASSERT_EQ(runner.Nevers().size(), 1u) << port.Said();
+    EXPECT_FALSE(runner.Nevers()[0].mFailedBothWays) << port.Said();
+    EXPECT_FALSE(Logged(port, "no plan")) << port.Said();
+    gPsxDisplay.mWidth = widthBefore;
 }
 
 // The last action of a goal turns a switch, and what is wanted after it kills him from there at every start: the lever is not pulled

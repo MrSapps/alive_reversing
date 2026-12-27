@@ -6,6 +6,51 @@
 // that has failed at these starts, and goes its own way only behind the spot, is not asked. Nothing is judged here: it is the answer the game has given already.
 namespace BotCore {
 
+// It was tried there, and one of its stoppers was the end of it. A thing of the map that bars the way untried (a lift that is still on its way to him, a shut door) is no failure
+static bool WasTried(const Never& never)
+{
+    return std::any_of(never.mStoppers.begin(), never.mStoppers.end(), [](const Never::Stopper& s) { return s.mHurts > 0; });
+}
+
+// A never is over: by the turn of a switch one of its stoppers hangs on, and that may be turned back
+void Runner::NeverSleeps(const Never& never)
+{
+    const bool byASwitch = std::any_of(never.mStoppers.begin(), never.mStoppers.end(), [this](const Never::Stopper& s) { return s.mSwitch >= 0 && KeyOf(s) != s.mKey; });
+    if (byASwitch && never.mNearer < 0 && WasTried(never))
+    {
+        mSleeping.push_back(never);
+    }
+}
+
+// A never of that action sleeps because a switch stands otherwise than when it was said: he has been there, and it failed (forGood: at every width)
+bool Runner::FailedTheOtherWay(const Never& never, bool forGood) const
+{
+    return WasTried(never) && std::any_of(mSleeping.begin(), mSleeping.end(), [&](const Never& other) {
+        const bool otherwise = std::any_of(other.mStoppers.begin(), other.mStoppers.end(), [this](const Never::Stopper& s) { return s.mSwitch >= 0 && KeyOf(s) != s.mKey; });
+        return other.mAction == never.mAction && otherwise && !(forGood && other.mEarly);
+    });
+}
+
+// The switch has been turned back: every stopper is as it was when the never was said, and the action failed the other way too. Then it holds again, and to turn the switch once
+// more is no help to it (Rupture Farms, path 5: a lever that moves the mines on his way was pulled to and fro without end)
+void Runner::WakeNevers(std::vector<Never>& kept)
+{
+    std::vector<Never> asleep;
+    for (const Never& never : mSleeping)
+    {
+        const bool asItWas = std::all_of(never.mStoppers.begin(), never.mStoppers.end(), [this](const Never::Stopper& s) { return KeyOf(s) == s.mKey; });
+        if (!asItWas || !FailedTheOtherWay(never, false))
+        {
+            asleep.push_back(never);
+            continue;
+        }
+        kept.push_back(never);
+        kept.back().mFailedBothWays = true;
+        mAsk.Log("[core] the never of " + never.mAction + " holds again: the switch is as it was then, and it failed the other way too");
+    }
+    mSleeping = asleep;
+}
+
 // What tells a fact as LiveOf reads it from another in the same world (Bot::KeptTries): a place is read by its cells, and those change with what the core learns
 u64 Runner::KeyOfLive(const View& view, const Fact& fact)
 {

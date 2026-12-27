@@ -86,11 +86,9 @@ void Runner::Replan(const View& view)
                 mAsk.Log("[core] the never of " + never.mAction + " is over: " + stopper.mTlv.ToString() + " has changed");
             }
         }
-        if (!NeverIsOver(never, view))
-        {
-            kept.push_back(never);
-        }
+        NeverIsOver(never, view) ? NeverSleeps(never) : kept.push_back(never);
     }
+    WakeNevers(kept);
     mNevers = kept;
     mBarred.erase(std::remove_if(mBarred.begin(), mBarred.end(), [this](const Bar& bar) { return std::any_of(bar.mStoppers.begin(), bar.mStoppers.end(), [this](const Never::Stopper& s) { return IsGone(s); }); }), mBarred.end());
     GiveWhatIsLearned(view);

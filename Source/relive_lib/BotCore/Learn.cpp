@@ -198,6 +198,7 @@ void Runner::TakeLearnedFrom(const Runner& from, bool sameWorld)
         return;
     }
     mNevers = from.mNevers;
+    mSleeping = from.mSleeping;
     mNevers.erase(std::remove_if(mNevers.begin(), mNevers.end(), [](const Never& never) { return never.mNearer >= 0; }), mNevers.end()); // (its places were the other Runner's)
     mDearEdges = from.mDearEdges;
 }

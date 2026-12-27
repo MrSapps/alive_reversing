@@ -102,7 +102,7 @@ private:
     void NeedStop(const Action& action, const View& view, const Bot::Answer& answer, const std::vector<Cell>& cells, const std::string& why);
     bool DropStop(const Action& action, s32 stage);
     static bool StopsAreOfThisCell(const Bot::Answer& answer, s32 upFirst = 0);
-    void Replan(const View& view);
+    void Replan(const View& view); void NeverSleeps(const Never& never); void WakeNevers(std::vector<Never>& kept); bool FailedTheOtherWay(const Never& never, bool forGood) const;
     void Put(const View& view, const Action& action);
     Bot::Ask MakeAsk(const View& view, const Action& action, s32 stage, std::size_t variant, bool then);
     void AddKeeps(Bot::Ask& ask, const View& view, const Action& action, bool then);
@@ -280,7 +280,7 @@ private:
     s32 mProvenAt = 0;
     u32 mTicket = 0;
     bool mVerify = false;
-    std::vector<Never> mNevers;
+    std::vector<Never> mNevers; std::vector<Never> mSleeping; // (the second: over by the turn of a switch, which may be turned back)
     Counts mCount;
     std::string mWhy;
     std::string mWhyShort;
