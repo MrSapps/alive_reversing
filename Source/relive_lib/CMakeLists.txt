@@ -699,6 +699,9 @@ source_group("Source Files/Sound"            FILES ${sound_src})
 source_group("Source Files/GameObjects"      FILES ${game_objects_src})
 source_group("Source Files/data_conversion"  FILES ${data_conversion_src})
 
+# A read past the end of a vector or a string stops the program where it happens (libstdc++ only; not in a release build)
+add_compile_definitions($<$<NOT:$<CONFIG:Release>>:_GLIBCXX_ASSERTIONS>)
+
 SET(relive_lib_src
     # because relive_lib uses some parts of AliveLibAE and 
     # AliveLibAO it means they have to be compiled as a single lib
