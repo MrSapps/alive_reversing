@@ -720,6 +720,9 @@ private:
     void MakeTheWaysFromEveryCell(Making& making);
     bool WalksThereToo(const std::map<s32, std::vector<s32>>& walks, s32 from, s32 to) const;
     bool RunUpIsFree(const NavEdge& jump, s32& clear) const;
+    s32 LedgeOf(const NavNode& up) const;
+    void DropWhatTheGameHasTried(std::vector<NavEdge>& edges) const;
+    bool EdgeOfAMove(const MadeMove& move, const std::map<s32, std::vector<s32>>& walks, NavEdge& edge) const;
     void TakeTheMovesTheGameMade(Making& making);
     // Every level loader is a way out of the path, from no cell.
     void MakeTheLevelLoadersWaysOut(Making& making);

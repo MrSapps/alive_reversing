@@ -1,37 +1,24 @@
 #include "../NavGraphHelpers.hpp"
 #include <algorithm>
 #include <cstdlib>
+#include <iterator>
 #include <map>
 #include <set>
 #include <tuple>
 
 namespace Bot {
 
-// What hangs on the state the path is in is not in the table, which was made with every lift at its first stop, every trap door and every well as the path
-// begins: a way through a well, on to or off a lift or a trap door, and one rolled into are still the map's own
-static bool HangsOnAState(const NavEdge& edge, const std::vector<NavNode>& nodes)
+// What the probe does not try (MoveProbe): what hangs on the state the path is in, for it was measured with every lift at its first stop, every trap door and
+// every well as the path begins: a way through a well, on to or off a lift or a trap door; one rolled into; and a hop that catches a ledge and lets it go
+static bool IsNotTried(const NavEdge& edge, const std::vector<NavNode>& nodes)
 {
     const auto moves = [&nodes](s32 cell) { return nodes[static_cast<std::size_t>(cell)].mLiftStop >= 0 || nodes[static_cast<std::size_t>(cell)].mTrapDoor >= 0; };
-    return edge.mWell >= 0 || edge.mOnTrap >= 0 || edge.mShaft >= 0 || edge.mCrouched || moves(edge.mFrom) || moves(edge.mTo);
+    return edge.mWell >= 0 || edge.mOnTrap >= 0 || edge.mShaft >= 0 || edge.mCrouched || (edge.mKind == EdgeKind::eHop && edge.mHung) || moves(edge.mFrom) || moves(edge.mTo);
 }
 
-// The order he tries them in, not how long they take: a hop before a running jump, one that ends with his hands on a ledge after one that ends on his feet, and
-// one from hardly any run last of all
-static s32 CostOfAMove(const MadeMove& move, s32 cell)
+static EdgeKind KindOf(const MadeMove& move)
 {
-    static const s32 kHangs = 150;  // search: more than two running jumps
-    static const s32 kDropsPer = 4; // search: a fall costs its height by this
-    const bool pullsUp = move.mEnd == MadeMove::End::ePullsUp;
-    switch (move.mKind)
-    {
-        case MadeMove::Kind::eHop:
-            return kHopCost + (pullsUp ? kHangs / 2 : 0) + std::max(0, move.mToY - move.mY) / kDropsPer;
-        case MadeMove::Kind::eStepOff:
-            return 20 + std::max(0, move.mToY - move.mY) / kDropsPer; // search: about three cells of a walk
-        case MadeMove::Kind::eRunJump:
-            return (std::abs(move.mTakeOff - move.mX) < 2 * cell ? NavGraph::kStandJumpCost : kRunJumpCost) + (pullsUp ? kHangs : 0) + std::max(0, move.mToY - move.mY) / kDropsPer;
-    }
-    return 0;
+    return move.mKind == MadeMove::Kind::eHop ? EdgeKind::eHop : move.mKind == MadeMove::Kind::eStepOff ? EdgeKind::eFall : EdgeKind::eRunJump;
 }
 
 // The cells he walks to from each, a step of the map's walks at a time
@@ -98,58 +85,98 @@ bool NavGraph::RunUpIsFree(const NavEdge& jump, s32& clear) const
     return true;
 }
 
-// The holes of the map: where the game made a hop, a fall or a running jump from one floor to another (MovesTable) and the map reckoned none of that kind to that side
+// The edge or the hoist whose ledge he pulled himself up on: the one over or under that cell whose top is nearest to its floor (-1: the level names none)
+s32 NavGraph::LedgeOf(const NavNode& up) const
+{
+    s32 best = -1;
+    const auto off = [&](s32 feature) { return std::abs(mInput.mFeatures[static_cast<std::size_t>(feature)].mY1 - up.mY); };
+    for (std::size_t i = 0; i < mInput.mFeatures.size(); i++)
+    {
+        const NavFeature& f = mInput.mFeatures[i];
+        const bool its = (f.mKind == FeatureKind::eEdge || f.mKind == FeatureKind::eHoist) && (f.mAnyScale || f.mHalf == up.mHalf) && up.mX >= f.mX1 && up.mX <= f.mX2;
+        best = its && (best < 0 || off(static_cast<s32>(i)) < off(best)) ? static_cast<s32>(i) : best;
+    }
+    return best;
+}
+
+// A hop, a fall or a running jump the map reckons that the game has made from that cell: the game's word stands, wherever it took him
+void NavGraph::DropWhatTheGameHasTried(std::vector<NavEdge>& edges) const
+{
+    std::set<std::tuple<s32, EdgeKind, bool, s32>> tried;
+    for (const MadeMove& move : mInput.mMade)
+    {
+        if (move.mEnd != MadeMove::End::eNotSeen)
+        {
+            tried.insert(std::make_tuple(NodeAt(move.mX, move.mY, move.mHalf), KindOf(move), move.mLeft, move.mKind == MadeMove::Kind::eRunJump ? move.mTakeOff : 0));
+        }
+    }
+    const auto isTried = [&](const NavEdge& e) { return !IsNotTried(e, mNodes) && tried.count(std::make_tuple(e.mFrom, e.mKind, e.mLeft, e.mKind == EdgeKind::eRunJump ? e.mX : 0)) != 0; };
+    edges.erase(std::remove_if(edges.begin(), edges.end(), isTried), edges.end());
+}
+
+// Where a running jump ends hangs on how he comes to its take-off, and he comes from wherever he stood: of the run-ups to one take-off the longest the game has
+// made is what a run from farther off does too. A shorter one that ends elsewhere is another jump, and no way (null: not a running jump)
+static const MadeMove* AtFullRun(const std::vector<MadeMove>& moves, const MadeMove& jump)
+{
+    const auto runUp = [](const MadeMove& move) { return std::abs(move.mTakeOff - move.mX); };
+    const MadeMove* longest = nullptr;
+    for (const MadeMove& move : moves)
+    {
+        const bool same = move.mKind == MadeMove::Kind::eRunJump && jump.mKind == move.mKind && move.mEnd != MadeMove::End::eNotSeen && move.mTakeOff == jump.mTakeOff && move.mY == jump.mY && move.mHalf == jump.mHalf && move.mLeft == jump.mLeft;
+        longest = same && (!longest || runUp(move) > runUp(*longest)) ? &move : longest;
+    }
+    return longest;
+}
+
+// The edge of a move that took him to another cell, priced by the turns it took him. False: he need not, or can not, go that way by it
+bool NavGraph::EdgeOfAMove(const MadeMove& move, const std::map<s32, std::vector<s32>>& walks, NavEdge& edge) const
+{
+    edge.mFrom = NodeAt(move.mX, move.mY, move.mHalf);
+    edge.mTo = move.Lands() ? NodeAt(move.mToX, move.mToY, move.mToHalf) : -1;
+    if (edge.mFrom < 0 || edge.mTo < 0 || edge.mFrom == edge.mTo || WalksThereToo(walks, edge.mFrom, edge.mTo))
+    {
+        return false;
+    }
+    const NavNode& from = mNodes[static_cast<std::size_t>(edge.mFrom)];
+    const NavNode& to = mNodes[static_cast<std::size_t>(edge.mTo)];
+    const bool pullsUp = move.mEnd == MadeMove::End::ePullsUp;
+    edge.mKind = KindOf(move);
+    edge.mLeft = move.mLeft;
+    edge.mCost = move.mTurns;
+    edge.mX = edge.mKind == EdgeKind::eRunJump ? move.mTakeOff : 0;
+    edge.mHung = edge.mKind == EdgeKind::eFall && pullsUp;
+    edge.mFeature = BarrierBetween(from.mX, to.mX, from.mY, from.mHalf);
+    edge.mFeature = edge.mFeature < 0 && pullsUp && !edge.mHung ? LedgeOf(to) : edge.mFeature;
+    const MadeMove* full = AtFullRun(mInput.mMade, move);
+    if (full && (full->mEnd != move.mEnd || NodeAt(full->mToX, full->mToY, full->mToHalf) != edge.mTo))
+    {
+        return false;
+    }
+    const bool blown = to.mHazard && to.mClear < 0; // (he comes down on what can not be got rid of: the path was measured without it)
+    return !blown && !IsNotTried(edge, mNodes) && (edge.mKind != EdgeKind::eRunJump || RunUpIsFree(edge, edge.mRunUpClear));
+}
+
+// Where the game has made a hop, a fall or a running jump (MovesTable) its answer is the map's, and what the map reckoned of it goes
 void NavGraph::TakeTheMovesTheGameMade(Making& making)
 {
     if (!mInput.mMeasured)
     {
         return;
     }
-    static const s32 kOnlyTheGameKnows = 300; // search: after the ways the map has
     std::vector<NavEdge>& edges = making.mEdges;
-    std::set<std::tuple<s32, s32, EdgeKind, bool>> reckoned;
-    const auto jumpOf = [this](const NavEdge& e) { return std::make_tuple(mNodes[static_cast<std::size_t>(e.mFrom)].mLine, mNodes[static_cast<std::size_t>(e.mTo)].mLine, e.mKind, e.mLeft); };
-    for (const NavEdge& edge : edges)
-    {
-        reckoned.insert(jumpOf(edge));
-    }
     const std::map<s32, std::vector<s32>> walks = WalksOf(edges);
-    std::map<std::tuple<s32, s32, EdgeKind, bool>, std::size_t> cheapest;
+    DropWhatTheGameHasTried(edges);
+    std::map<std::tuple<s32, s32, EdgeKind>, NavEdge> quickest; // (from one cell to another by several run-ups: the one that took him the fewest turns)
     for (const MadeMove& move : mInput.mMade)
     {
-        const s32 from = NodeAt(move.mX, move.mY, move.mHalf);
-        const s32 to = move.Lands() ? NodeAt(move.mToX, move.mToY, move.mToHalf) : -1;
-        if (from < 0 || to < 0 || from == to || WalksThereToo(walks, from, to))
+        NavEdge edge;
+        if (EdgeOfAMove(move, walks, edge))
         {
-            continue;
-        }
-        const NavNode& a = mNodes[static_cast<std::size_t>(from)];
-        const NavNode& b = mNodes[static_cast<std::size_t>(to)];
-        const EdgeKind kind = move.mKind == MadeMove::Kind::eHop ? EdgeKind::eHop : move.mKind == MadeMove::Kind::eStepOff ? EdgeKind::eFall : EdgeKind::eRunJump;
-        const std::size_t before = edges.size();
-        AddEdge(edges, from, to, kind, CostOfAMove(move, NavGraph::GridStep(move.mHalf)), BarrierBetween(a.mX, b.mX, a.mY, a.mHalf), move.mLeft);
-        if (edges.size() == before)
-        {
-            continue;
-        }
-        NavEdge& edge = edges.back();
-        edge.mX = kind == EdgeKind::eRunJump ? move.mTakeOff : 0;
-        edge.mHung = kind == EdgeKind::eFall && move.mEnd == MadeMove::End::ePullsUp;
-        if (reckoned.count(jumpOf(edge)) != 0 || HangsOnAState(edge, mNodes) || (kind == EdgeKind::eRunJump && !RunUpIsFree(edge, edge.mRunUpClear)))
-        {
-            edges.pop_back(); // (the map has it, or it is as the path stood then)
-            continue;
-        }
-        edge.mCost += kOnlyTheGameKnows;
-        // (of several from one cell to one floor the first in the order: the others are the same jump begun or ended a cell off)
-        const auto best = cheapest.insert({std::make_tuple(from, b.mLine, kind, move.mLeft), before});
-        if (!best.second)
-        {
-            NavEdge& known = edges[best.first->second];
-            known = edge.mCost < known.mCost ? edge : known;
-            edges.pop_back();
+            const auto known = quickest.insert({std::make_tuple(edge.mFrom, edge.mTo, edge.mKind), edge});
+            known.first->second = edge.mCost < known.first->second.mCost ? edge : known.first->second;
         }
     }
+    std::transform(quickest.begin(), quickest.end(), std::back_inserter(edges), [](const auto& at) { return at.second; });
 }
 
 } // namespace Bot

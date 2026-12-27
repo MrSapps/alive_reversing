@@ -146,6 +146,115 @@ static NavInput AFloorOverAnother()
     return in;
 }
 
+static std::vector<NavEdge> FallsOff(const NavGraph& map)
+{
+    std::vector<NavEdge> falls;
+    std::copy_if(map.Edges().begin(), map.Edges().end(), std::back_inserter(falls), [&map](const NavEdge& e) { return e.mKind == EdgeKind::eFall && !e.mLeft && map.Nodes()[static_cast<std::size_t>(e.mFrom)].mY == 160; });
+    return falls;
+}
+
+// The map reckons a fall off a floor's end. What came of it in the game stands in its place: the same move to where he came down, at the turns it took, or none
+TEST(BotMap, WhatTheGameMadeStandsInThePlaceOfWhatIsReckoned)
+{
+    NavGraph reckoned;
+    reckoned.Build(AFloorOverAnother());
+    ASSERT_EQ(FallsOff(reckoned).size(), 1u);
+    const NavNode& from = reckoned.Nodes()[static_cast<std::size_t>(FallsOff(reckoned)[0].mFrom)];
+    const s32 farther = reckoned.Nodes()[static_cast<std::size_t>(FallsOff(reckoned)[0].mTo)].mX + 2 * NavGraph::GridStep(false);
+    for (const MadeMove::End end : {MadeMove::End::eStands, MadeMove::End::eDies, MadeMove::End::eNotSeen})
+    {
+        NavInput in = AFloorOverAnother();
+        MadeMove move;
+        move.mKind = MadeMove::Kind::eStepOff;
+        move.mEnd = end;
+        move.mX = from.mX;
+        move.mY = from.mY;
+        move.mToX = farther;
+        move.mToY = 260;
+        move.mTurns = 47;
+        in.mMeasured = true;
+        in.mMade = {move};
+        NavGraph map;
+        map.Build(in);
+        const std::vector<NavEdge> falls = FallsOff(map);
+        ASSERT_EQ(falls.size(), end == MadeMove::End::eDies ? 0u : 1u);
+        if (end == MadeMove::End::eStands)
+        {
+            EXPECT_EQ(map.Nodes()[static_cast<std::size_t>(falls[0].mTo)].mX, farther);
+            EXPECT_EQ(falls[0].mCost, move.mTurns);
+        }
+        if (end == MadeMove::End::eNotSeen)
+        {
+            EXPECT_EQ(falls[0].mTo, FallsOff(reckoned)[0].mTo);
+        }
+    }
+}
+
+// Of several run-ups from one cell to another the quickest is the way, and one over a mine wants the mine gone first
+TEST(BotMap, TheRunUpOfAMadeJumpIsTheQuickestAndSeesTheMines)
+{
+    NavInput in = AFloorOverAnother();
+    in.mLines.push_back(Line(1300, 40, 1600, 40, 0)); // (on another screen and far above: no jump the map reckons goes there)
+    NavFeature mine = Feature(FeatureKind::eHazard, 495, 240, 505, 262);
+    mine.mSwitch = 77;
+    in.mFeatures = {mine};
+    NavGraph plain;
+    plain.Build(in);
+    MadeMove move;
+    move.mKind = MadeMove::Kind::eRunJump;
+    move.mX = plain.Nodes()[static_cast<std::size_t>(plain.NodeAt(465, 260, false))].mX;
+    move.mY = 260;
+    move.mToX = plain.Nodes()[static_cast<std::size_t>(plain.NodeAt(1400, 40, false))].mX;
+    move.mToY = 40;
+    move.mTakeOff = move.mX + 25;
+    move.mTurns = 60;
+    MadeMove longer = move;
+    longer.mTakeOff = move.mX + 75;
+    longer.mTurns = 58;
+    in.mMeasured = true;
+    in.mMade = {move, longer};
+    NavGraph map;
+    map.Build(in);
+    std::vector<NavEdge> jumps;
+    std::copy_if(map.Edges().begin(), map.Edges().end(), std::back_inserter(jumps), [&map](const NavEdge& e) { return e.mKind == EdgeKind::eRunJump && map.Nodes()[static_cast<std::size_t>(e.mTo)].mY == 40; });
+    ASSERT_EQ(jumps.size(), 1u);
+    EXPECT_EQ(jumps[0].mX, longer.mTakeOff);
+    EXPECT_EQ(jumps[0].mClear, 0);
+}
+
+// A run-up of one cell carries him somewhere else than a full one: he may come running from farther off, so that is no way. One that ends where a full one does is
+TEST(BotMap, AShortRunUpIsAWayOnlyWhereAFullRunEndsTheSame)
+{
+    for (const s32 off : {0, 50})
+    {
+        NavInput in = AFloorOverAnother();
+        in.mLines.push_back(Line(1300, 40, 1600, 40, 0));
+        NavGraph plain;
+        plain.Build(in);
+        const auto x = [&plain](s32 at, s32 y) { return plain.Nodes()[static_cast<std::size_t>(plain.NodeAt(at, y, false))].mX; };
+        MadeMove shorter;
+        shorter.mKind = MadeMove::Kind::eRunJump;
+        shorter.mTakeOff = x(490, 260);
+        shorter.mX = shorter.mTakeOff - 25;
+        shorter.mY = 260;
+        shorter.mToX = x(1400, 40);
+        shorter.mToY = 40;
+        shorter.mTurns = 50;
+        MadeMove full = shorter;
+        full.mX = shorter.mTakeOff - 75;
+        full.mToX += off;
+        full.mTurns = 58;
+        in.mMeasured = true;
+        in.mMade = {shorter, full};
+        NavGraph map;
+        map.Build(in);
+        const auto jumps = std::count_if(map.Edges().begin(), map.Edges().end(), [](const NavEdge& e) { return e.mKind == EdgeKind::eRunJump && e.mX2 == 0; });
+        const auto shorts = std::count_if(map.Edges().begin(), map.Edges().end(), [&](const NavEdge& e) { return e.mKind == EdgeKind::eRunJump && map.Nodes()[static_cast<std::size_t>(e.mFrom)].mX == shorter.mX; });
+        EXPECT_EQ(shorts, off == 0 ? 1 : 0);
+        EXPECT_GE(jumps, 1);
+    }
+}
+
 // Oddysee's screens lie apart and the gap between them is skipped: a run-up begins on the screen before as it does in play (the Paramonian Temple's path 1, a
 // jump at 3337 with the floor of its own screen from 3312 on: run at from farther off he takes off a cell later, and falls to his death)
 TEST(BotMap, ARunUpBeginsOnTheScreenBefore)

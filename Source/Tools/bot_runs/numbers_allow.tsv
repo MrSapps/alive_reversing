@@ -43,7 +43,7 @@ Bot/World/Build/Hops.cpp	33	4
 Bot/World/Build/KeepAwayFromWhereBatsFly.cpp	12	1
 Bot/World/Build/MakeTheCellsOfEveryFloor.cpp	27	4
 Bot/World/Build/MakeWaysWaitForMinesAndFlyingSligs.cpp	9	1
-Bot/World/Build/MovesTheGameMade.cpp	5	0
+Bot/World/Build/MovesTheGameMade.cpp	1	0
 Bot/World/Build/Start.cpp	2	2
 Bot/World/Build/Walks.cpp	8	1
 Bot/World/Build/Ways.cpp	5	0
