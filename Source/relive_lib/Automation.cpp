@@ -2848,7 +2848,8 @@ void Automation::SavePathEntry(BaseMap& map)
     {
         return;
     }
-    if (plays && mFrames <= mSavePathsLast && !Bot::Checkpoint::CanSave(map))
+    // (the bot comes into a path when the dead are gone: the last object takes the place of one that goes, so a save before that has another order)
+    if (plays && mFrames <= mSavePathsLast && !(Bot::Checkpoint::CanSave(map) && Bot::Checkpoint::TheDeadAreGone()))
     {
         return;
     }
