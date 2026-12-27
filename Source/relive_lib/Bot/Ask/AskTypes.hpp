@@ -199,6 +199,8 @@ struct Ask final
     // (below 0: the span of the starts, mStarts.mLast - mFirst: a pass is the line done AND him unhurt, and no Mudokon killed or lost, that long
     // after it, or until the path changes)
     s32 mSafeAfter = -1;
+    // The line takes the floor from under him: after mDone he is watched until this is true (he stands below), whatever mSafeAfter says, and the next ask begins there
+    std::function<bool()> mComesDown;
     // Frames after the line's end he may take to be at rest where the goal is (pulling up from a ledge, landing)
     s32 mSettle = 0;
     // Tries at most this many, then eOverBudget

@@ -3127,7 +3127,7 @@ TEST(BotCoreLead, OneThatWalksOnIsWalkedIntoThePortalInOneLine)
 }
 
 // A port that can look at a game: he stands in cell 5 of it
-class LookingPort final : public TablePort
+class LookingPort : public TablePort
 {
 public:
     explicit LookingPort(const Bot::NavGraph& map) : mMap(map) {}
@@ -3731,6 +3731,83 @@ TEST(BotCoreRunner, TheOtherActionIsAskedFirstToWhereTheLastWaitIsTheEndOfHim)
     const std::size_t first = said.find("Pull: the look saw his end there: first the other action that turns it");
     ASSERT_NE(first, std::string::npos) << said;
     EXPECT_NE(said.find("> Off", first), std::string::npos) << said;
+}
+
+// He stands and hangs as the test says
+class FallingPort final : public LookingPort
+{
+public:
+    using LookingPort::LookingPort;
+    std::function<bool()> Live(const BotCore::Fact& fact) override
+    {
+        const bool feet = fact == BotCore::HeStands();
+        return [this, feet]() { return feet ? mStands : mOnTheDoor; };
+    }
+    bool mStands = true;
+    bool mOnTheDoor = true;
+};
+
+// A lock with a trap door on its own switch before it (Mudanchee's vault, path 5): it is broken before the floor is gone, and as the line ended there the look asked from in the
+// air, found nothing to ask and nobody saw him die below. He is watched until he stands on another floor, the line stays as it is. A switch that shuts the door, or an action that has taken him
+// elsewhere by its end, has no such wait
+TEST(BotCoreRunner, WhoOpensTheTrapDoorUnderHimIsWatchedUntilHeStandsBelow)
+{
+    Bot::NavInput in;
+    in.mCamW = 1024;
+    in.mCamH = 480;
+    in.mLines.push_back(Line(256, 100, 400, 100, 0));
+    in.mLines.push_back(Line(450, 100, 624, 100, 0));
+    in.mLines.push_back(Line(256, 200, 624, 200, 0));
+    Bot::NavFeature door;
+    door.mKind = Bot::FeatureKind::eTrapDoor;
+    door.mX1 = 400;
+    door.mY1 = 100;
+    door.mX2 = 450;
+    door.mY2 = 120;
+    door.mSwitch = 200;
+    door.mStartClosed = true;
+    in.mFeatures = {door};
+    Bot::NavGraph map;
+    map.Build(in);
+    const s32 on = map.NodeAt(425, 100, false);
+    ASSERT_GE(on, 0);
+    ASSERT_GE(map.Nodes()[static_cast<std::size_t>(on)].mTrapDoor, 0);
+    for (const s32 value : {1, 0})
+    {
+        FallingPort port(map);
+        BotCore::Offers offers;
+        BotCore::Runner runner(port, offers, [value](const BotCore::View&, BotCore::Offers& o) {
+            o.Add<FakeAction>("Slap", BotCore::Facts{}, BotCore::Facts{BotCore::SwitchIs(5, 1), BotCore::SwitchIs(200, value)}, 4u);
+        });
+        std::vector<Bot::LineStep> line;
+        std::function<bool()> down;
+        port.mRespond = [&line, &down](const Bot::Ask& ask, Bot::Answer& answer) {
+            line = ask.mLine;
+            down = ask.mComesDown;
+            answer = Bot::Answer();
+            answer.mVerdict = Bot::Verdict::eNoWay;
+        };
+        BotCore::View view(map);
+        view.SetTrue(BotCore::At(BotCore::Who::Abe(), on));
+        view.Refresh();
+        runner.Begin(view, {BotCore::SwitchIs(5, 1)});
+        for (int i = 0; i < 20 && line.empty(); i++)
+        {
+            runner.Step(view);
+        }
+        ASSERT_FALSE(line.empty());
+        EXPECT_EQ(line.size(), 4u);
+        ASSERT_EQ(static_cast<bool>(down), value == 1);
+        if (down)
+        {
+            EXPECT_FALSE(down()); // (the lock is broken, he stands on the door still)
+            port.mStands = false;
+            port.mOnTheDoor = false;
+            EXPECT_FALSE(down()); // (in the air)
+            port.mStands = true;
+            EXPECT_TRUE(down());
+        }
+    }
 }
 
 // But one who had him there and who can be fed is fed first: he does not go to the lever with nothing in his hands

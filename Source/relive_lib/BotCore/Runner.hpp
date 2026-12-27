@@ -126,6 +126,8 @@ private:
     void ChainFailed(const Bot::Answer& then, const View& view, s32 start);
     void StrikeOutTheFirst(const Action& next, const Bot::Answer& then);
     void AskAgainWhereItIsDone(const Action& action);
+    static bool TakesHisFloorAway(const View& view, const Action& action);
+    void WatchHimDown(Bot::Ask& ask, const View& view, const Action& action, std::size_t variant);
     bool AnotherTurnsItFirst(const Action& action, const Bot::Answer& then, const View& view);
     static const Bot::Answer* FailedLink(const Bot::Answer& answer);
     static bool ByAHunter(const View& view, const Bot::Answer::Stop& stop);
