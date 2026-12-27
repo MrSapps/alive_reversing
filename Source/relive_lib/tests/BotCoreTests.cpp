@@ -3757,6 +3757,127 @@ TEST(BotCoreRunner, ASwitchAtHandWaitsForWhatChangesWhoEndsHimAfterIt)
     EXPECT_FALSE(Logged(port, "STRANDED"));
 }
 
+// He takes a body over, does something with it, or lets it go
+class FakeHold final : public FakeAction
+{
+public:
+    enum class Part { eTakes, eUses, eLeaves };
+    FakeHold(const std::string& text, Part part, const BotCore::Facts& needs, const BotCore::Facts& changes, std::size_t length) : FakeAction(text, needs, changes, length), mPart(part) {}
+    BotCore::Who WhoDoes() const override { return mPart == Part::eTakes ? BotCore::Who::Abe() : BotCore::Who::Slig(5); }
+    u32 TakesSlig() const override { return mPart == Part::eTakes ? 5 : 0; }
+    bool EndsPossession() const override { return mPart == Part::eLeaves; }
+
+private:
+    Part mPart;
+};
+
+// The look-ahead's world after the take: the body is held
+class HoldingPort final : public TablePort
+{
+public:
+    explicit HoldingPort(const Bot::NavGraph& map) : mMap(map) {}
+    std::unique_ptr<BotCore::View> Look() override
+    {
+        auto view = std::make_unique<BotCore::View>(mMap);
+        view->PretendAt(BotCore::Who::Abe(), 5);
+        view->SetTrue(BotCore::Holds(5));
+        view->SetTrue(BotCore::Fact{BotCore::HoldsNobody().mKey, 0});
+        return view;
+    }
+
+private:
+    const Bot::NavGraph& mMap;
+};
+
+// Rupture Farms, path 8: the body he takes over is lost when he lets it go, and two Slogs are alive that hold back the kennel it is to empty. That is seen before the take, and
+// one of them is thrown at first; then the take is asked again. With nothing to throw he takes it all the same, and a body that lives on is no matter of this. To let it go and walk
+// is no way on, though the game would let him; and a body taken only to be let go, dead, is not looked at so
+TEST(BotCoreRunner, WhatHuntsIsThrownAtBeforeABodyIsTakenThatLettingGoLoses)
+{
+    enum class Case { eThrows, eNothingToThrow, eLivesOn, eToBeDead };
+    for (const Case now : {Case::eThrows, Case::eNothingToThrow, Case::eLivesOn, Case::eToBeDead})
+    {
+        Bot::NavGraph map;
+        const BotCore::Fact goal = BotCore::SwitchIs(5, 1);
+        const Guid slogs[] = {Guid::NewGuid(), Guid::NewGuid()};
+        bool dead = false;
+        s32 takesAsked = 0;
+        HoldingPort port(map);
+        port.mKeyOf = [&](const Guid& tlv) { return dead && tlv == slogs[0] ? 7ull : 5ull; };
+        BotCore::Offers offers;
+        BotCore::Runner runner(port, offers, [&](const BotCore::View&, BotCore::Offers& o) {
+            o.Add<FakeHold>("Take", FakeHold::Part::eTakes, BotCore::Facts{}, BotCore::Facts{BotCore::Holds(5), BotCore::Fact{BotCore::HoldsNobody().mKey, 0}}, 4u);
+            o.Add<FakeHold>("Leave", FakeHold::Part::eLeaves, BotCore::Facts{BotCore::Holds(5)}, now == Case::eLivesOn ? BotCore::Facts{BotCore::HoldsNobody()} : BotCore::Facts{BotCore::HoldsNobody(), BotCore::Dead(5)}, 6u);
+            now == Case::eToBeDead ? void() : o.Add<FakeHold>("On", FakeHold::Part::eUses, BotCore::Facts{BotCore::Holds(5)}, BotCore::Facts{goal}, 3u);
+            o.Add<FakeAction>("Walk", BotCore::Facts{BotCore::Dead(5)}, BotCore::Facts{goal}, 8u);
+            for (const Guid& slog : slogs)
+            {
+                dead && slog == slogs[0] ? void() : o.Add<FakeAction>(slog == slogs[0] ? "Throw one" : "Throw two", BotCore::Facts{}, BotCore::Facts{BotCore::Changed(BotCore::NumberOfGuid(slog))}, slog == slogs[0] ? 2u : 7u);
+            }
+        });
+        port.mRespond = [&](const Bot::Ask& ask, Bot::Answer& answer) {
+            answer = Bot::Answer();
+            answer.mVerdict = Bot::Verdict::ePass;
+            answer.mStart = ask.mStarts.mFirst;
+            dead = dead || ask.mLine.size() == 2;
+            takesAsked += ask.mLine.size() == 4 ? 1 : 0;
+            std::shared_ptr<Bot::Ask> then = ask.mLine.size() == 4 && ask.mMakeThen ? ask.mMakeThen(nullptr) : nullptr;
+            if (!then)
+            {
+                return;
+            }
+            answer.mThenAnswer = std::make_shared<Bot::Answer>();
+            answer.mThenAnswer->mVerdict = dead ? Bot::Verdict::ePass : Bot::Verdict::eNoWay;
+            Bot::Answer::Stop stop;
+            stop.mKind = Bot::StopKind::eDrivenDead;
+            stop.mBy = ReliveTypes::eSlog; // (one the kennel has made: nothing he has changes that one)
+            stop.mById = stop.mByTlv = Guid::NewGuid();
+            answer.mThenAnswer->mStops.push_back(stop);
+            answer.mThenAnswer->mTried.push_back({0, false});
+            for (int asks = 0; !dead && then; asks++)
+            {
+                ASSERT_LT(asks, 100);
+                if (then->mLine.size() == 6)
+                {
+                    answer.mThenAnswer->mVerdict = Bot::Verdict::ePass; // (to let it go is always done)
+                    break;
+                }
+                then = ask.mMakeThen(answer.mThenAnswer.get());
+            }
+        };
+        const auto world = [&]() {
+            BotCore::View view(map);
+            view.PretendAt(BotCore::Who::Abe(), 5);
+            for (const Guid& slog : slogs)
+            {
+                BotCore::Hunter hunter;
+                hunter.mGuid = slog;
+                BotCore::Target target;
+                target.mStopKey = BotCore::NumberOfGuid(slog);
+                const bool gone = dead && slog == slogs[0];
+                gone ? void() : view.Add(hunter);
+                gone || now == Case::eNothingToThrow ? void() : view.Add(target);
+            }
+            return view;
+        };
+        runner.Begin(world(), {goal});
+        for (int i = 0; i < 60 && !Logged(port, "plan: On"); i++)
+        {
+            const BotCore::View view = world();
+            const BotCore::Turn turn = runner.Step(view);
+            if (turn != BotCore::Turn::eAsking || takesAsked > 6 || (takesAsked > 1 && now != Case::eThrows))
+            {
+                break;
+            }
+        }
+        EXPECT_EQ(Logged(port, "2 that hunt can be thrown at before"), now == Case::eThrows) << port.Said();
+        EXPECT_EQ(Logged(port, "plan: Throw"), now == Case::eThrows) << port.Said();
+        EXPECT_EQ(dead, now == Case::eThrows) << port.Said();
+        EXPECT_FALSE(Logged(port, "plan: Throw two > Take") && Logged(port, "plan: Throw one > Take")) << port.Said(); // (one is enough: it is asked again after each)
+        EXPECT_EQ(Logged(port, "no way on from there"), now == Case::eThrows || now == Case::eNothingToThrow) << port.Said();
+    }
+}
+
 // A lever he has to go to: the way there, the pull and a way on from it are asked as one chain before he sets out. Where every way on from the pulled lever is
 // the end of him, nothing is played: he sets out later, some times over, and then the never is the pull's (the link that can not be gone on from). Two ends that are alike
 // are every moment's when who ended him began with him; not when it is a hunter on its own round (Scrabania's temple, path 9: a Scrab that stands by the lever for a while)

@@ -113,6 +113,7 @@ private:
     Bot::Starts LaterStarts() const;
     s32 NextMoment(s32 start);
     static bool DiedInTheLastWait(const Action& action, const Bot::Answer& answer, const std::vector<Bot::LineStep>& line);
+    bool ThrowsBeforeHeTakes(const Action& action, const View& view, const Bot::Answer& then); bool BodyHasNoWayOn(const Action& action, const View& view, const Bot::Answer& then, bool harmed);
     void WayOnFailed(const Bot::Answer& then, const View& view, s32 start); bool DoesItOtherwise(const Action& action, const View& view);
     bool SomebodyIsAfterHim() const;
     const Never* NeedOf(const Action& stop) const;
@@ -123,7 +124,7 @@ private:
     std::function<std::shared_ptr<Bot::Ask>(const Bot::Answer*)> OnFromTheStop(const Action* wanted, s32 cellsLeft);
     void StopLedNowhere(const Action& stop, const View& view, const Bot::Answer& then);
     std::shared_ptr<Bot::Ask> NextOfThePlan(const View& view, const Action& action);
-    static bool TurnsASwitch(const Action& action);
+    static bool TurnsASwitch(const Action& action); bool TakesForGood(const Action& action) const; bool IsForGood(const Action& action) const; void OnlyWhileHeld(std::vector<Wanted>& wanted) const;
     static bool Leaves(const Action& action);
     void ChainFailed(const Bot::Answer& then, const View& view, s32 start);
     static const Bot::Answer* FailedLink(const Bot::Answer& answer);

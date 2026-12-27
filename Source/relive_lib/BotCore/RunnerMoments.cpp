@@ -90,6 +90,82 @@ bool Runner::TurnsASwitch(const Action& action)
     return std::any_of(changes.begin(), changes.end(), [](const Fact& fact) { return KindOf(fact) == FactKind::eSwitch; });
 }
 
+// It takes a body that does not live through being let go (the action that ends that possession says so: Oddysee's Sligs): what is wanted of it is done while it is held. Not
+// where the plan lets it go at once: it is taken to be dead
+bool Runner::TakesForGood(const Action& action) const
+{
+    const std::vector<std::unique_ptr<Action>>& all = mOffers.All();
+    for (std::size_t i = mAt; i + 1 < mPlan.mSteps.size(); i++)
+    {
+        if (all[static_cast<std::size_t>(mPlan.mSteps[i])].get() == &action && all[static_cast<std::size_t>(mPlan.mSteps[i + 1])]->EndsPossession())
+        {
+            return false;
+        }
+    }
+    const Fact dead = Dead(action.TakesSlig());
+    return action.TakesSlig() != 0 && std::any_of(mOffers.All().begin(), mOffers.All().end(), [&](const std::unique_ptr<Action>& other) {
+        const Facts changes = other->Changes();
+        return other->EndsPossession() && other->WhoDoes() == Who::Slig(action.TakesSlig()) && std::find(changes.begin(), changes.end(), dead) != changes.end();
+    });
+}
+
+// What is looked for from the world after such a take is done with the body: to let it go and walk is no way on, the body is lost by that
+void Runner::OnlyWhileHeld(std::vector<Wanted>& wanted) const
+{
+    if (!TakesForGood(mChainAction ? *mChainAction : *mOffers.All()[static_cast<std::size_t>(mPlan.mSteps[mAt])]))
+    {
+        return;
+    }
+    for (Wanted& goal : wanted)
+    {
+        goal.mFind = [find = goal.mFind](const View& view, Offers& offers) {
+            find(view, offers);
+            offers.DropEndsOfPossession();
+        };
+    }
+}
+
+// Not to be taken back once it is done: a way on is asked for before it
+bool Runner::IsForGood(const Action& action) const
+{
+    return TurnsASwitch(action) || TakesForGood(action);
+}
+
+// A body has no way on where he would take it, and holding it he throws nothing: what hunts and he can still throw at is dealt with before. Not only who ended it there: a
+// living Slog somewhere else holds a kennel back that it is to empty (Oddysee's Rupture Farms, path 8). An early never: over with each of them that is gone, and let go when
+// it leaves no plan. False: there is none, or it was let go once
+bool Runner::ThrowsBeforeHeTakes(const Action& action, const View& view, const Bot::Answer& then)
+{
+    std::vector<Never::Stopper> hunters;
+    for (const Hunter& hunter : mNothingToChange.count(action.Text()) != 0 ? std::vector<Hunter>() : view.Hunters())
+    {
+        if (std::any_of(view.Targets().begin(), view.Targets().end(), [&hunter](const Target& target) { return target.mStopKey == NumberOfGuid(hunter.mGuid); }))
+        {
+            Never::Stopper stopper;
+            stopper.mGuid = stopper.mTlv = hunter.mGuid; // (its place in the path's data: that it runs about is no change of it)
+            stopper.mKey = KeyOf(stopper);
+            hunters.push_back(stopper);
+        }
+    }
+    if (hunters.empty())
+    {
+        return false;
+    }
+    mStoppers = hunters;
+    mAsk.Log("[core] after " + action.Text() + " the body has no way on: " + std::to_string(hunters.size()) + " that hunt can be thrown at before");
+    SayNever(action, then, true);
+    return true;
+}
+
+// What comes after such a take is the end of the body, or nothing: he throws first, and with nothing left to throw at he takes it all the same (a look that fails costs asks and
+// not the room). False: it was no such take
+bool Runner::BodyHasNoWayOn(const Action& action, const View& view, const Bot::Answer& then, bool harmed)
+{
+    const bool forGood = TakesForGood(action);
+    mNoWayOnAsked = mNoWayOnAsked || (forGood && !(harmed && ThrowsBeforeHeTakes(action, view, then)));
+    return forGood;
+}
+
 // The hunters and Sligs that ended him: that each of them is another (drawn off, taken over, shot) is what is wanted then
 Facts Runner::WhoIsToBeDealtWith(const View& now, const std::vector<Never::Stopper>& stoppers)
 {

@@ -39,6 +39,7 @@ std::unique_ptr<WayOn> Runner::WayOnFromHere(bool playedOn, bool whenHunted)
         wanted.insert(wanted.begin(), {mGoal[0], mFind});
     }
     WantWhoEndsHimDealtWith(*now, wanted);
+    OnlyWhileHeld(wanted);
     // (still in the pull he is in no cell: planned from the one he does it in. Not where only a later moment passed: what he does in the pull itself is then no way on)
     const Cell over = !playedOn || (mChainAction && mPlaysAll) ? -1 : mChainAction ? mChainCell : mAtCell;
     mPlaysAll = mPlaysAll || (playedOn && mChainAction);
@@ -94,9 +95,9 @@ std::shared_ptr<Bot::Ask> Runner::NextOfThePlan(const View& view, const Action& 
     then.mStarts.mCoarse = Widen::StartsOf(kWidthsOfTheNextAsk - 1).mCoarse;
     then.mMaxTries = Widen::TriesOf(0) + Widen::TriesOf(kWidthsOfTheNextAsk - 1);
     then.mPlay = false;
-    if (TurnsASwitch(next) && next.WhoDoes() == action.WhoDoes() && !mNoWayOnAsked)
+    if (IsForGood(next) && next.WhoDoes() == action.WhoDoes() && !mNoWayOnAsked)
     {
-        // (a switch is for good: any way on from it is the next link of the chain, asked before he sets out for it)
+        // (a switch is for good, and so is a body that letting go loses: any way on from it is the next link of the chain, asked before he sets out for it)
         then.mThenAtGoal = true;
         // (it is a matter of the moment: what was seen to pass is played to the end of it, two frames later it may not)
         mPlaysAll = mMoments > 0;
@@ -116,8 +117,8 @@ void Runner::Put(const View& view, const Action& action)
     mChainCell = -1;
     mChainWho = action.WhoDoes();
     const Never* need = NeedOf(action);
-    const bool forGood = TurnsASwitch(action);
-    ask.mThen = need || mEndsBeforeTheWait || (forGood && mNoWayOnAsked) ? nullptr : NextOfThePlan(view, action); // (a switch whose way on was seen is turned as it was seen)
+    const bool forGood = IsForGood(action);
+    ask.mThen = need || mEndsBeforeTheWait || (forGood && (mNoWayOnAsked || !TurnsASwitch(action))) ? nullptr : NextOfThePlan(view, action); // (a switch whose way on was seen is turned as it was seen; what a body is taken for is looked for at large)
     mWayOn.reset();
     mFromStop = {};
     if (!ask.mThen && !mNoWayOnAsked && !mEndsBeforeTheWait)
@@ -177,6 +178,10 @@ void Runner::WayOnFailed(const Bot::Answer& then, const View& view, s32 start)
 {
     const Action& action = mChainAction ? *mChainAction : *mOffers.All()[static_cast<std::size_t>(mPlan.mSteps[mAt])];
     const bool harmed = mWayOn->Harmed() || mEndsBeforeTheWait; // (where staying is the end of him, having nowhere to go is too)
+    if (BodyHasNoWayOn(action, view, then, harmed))
+    {
+        return;
+    }
     // (who ends him begins with him, whenever that is: another moment is the same. Not one on its own round: that has not begun with him)
     const bool alike = !then.mStops.empty() && SameEnds(then.mStops, mWayOnEnds) && !ByOneOnItsOwnRound(view, then);
     mWayOnEnds = then.mStops;
@@ -201,8 +206,7 @@ void Runner::WayOnFailed(const Bot::Answer& then, const View& view, s32 start)
     const Cell here = view.CellOf(Who::Abe());
     if (harmed && mChainAction && mChainWho == Who::Abe() && (view.WalkFrames(mChainCell, here) >= 0 || !view.ThingsBefore(mChainCell, {here}).empty()))
     {
-        // (its clock may begin only as he comes there: he goes, no harm came to him where that line ends and he can come back, if only by the lift that brought
-        // him, and every moment is asked from there)
+        // (its clock may begin only as he comes there: he goes, no harm came to him where that line ends and he can come back, and every moment is asked from there)
         mSafeEnds.insert({action.Text(), mChainCell});
         mLater = 0;
         mAsk.Log("[core] " + action.Text() + ": to be asked again from where it is done");
