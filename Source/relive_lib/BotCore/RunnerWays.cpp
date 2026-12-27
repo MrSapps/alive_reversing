@@ -53,17 +53,20 @@ static DearEdge DearFor(AskPort& game, s32 edge, const View& view, const Bot::An
     return dear;
 }
 
-// A hunter had him while he crossed the floor he began at a cell: the steps over that spot, the way he went, are dear. A way that comes out behind the hunter (a teleporter) has none of them
+// A hunter had him while he crossed the floor he began at a cell, and a teleporter leads from that floor on to it again: the steps over that spot, the way he went, are dear, so the way that
+// comes out behind the hunter is next
 void Runner::NoteCrossing(const View& view, Cell stood, const Bot::Answer::Stop& stop)
 {
     const Bot::NavGraph& map = view.Map();
     const auto x = [&map](Cell cell) { return map.Nodes()[static_cast<std::size_t>(cell)].mX; };
-    for (std::size_t i = 0; stood >= 0 && i < map.Edges().size(); i++)
+    const auto here = [&](Cell cell) { return view.StretchOf(cell) == view.StretchOf(stood); };
+    const bool behind = stood >= 0 && std::any_of(map.Edges().begin(), map.Edges().end(), [&here](const Bot::NavEdge& edge) { return edge.mKind == Bot::EdgeKind::eTeleport && here(edge.mFrom) && here(edge.mTo); });
+    for (std::size_t i = 0; behind && i < map.Edges().size(); i++)
     {
         const Bot::NavEdge& walk = map.Edges()[i];
         const bool over = x(stood) < stop.mX ? x(walk.mFrom) < stop.mX && stop.mX <= x(walk.mTo) : x(walk.mTo) <= stop.mX && stop.mX < x(walk.mFrom);
         const bool known = std::any_of(mDearEdges.begin(), mDearEdges.end(), [i](const DearEdge& dear) { return dear.mEdge == static_cast<s32>(i); });
-        if (walk.mKind == Bot::EdgeKind::eWalk && over && !known && view.StretchOf(walk.mFrom) == view.StretchOf(stood))
+        if (walk.mKind == Bot::EdgeKind::eWalk && over && !known && here(walk.mFrom))
         {
             mDearEdges.push_back(DearFor(mAsk, static_cast<s32>(i), view, stop));
         }
