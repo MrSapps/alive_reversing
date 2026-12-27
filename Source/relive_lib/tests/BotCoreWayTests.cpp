@@ -1,4 +1,5 @@
 #include "BotTestsShared.hpp"
+#include "BotCore/WaysAlike.hpp"
 #include "BotCore/WayBack.hpp"
 #include "BotCore/Film.hpp"
 #include "BotCore/Action.hpp"
@@ -3243,35 +3244,56 @@ TEST(BotCorePullLever, APulledLeverMayBeTheEndOfTheSligThatPullsIt)
     EXPECT_FALSE(BotCore::PullLever(BotCore::Who::Slig(7), lever).MayBeItsEnd());
 }
 
-// He walked along a floor to where he left it and a hunter had him on that floor: the step on to that cell from the side he came by is dear with the way
-// off it; the step on to it from the other side is not
-TEST_F(BotCoreWays, TheStepAlongAHuntersFloorToWhereHeLeftItIsDearWithTheWayOffIt)
+// What tells one way from another for him is the order he is given at the place, not where he begins to run or what floors the jump is between
+TEST_F(BotCoreWays, TwoRunUpsToOneTakeOffAreOneWayAndAnotherTakeOffIsAnother)
 {
     NavGraph map;
-    NavInput floors = TwoFloors();
-    NavFeature hoist = Feature(FeatureKind::eHoist, 376, 160, 400, 260);
-    hoist.mDir = 2;
-    floors.mFeatures.push_back(hoist);
-    map.Build(floors);
-    const auto edgeOf = [&map](EdgeKind kind, s32 fromX, s32 toX) {
-        for (const NavEdge& e : map.Edges())
-        {
-            if (e.mKind == kind && map.Nodes()[static_cast<std::size_t>(e.mFrom)].mY == 260 && X(map, e.mFrom) == fromX && (toX < 0 || X(map, e.mTo) == toX))
-            {
-                return e;
-            }
-        }
-        ADD_FAILURE() << "no such edge from " << fromX;
-        return NavEdge();
-    };
-    const NavEdge up = edgeOf(EdgeKind::eHoistUp, 390, -1);
-    const NavEdge fromTheRight = edgeOf(EdgeKind::eWalk, 415, 390);
-    const NavEdge fromTheLeft = edgeOf(EdgeKind::eWalk, 365, 390);
-    const BotCore::Cell stoodRight = map.NodeAt(540, 260, false);
-    EXPECT_TRUE(BotCore::CameAlong(map, fromTheRight, up, stoodRight));
-    EXPECT_FALSE(BotCore::CameAlong(map, fromTheLeft, up, stoodRight));
-    EXPECT_FALSE(BotCore::CameAlong(map, fromTheRight, up, up.mFrom)); // (he stood there already: no step came before)
-    EXPECT_FALSE(BotCore::CameAlong(map, up, up, stoodRight));
+    map.Build(TwoFloors());
+    NavEdge jump;
+    jump.mKind = EdgeKind::eRunJump;
+    jump.mFrom = map.NodeAt(390, 260, false);
+    jump.mX = 440;
+    jump.mTo = map.NodeAt(540, 260, false);
+    NavEdge longer = jump;
+    longer.mFrom = map.NodeAt(365, 260, false);
+    longer.mTo = map.NodeAt(565, 260, false);
+    EXPECT_TRUE(BotCore::WaysAlike::SameOrder(map, jump, longer));
+    NavEdge later = jump;
+    later.mX = 465;
+    EXPECT_FALSE(BotCore::WaysAlike::SameOrder(map, jump, later)); // (over the same gap)
+    NavEdge back = longer;
+    back.mLeft = true;
+    EXPECT_FALSE(BotCore::WaysAlike::SameOrder(map, jump, back));
+    NavEdge hop = jump;
+    hop.mKind = EdgeKind::eHop;
+    EXPECT_FALSE(BotCore::WaysAlike::SameOrder(map, jump, hop));
+    NavEdge hopFarther = hop;
+    hopFarther.mFrom = longer.mFrom;
+    EXPECT_FALSE(BotCore::WaysAlike::SameOrder(map, hop, hopFarther));
+}
+
+// He ended at a spot of the floor: whoever comes to it, or runs out over it from where he comes down, goes where he ended, whatever way that is
+TEST_F(BotCoreWays, WhoLandsWhereHeDiedIsDearToo)
+{
+    NavGraph map;
+    map.Build(TwoFloors());
+    NavEdge jump;
+    jump.mKind = EdgeKind::eRunJump;
+    jump.mTo = map.NodeAt(540, 260, false);
+    const s32 to = X(map, jump.mTo);
+    EXPECT_TRUE(BotCore::WaysAlike::Covers(map, jump, to + 5, 258));
+    EXPECT_FALSE(BotCore::WaysAlike::Covers(map, jump, to - 50, 258)); // (reckoned: where he comes down is not known)
+    jump.mMeasured = true;
+    jump.mLandX = to - 75;
+    EXPECT_TRUE(BotCore::WaysAlike::Covers(map, jump, to - 50, 258));
+    EXPECT_FALSE(BotCore::WaysAlike::Covers(map, jump, to - 100, 258)); // (he was in the air over it)
+    EXPECT_FALSE(BotCore::WaysAlike::Covers(map, jump, to, 160)); // (on the floor above)
+    NavEdge walk;
+    walk.mFrom = map.NodeAt(565, 260, false);
+    walk.mTo = jump.mTo;
+    EXPECT_TRUE(BotCore::WaysAlike::Covers(map, walk, to, 260));
+    std::swap(walk.mFrom, walk.mTo);
+    EXPECT_FALSE(BotCore::WaysAlike::Covers(map, walk, to, 260)); // (away from it)
 }
 
 // A moving bomb that stands in a gap until a switch sets it going hangs on the lever of that switch: pulled, the bomb that stopped him is another
