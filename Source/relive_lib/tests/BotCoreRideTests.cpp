@@ -516,6 +516,38 @@ TEST(BotCoreRide, AJumpOfTwoIsOneRun)
     EXPECT_EQ(BotCore::RunJumpOf(jump, false).mX2, 0);
 }
 
+// Two mines with some cells between them: the map has the two jumps, and both as one run, which costs less. On foot his way is the two: the line of the one would jump once and run on into
+// what the second jump is for
+TEST(BotCoreRide, OnFootTwoJumpsAreTwoEdges)
+{
+    NavInput in;
+    in.mCamW = 1024;
+    in.mCamH = 480;
+    in.mLines.push_back(Line(250, 260, 610, 260, 0));
+    NavGraph plain;
+    plain.Build(in);
+    const auto x = [&plain](s32 at) { return plain.Nodes()[static_cast<std::size_t>(plain.NodeAt(at, 260, false))].mX; };
+    for (const s32 mine : {350, 500})
+    {
+        in.mFeatures.push_back(Feature(FeatureKind::eHazard, mine - 5, 240, mine + 5, 262));
+        MadeMove jump;
+        jump.mKind = MadeMove::Kind::eRunJump;
+        jump.mX = x(mine - 75);
+        jump.mTakeOff = x(mine - 50);
+        jump.mToX = jump.mLandX = x(mine + 75);
+        jump.mY = jump.mToY = jump.mLandY = 260;
+        jump.mTurns = 40;
+        in.mMade.push_back(jump);
+    }
+    in.mMeasured = true;
+    NavGraph map;
+    map.Build(in);
+    EXPECT_TRUE(std::any_of(map.Edges().begin(), map.Edges().end(), [](const NavEdge& edge) { return edge.mX2 != 0; }));
+    const std::vector<s32> way = BotCore::View(map).WayEdges(map.NodeAt(275, 260, false), map.NodeAt(575, 260, false), true);
+    const auto jumps = std::count_if(way.begin(), way.end(), [&map](s32 edge) { return map.Edges()[static_cast<std::size_t>(edge)].mKind == EdgeKind::eRunJump; });
+    EXPECT_EQ(jumps, 2);
+}
+
 // A way that would get off the beast and then hop a gap on his own feet rides over it instead: he gets off beyond it
 TEST(BotCoreRide, HeDoesNotGetOffTheBeastToJumpWhatItJumps)
 {
