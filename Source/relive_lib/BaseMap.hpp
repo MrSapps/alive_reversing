@@ -361,6 +361,8 @@ public:
     bool IsRestoring() const { return mRestoringObjects || mLoadingFromSave; }
     // The TLVs a restore found reset, which stay so (the ones the restore resets itself do not), see ResetThisVisit
     std::vector<const relive::Path_TLV*> mRestoredResetTlvs;
+    // The loaded TLVs an older save has no flags for
+    std::vector<const relive::Path_TLV*> mTlvsNotInTheSave;
     // The ids of the objects of the saved game in the order they were in: objects made and taken away while the save
     // is restored (the camera swapper) move the others, so the order is put back when that is done
     std::vector<Guid> mRestoreObjectOrder;

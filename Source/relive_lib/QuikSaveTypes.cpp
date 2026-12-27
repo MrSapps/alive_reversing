@@ -73,6 +73,7 @@ void BaseMap::RestoreQuicksaveBlyData(SerializedObjectData& pSaveData)
     mRestoredResetTlvs.clear();
     // (some of the original game's demo saves have more flags than are read here, so an exact match can't be asked for)
     std::vector<relive::Path_TLV*> tlvs = TlvsOfASave(*this);
+    mTlvsNotInTheSave.assign(tlvs.begin() + static_cast<std::ptrdiff_t>(std::min<std::size_t>(flagsTotal, tlvs.size())), tlvs.end());
     if (tlvs.size() > flagsTotal)
     {
         // A path is loaded that the save was made without, or it is of before the last ones were in it: they keep the flags they were loaded with

@@ -523,8 +523,13 @@ void BaseMap::MakeMissingTlvObjects(const std::vector<Guid>& savedIds)
 
         if (pFound)
         {
-            pFound->mTlvFlags.Set(relive::TlvFlags::eBit1_Created);
-            pFound->mTlvFlags.Set(relive::TlvFlags::eBit2_Destroyed);
+            // (one whose flags the save keeps as they were has them already: not "created" when a door reset the path's TLVs and the object lived on)
+            const bool keptAsSaved = pFound->mAttribute != relive::QuiksaveAttribute::eClearTlvFlags_1 && std::find(mTlvsNotInTheSave.begin(), mTlvsNotInTheSave.end(), pFound) == mTlvsNotInTheSave.end();
+            if (!keptAsSaved)
+            {
+                pFound->mTlvFlags.Set(relive::TlvFlags::eBit1_Created);
+                pFound->mTlvFlags.Set(relive::TlvFlags::eBit2_Destroyed);
+            }
             GetPath().mFactory.ConstructTLVObject(pFound, pFound->mId, relive::Factory::LoadMode::ConstructObject_0, GetResourceManager(), *this);
         }
     }
