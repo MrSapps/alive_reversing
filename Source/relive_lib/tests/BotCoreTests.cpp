@@ -3600,8 +3600,21 @@ TEST(BotCoreRunner, TheWayOnFromALeverIsPlayedOnWithThePullWhenAHunterIsWithHimT
     }
 }
 
-// The same lever, and the map has a way back from it: what ends him beyond it may only begin as he comes there, so he goes, and every moment is asked from there
-TEST(BotCoreRunner, WhereHeCanComeBackHeGoesToTheLeverAndAsksEveryMomentFromThere)
+enum class Second : u8 { eNone, eSameSwitch, eAnotherSwitch, eOfASlig };
+
+class FakeActionOf final : public FakeAction
+{
+public:
+    FakeActionOf(BotCore::Who who, std::string text, BotCore::Facts needs, BotCore::Facts changes, std::size_t length) : FakeAction(std::move(text), std::move(needs), std::move(changes), length), mWho(who) {}
+    BotCore::Who WhoDoes() const override { return mWho; }
+
+private:
+    BotCore::Who mWho;
+};
+
+// A lever he can walk back from, and the look sees the end of him beyond it, always; inTheWait: in the pull's own last wait, before any way on is asked. second: another action
+// that is on offer beside the pull. What the runner said until he sets out for the lever to ask from there, and at the end "he goes" when he did
+static std::string SaysAtALeverHeCanComeBackFrom(Second second, bool inTheWait = false)
 {
     Bot::NavInput in;
     in.mCamW = 1024;
@@ -3616,16 +3629,33 @@ TEST(BotCoreRunner, WhereHeCanComeBackHeGoesToTheLeverAndAsksEveryMomentFromTher
     BotCore::Runner runner(port, offers, [&](const BotCore::View&, BotCore::Offers& o) {
         o.Add<FakeGo>(place);
         o.Add<FakeAction>("Pull", BotCore::Facts{BotCore::In(BotCore::Who::Abe(), place)}, BotCore::Facts{switched}, 4u);
+        if (second != Second::eNone)
+        {
+            const BotCore::Who who = second == Second::eOfASlig ? BotCore::Who::Slig(9) : BotCore::Who::Abe();
+            o.Add<FakeActionOf>(who, "Off", BotCore::Facts{BotCore::In(BotCore::Who::Abe(), place), BotCore::SwitchIs(6, 0)}, BotCore::Facts{BotCore::SwitchIs(second == Second::eAnotherSwitch ? 8 : 5, 1)}, 5u);
+        }
     });
     runner.SetAfterwards([](const BotCore::View&) {
         return std::vector<BotCore::Runner::Wanted>{{BotCore::Rescued(7), [](const BotCore::View&, BotCore::Offers& o) { o.Add<FakeAction>("On", BotCore::Facts{}, BotCore::Facts{BotCore::Rescued(7)}, 2u); }}};
     });
-    bool alone = false; // the way there was asked with nothing after it
-    port.mRespond = [&alone](const Bot::Ask& ask, Bot::Answer& answer) {
+    bool alone = false; // the way there was asked with nothing after it: he goes
+    port.mRespond = [&alone, inTheWait](const Bot::Ask& ask, Bot::Answer& answer) {
         answer = Bot::Answer();
         answer.mVerdict = Bot::Verdict::ePass;
         answer.mStart = ask.mStarts.mFirst;
         alone = alone || !ask.mThen;
+        if (ask.mThen && inTheWait)
+        {
+            auto dies = std::make_shared<Bot::Answer>();
+            dies->mVerdict = Bot::Verdict::eNoWay;
+            Bot::Answer::Stop stop;
+            stop.mKind = Bot::StopKind::eAbeDead;
+            stop.mPrim = static_cast<s32>(ask.mThen->mLine.size()); // (the line is over: in the turns he is to stay unhurt after it)
+            dies->mStops.push_back(stop);
+            dies->mTried.push_back({0, false});
+            answer.mThenAnswer = dies;
+            return;
+        }
         if (!ask.mThen || !ask.mThen->mMakeThen)
         {
             return;
@@ -3651,15 +3681,56 @@ TEST(BotCoreRunner, WhereHeCanComeBackHeGoesToTheLeverAndAsksEveryMomentFromTher
     mud.mTalkCells = {map.NodeAt(500, 100, false)};
     view.Add(mud);
     view.SetTrue(BotCore::At(BotCore::Who::Abe(), map.NodeAt(300, 100, false)));
+    view.SetTrue(BotCore::SwitchIs(6, 0));
     view.Refresh();
     runner.Begin(view, {switched});
     for (int i = 0; i < 80 && !alone; i++)
     {
         runner.Step(view);
     }
-    EXPECT_TRUE(Logged(port, "Pull: to be asked again from where it is done"));
-    EXPECT_TRUE(alone);
-    EXPECT_FALSE(Logged(port, "never: Pull"));
+    std::string all;
+    std::for_each(port.mLogs.begin(), port.mLogs.end(), [&all](const std::string& line) { all += line.substr(0, 200) + "\n"; });
+    return all + (alone ? "he goes" : "");
+}
+
+// The same lever, and the map has a way back from it: what ends him beyond it may only begin as he comes there, so he goes, and every moment is asked from there
+TEST(BotCoreRunner, WhereHeCanComeBackHeGoesToTheLeverAndAsksEveryMomentFromThere)
+{
+    const std::string said = SaysAtALeverHeCanComeBackFrom(Second::eNone);
+    EXPECT_NE(said.find("Pull: to be asked again from where it is done"), std::string::npos) << said;
+    EXPECT_EQ(said.find("never: Pull"), std::string::npos) << said;
+    EXPECT_EQ(said.find("first the other action"), std::string::npos) << said;
+}
+
+// But when another action of his turns the same switch (a lock slapped and left at once), that one is asked before he walks to where the look saw the end of him: Mudanchee's
+// vault, path 5. When it fails too he goes there as before. One that turns another switch, or a Slig's, is no such action
+TEST(BotCoreRunner, TheOtherActionThatTurnsTheSwitchIsAskedBeforeHeWalksToHisEnd)
+{
+    const std::string said = SaysAtALeverHeCanComeBackFrom(Second::eSameSwitch);
+    const std::size_t first = said.find("Pull: the look saw his end there: first the other action that turns it");
+    ASSERT_NE(first, std::string::npos) << said;
+    const std::size_t off = said.find("> Off", first);
+    EXPECT_NE(off, std::string::npos) << said;
+    const std::size_t goes = said.find("Pull: to be asked again from where it is done");
+    EXPECT_TRUE(goes == std::string::npos || goes > off) << said;
+    for (const Second other : {Second::eAnotherSwitch, Second::eOfASlig})
+    {
+        const std::string alone = SaysAtALeverHeCanComeBackFrom(other);
+        EXPECT_EQ(alone.find("first the other action"), std::string::npos) << alone;
+        EXPECT_NE(alone.find("Pull: to be asked again from where it is done"), std::string::npos) << alone;
+    }
+}
+
+// The same where he dies in the wait at the end of the pull itself: alone he is sent there without a word, with the other action on offer that one is asked first
+TEST(BotCoreRunner, TheOtherActionIsAskedFirstToWhereTheLastWaitIsTheEndOfHim)
+{
+    const std::string alone = SaysAtALeverHeCanComeBackFrom(Second::eNone, true);
+    EXPECT_NE(alone.find("he goes"), std::string::npos) << alone;
+    EXPECT_EQ(alone.find("first the other action"), std::string::npos) << alone;
+    const std::string said = SaysAtALeverHeCanComeBackFrom(Second::eSameSwitch, true);
+    const std::size_t first = said.find("Pull: the look saw his end there: first the other action that turns it");
+    ASSERT_NE(first, std::string::npos) << said;
+    EXPECT_NE(said.find("> Off", first), std::string::npos) << said;
 }
 
 // But one who had him there and who can be fed is fed first: he does not go to the lever with nothing in his hands

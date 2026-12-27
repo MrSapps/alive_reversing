@@ -133,4 +133,33 @@ void Runner::StrikeOutTheFirst(const Action& next, const Bot::Answer& then)
     }
 }
 
+void Runner::AskAgainWhereItIsDone(const Action& action)
+{
+    mSafeEnds.insert({action.Text(), mChainCell});
+    mAsk.Log("[core] " + action.Text() + ": to be asked again from where it is done");
+}
+
+// The look saw the end of him where this switch is turned, and he would walk there all the same to ask it again in hand. When the offers hold another action of
+// his that turns the same switch and has no never yet (a lock that is slapped and left at once), that one is asked first: this one gets its early never, once.
+// When that leaves no plan it is let go (LiftEarlyNevers) and he walks there as before
+bool Runner::AnotherTurnsItFirst(const Action& action, const Bot::Answer& then, const View& view)
+{
+    const Facts turns = action.Changes();
+    const auto other = [&](const std::unique_ptr<Action>& offer) {
+        const Facts changes = offer->Changes();
+        const bool same = std::any_of(turns.begin(), turns.end(), [&changes](const Fact& fact) { return KindOf(fact) == FactKind::eSwitch && std::find(changes.begin(), changes.end(), fact) != changes.end(); });
+        const bool said = std::any_of(mNevers.begin(), mNevers.end(), [&offer](const Never& never) { return never.mAction == offer->Text(); });
+        return offer.get() != &action && offer->WhoDoes() == action.WhoDoes() && same && !said;
+    };
+    if (mNothingToChange.count(action.Text()) != 0 || std::none_of(mOffers.All().begin(), mOffers.All().end(), other))
+    {
+        return false;
+    }
+    NoteStoppers(then, view);
+    NoteTried(action);
+    mAsk.Log("[core] " + action.Text() + ": the look saw his end there: first the other action that turns it");
+    SayNever(action, then, true);
+    return true;
+}
+
 } // namespace BotCore

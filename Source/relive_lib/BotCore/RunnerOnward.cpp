@@ -203,9 +203,8 @@ void Runner::WayOnFailed(const Bot::Answer& then, const View& view, s32 start)
     {
         // (its clock may begin only as he comes there: he goes, no harm came to him where that line ends and he can come back, if only by the lift that brought
         // him, and every moment is asked from there)
-        mSafeEnds.insert({action.Text(), mChainCell});
         mLater = 0;
-        mAsk.Log("[core] " + action.Text() + ": to be asked again from where it is done");
+        AnotherTurnsItFirst(action, then, view) ? void() : AskAgainWhereItIsDone(action);
         return;
     }
     if (harmed && DoesItOtherwise(action, view))
@@ -250,7 +249,8 @@ void Runner::ChainFailed(const Bot::Answer& then, const View& view, s32 start)
     const Action& next = *mChainAction;
     if (next.WhoDoes() == mChainWho && DiedInTheLastWait(next, then, mChainLine))
     {
-        mSafeEnds.insert({next.Text(), mChainCell}); // (it is asked in hand from there, where it can be asked without that wait)
+        // (it is asked in hand from there, where it can be asked without that wait; but first the other action that turns it, if there is one)
+        AnotherTurnsItFirst(next, then, view) ? void() : void(mSafeEnds.insert({next.Text(), mChainCell}));
         return;
     }
     mAsk.Log("[core] the line passed, but " + next.Text() + " fails from its end (cell " + std::to_string(mChainCell) + "): verdict " + std::to_string(static_cast<s32>(then.mVerdict)) + ", " + std::to_string(then.mTried.size()) + " tried; nothing was played");
