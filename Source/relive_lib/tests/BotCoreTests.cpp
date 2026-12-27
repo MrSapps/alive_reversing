@@ -7436,6 +7436,62 @@ TEST(BotCoreRunner, WhatOnlyMakesRoomIsNoWayOn)
     }
 }
 
+// A Scrab that was run off stands on the same screen as before: the way it stood in is asked again all the same, once
+TEST(BotCoreRunner, WhatACreatureStoodInTheWayOfIsAskedAgainWhenItWasMovedOff)
+{
+    class FakeMove final : public FakeAction
+    {
+    public:
+        explicit FakeMove(BotCore::Facts changes) : FakeAction("Move it off", {}, std::move(changes), 3u) {}
+        bool MovesItOff() const override { return true; }
+    };
+    for (const bool helps : {true, false})
+    {
+        Bot::NavGraph map;
+        TablePort port;
+        BotCore::Offers offers;
+        const Guid scrab = Guid::NewGuid();
+        BotCore::Runner runner(port, offers, [&scrab](const BotCore::View&, BotCore::Offers& o) {
+            o.Add<FakeAction>("Go", BotCore::Facts{}, BotCore::Facts{BotCore::Rescued(7)}, 2u);
+            o.Add<FakeMove>(BotCore::Facts{BotCore::Changed(BotCore::NumberOfGuid(scrab))});
+        });
+        port.mKeyOf = [](const Guid&) { return 5u; }; // (where it is on the screen is no part of it)
+        BotCore::View view(map);
+        view.PretendAt(BotCore::Who::Abe(), 5);
+        s32 moves = 0;
+        port.mRespond = [&](const Bot::Ask& ask, Bot::Answer& answer) {
+            answer = Bot::Answer();
+            const bool goes = ask.mLine.size() == 2;
+            const bool stopped = goes && !(moves > 0 && helps);
+            moves += goes ? 0 : 1;
+            answer.mVerdict = stopped ? Bot::Verdict::eNoWay : Bot::Verdict::ePass;
+            answer.mStart = ask.mStarts.mFirst;
+            goes && !stopped ? view.SetTrue(BotCore::Rescued(7)) : void();
+            Bot::Answer::Stop stop;
+            stop.mKind = Bot::StopKind::eAbeDead;
+            stop.mBy = ReliveTypes::eScrab;
+            stop.mById = scrab;
+            stop.mByTlv = scrab;
+            stop.mPrim = 1;
+            for (s32 start = ask.mStarts.mFirst; stopped && start <= ask.mStarts.mLast; start += ask.mStarts.mCoarse)
+            {
+                stop.mStart = start;
+                stop.mFrame = start + 30;
+                answer.mStops.push_back(stop);
+                answer.mTried.push_back({start, false});
+            }
+        };
+        runner.Begin(view, {BotCore::Rescued(7)});
+        BotCore::Turn turn = BotCore::Turn::eAsking;
+        for (int i = 0; i < 900 && turn != BotCore::Turn::eStuck && turn != BotCore::Turn::eDone; i++)
+        {
+            turn = runner.Step(view);
+        }
+        EXPECT_EQ(turn, helps ? BotCore::Turn::eDone : BotCore::Turn::eStuck) << port.Said();
+        EXPECT_EQ(moves, 1);
+    }
+}
+
 // The first way out has no plan where he comes in. On the way to the second he comes down where there is no way back from, and it fails there: the first is tried from there
 // before he is stuck (Mudanchee's fourth vault: through the door of the first half, given up for the second half's lever that he had no way to before it)
 TEST(BotCoreOwner, AWayOutGivenUpWhereHeCanNotGetBackToIsTriedAgain)

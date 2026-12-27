@@ -111,6 +111,8 @@ public:
     virtual bool SpendsTheLast() const { return false; }
     // It makes room for what comes after it, and he stands where he stood: alone it is no way on from there
     virtual bool OnlyMakesRoom() const { return false; }
+    // The creature it changes stands elsewhere after it, and may be on the same screen and about the same: nothing but where it is tells
+    virtual bool MovesItOff() const { return false; }
     // It is about what is where he is now (what lies there): a no to it holds on the screen it was said on, as a no to a way does
     virtual bool IsOfHisScreen() const
     {

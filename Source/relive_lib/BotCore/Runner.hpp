@@ -173,7 +173,7 @@ private:
     bool AfterACloserLook(const Action& action, const View& view, const Bot::Answer& answer);
     Bot::Starts CloseStarts() const;
     bool StandsTillItEnds(const Action& action, const Bot::Answer& answer);
-    void NoteOfNoUse(const Action& done, const View& view); void LiftNoUse(); // (RunnerNoUse.cpp)
+    void NoteOfNoUse(const Action& done, const View& view); void LiftNoUse(); void AskAgainPastWhoWasMoved(const Action& done, const View& view); std::set<std::pair<std::string, Cell>> mMovedOff; // (RunnerNoUse.cpp; what moved one off from where, once each)
     bool OnlyForWhatItMoves(const Facts& seen) const;
     std::map<std::string, std::vector<Never::Stopper>> mNoUse; std::map<std::string, s32> mDoneForNothing; // what was of no use, and whom it was to change; how often it was done for something that was as before after it
     std::string PlansText() const;

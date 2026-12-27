@@ -65,6 +65,7 @@ bool Runner::VerifyPassedLine(const View& view, Turn& turn)
     }
     mReplans = 0; // (he gets on: the plans are counted from the last step that was played, the steps by themselves)
     NoteOfNoUse(done, view);
+    AskAgainPastWhoWasMoved(done, view);
     KeepWhatHeCameFor(mNevers, StillToCome(), view.CellOf(Who::Abe()));
     // (a guess about a way, made from the first widths on another screen, was about that moment: back there it is asked anew)
     const std::vector<Never> holding = HoldingFrom(view, mNevers);

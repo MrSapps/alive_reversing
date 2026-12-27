@@ -60,4 +60,20 @@ void Runner::LiftNoUse()
     }
 }
 
+// He ran a Scrab to the far side, or shut a gate on it, and it is on the same screen in the same mood: by its key nothing has changed, and what it stood in the way of would never be
+// asked again (Mudanchee's fourth vault: the gate was shut on it, and he had "no plan"). Once from each place: when it fails again the never is one like any other
+void Runner::AskAgainPastWhoWasMoved(const Action& done, const View& view)
+{
+    if (!done.MovesItOff() || !mMovedOff.insert({done.Text(), view.CellOf(Who::Abe())}).second)
+    {
+        return;
+    }
+    const Facts changes = done.Changes();
+    mNevers.erase(std::remove_if(mNevers.begin(), mNevers.end(), [&](const Never& never) {
+        const bool over = std::any_of(never.mStoppers.begin(), never.mStoppers.end(), [&changes](const Never::Stopper& stopper) { return std::find(changes.begin(), changes.end(), Changed(NumberOfGuid(stopper.mTlv))) != changes.end(); });
+        over ? mAsk.Log("[core] the never of " + never.mAction + " is over: who stood in its way was moved off") : void();
+        return over;
+    }), mNevers.end());
+}
+
 } // namespace BotCore

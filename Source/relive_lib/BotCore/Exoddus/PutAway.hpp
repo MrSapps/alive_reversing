@@ -19,6 +19,7 @@ public:
     Facts ComesLater() const override { return mPull.ComesLater(); }
     Lines Do(const View& view) const override;
     s32 Cost(const Bot::NavGraph& map) const override;
+    bool MovesItOff() const override { return true; }
     bool IsAMatterOfWhen() const override { return true; } // (it goes about, and may be off his screen before he has it)
     Tried WhatItTries() const override { return Tried::eCell; }
     std::string Text() const override { return "Put hunter#" + std::to_string(mBeast) + " away by lever#" + std::to_string(mLever.mId); }
