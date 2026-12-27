@@ -128,9 +128,12 @@ std::shared_ptr<Bot::Ask> WayOn::Next(const Bot::Answer* answer)
                     mSaid = by;
                     mPort->Say("[core] a way on from there: " + by);
                 }
+                mLine = ask->mLine;
                 return ask;
             }
         }
+        const JumpedThings jumped = mRunner->WhatHeJumped();
+        mJumped.insert(jumped.begin(), jumped.end());
         mRunner.reset(); // (it is stuck: what is wanted after that)
         mAt++;
     }

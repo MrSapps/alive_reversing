@@ -3488,6 +3488,81 @@ TEST(BotCoreWayOn, WhatWasJustDoneIsNoWayOn)
     }
 }
 
+// It goes along one edge of the map
+class FakeWay final : public FakeAction
+{
+public:
+    FakeWay(std::string text, BotCore::Facts changes, s32 edge) : FakeAction(std::move(text), {}, std::move(changes), 1), mEdge(edge) {}
+    BotCore::Lines Do(const BotCore::View&) const override { return {{BotCore::Step::Edge(mEdge)}}; }
+
+private:
+    s32 mEdge;
+};
+
+// A lever wakes a Slog, and the way on from there hops over a mine: the Slog has him at every start, nobody dies on the mine. With nothing else to do about the Slog the
+// mine is what the never is about too, and the plan begins with it; when something draws the Slog off, that is the plan, and the mine is not named
+TEST(BotCoreRunner, ANeverNamesTheMineItsWayHopsOver)
+{
+    Bot::NavInput in;
+    in.mLines.push_back(Line(250, 110, 610, 110, 0));
+    Bot::NavFeature mine = Feature(Bot::FeatureKind::eHazard, 400, 90, 424, 114);
+    mine.mSwitch = Bot::World::HazardSwitch(400u);
+    mine.mGuid = Guid::NewGuid();
+    in.mFeatures.push_back(mine);
+    Bot::NavGraph map;
+    map.Build(in);
+    const auto x = [&map](s32 cell) { return map.Nodes()[static_cast<std::size_t>(cell)].mX; };
+    const auto over = std::find_if(map.Edges().begin(), map.Edges().end(), [&x](const Bot::NavEdge& e) { return e.mKind == Bot::EdgeKind::eHop && x(e.mFrom) < 390 && x(e.mTo) > 425; });
+    ASSERT_NE(over, map.Edges().end());
+    const s32 edge = static_cast<s32>(over - map.Edges().begin());
+    const Guid slog = Guid::NewGuid();
+    const BotCore::Fact switched = BotCore::SwitchIs(5, 1);
+    for (const bool drawnOff : {false, true})
+    {
+        LookingPort port(map);
+        BotCore::Offers offers;
+        BotCore::Runner runner(port, offers, [&](const BotCore::View&, BotCore::Offers& o) {
+            o.Add<FakeAction>("Pull", BotCore::Facts{}, BotCore::Facts{switched}, 4u);
+            o.Add<FakeAction>("Defuse", BotCore::Facts{}, BotCore::Facts{BotCore::Changed(BotCore::NumberOfGuid(mine.mGuid))}, 3u);
+            drawnOff ? o.Add<FakeAction>("Draw off", BotCore::Facts{}, BotCore::Facts{BotCore::Changed(BotCore::NumberOfGuid(slog))}, 3u) : void();
+        });
+        runner.SetAfterwards([edge](const BotCore::View&) {
+            return std::vector<BotCore::Runner::Wanted>{{BotCore::Rescued(7), [edge](const BotCore::View&, BotCore::Offers& o) { o.Add<FakeWay>("On", BotCore::Facts{BotCore::Rescued(7)}, edge); }}};
+        });
+        port.mRespond = [&](const Bot::Ask& ask, Bot::Answer& answer) {
+            answer = Bot::Answer();
+            answer.mVerdict = Bot::Verdict::ePass;
+            Bot::Answer::Stop stop;
+            stop.mKind = Bot::StopKind::eAbeDead;
+            stop.mBy = ReliveTypes::eSlog;
+            stop.mById = slog;
+            stop.mByTlv = slog;
+            std::shared_ptr<Bot::Ask> then = ask.mMakeThen ? ask.mMakeThen(nullptr) : nullptr;
+            answer.mThenAnswer = then ? std::make_shared<Bot::Answer>() : nullptr;
+            for (int asks = 0; then && asks < 400; asks++)
+            {
+                answer.mThenAnswer->mVerdict = Bot::Verdict::eNoWay;
+                answer.mThenAnswer->mStops = {stop};
+                answer.mThenAnswer->mTried = {{0, false}};
+                answer.mThenAnswer->mNever.mKey = port.mKey;
+                then = ask.mMakeThen(answer.mThenAnswer.get());
+            }
+        };
+        BotCore::View view(map);
+        view.PretendAt(BotCore::Who::Abe(), 5);
+        runner.Begin(view, {switched});
+        const auto planned = [&port](const std::string& first) { return Logged(port, "plan: " + first + " > Pull"); };
+        for (int i = 0; i < 60 && !planned("Defuse") && !planned("Draw off"); i++)
+        {
+            runner.Step(view);
+        }
+        EXPECT_EQ(planned("Defuse"), !drawnOff) << port.Said();
+        EXPECT_EQ(planned("Draw off"), drawnOff) << port.Said();
+        ASSERT_EQ(runner.Nevers().size(), 1u);
+        EXPECT_EQ(runner.Nevers()[0].mStoppers.size(), drawnOff ? 1u : 2u);
+    }
+}
+
 // He is stranded after a switch and no answer names who it was: the game may have something dead without an id, and that is not him. The never holds, he does not
 // plan the same pull again without end
 TEST(BotCoreRunner, ANeverThatNamesNobodyIsNotOverForADeadThingWithoutAnId)

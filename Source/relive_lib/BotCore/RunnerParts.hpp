@@ -2,6 +2,7 @@
 
 #include "Plan.hpp"
 #include <algorithm>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -9,6 +10,8 @@
 namespace BotCore {
 
 class Action;
+
+using JumpedThings = std::map<s32, Never::Stopper>; // things of the map that can be got rid of (their features), as what a never would be about
 
 // An edge of the map a try died in, and what stopped it there; in force once a whole way with it has failed (RunnerWays.cpp)
 struct DearEdge final

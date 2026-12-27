@@ -116,7 +116,7 @@ void Runner::Absorb(const Bot::Answer& answer, const View& view)
             }
             if (answer.mThenAnswer)
             {
-                mAsk.Log("[core] the next action passes from the end of this line (" + std::to_string(answer.mThenAnswer->mTried.size()) + " tried): the line is played");
+                mAsk.Log("[core] the next action passes from the end of this line (" + std::to_string(answer.mThenAnswer->mTried.size()) + " tried): the line is played" + (mWayOn ? ", then" + LineText(mWayOn->LastLine()) : std::string()));
             }
             mProven = !answer.mThenAnswer ? "" : mFromStop.mAction ? mFromStop.mAction->Text() : mChainAction ? mChainAction->Text() : "";
             mProvenAt = answer.mThenAnswer ? answer.mThenAnswer->mStart : 0;

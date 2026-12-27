@@ -263,6 +263,12 @@ Never Runner::MakeNever(const Action& action, const Bot::Answer& answer) const
         stopper.mObject = answer.mNever.mKey;
         never.mStoppers.push_back(stopper);
     }
+    const auto jumped = mJumped.find(never.mAction);
+    for (const auto& thing : jumped == mJumped.end() ? JumpedThings() : jumped->second)
+    {
+        never.mJumped.push_back(thing.second);
+        never.mJumped.back().mKey = KeyOf(thing.second);
+    }
     std::vector<Guid> guids;
     std::transform(never.mStoppers.begin(), never.mStoppers.end(), std::back_inserter(guids), [](const Never::Stopper& stopper) { return stopper.mTlv; });
     never.mStopperId = NumberOfGuids(guids);

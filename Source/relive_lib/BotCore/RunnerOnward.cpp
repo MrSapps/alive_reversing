@@ -169,8 +169,7 @@ bool Runner::DoesItOtherwise(const Action& action, const View& view)
     {
         return false;
     }
-    mLater = 0;
-    mMoments = 0;
+    mLater = mMoments = 0;
     way ? mAsk.Log("[core] " + action.Text() + ": another way of it") : void();
     return true;
 }
@@ -245,6 +244,7 @@ void Runner::ChainFailed(const Bot::Answer& then, const View& view, s32 start)
 {
     if (mWayOn)
     {
+        mJumped[mChainAction ? mChainAction->Text() : InHand()].insert(mWayOn->Jumped().begin(), mWayOn->Jumped().end());
         WayOnFailed(then, view, start);
         return;
     }

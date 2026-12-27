@@ -84,7 +84,7 @@ public:
         std::vector<Never::Stopper> mStoppers = {}; // (or one of these is gone for good)
         bool mGuess = false; // only another level is looked at first: over when that leaves no plan
     };
-    const std::vector<Bar>& Barred() const { return mBarred; }
+    const std::vector<Bar>& Barred() const { return mBarred; } JumpedThings WhatHeJumped() const; // (under the jumps of all its ways that failed)
 private:
     bool BarThisCell(const Action& action, const View& view);
     bool BarThisFloor(const Action& action, const View& view, Cell from = -1, bool wholeLevel = false); // (wholeLevel: on every screen, not on his alone)
@@ -179,7 +179,7 @@ private:
     std::string PlansText() const;
     std::vector<Bot::LineStep> AskLineOf(const View& view, const Action& action, std::size_t variant);
     void LogAsk(const View& view, const Action& action);
-    void LogAnswer(const Bot::Answer& answer);
+    void LogAnswer(const Bot::Answer& answer); static std::string LineText(const std::vector<Bot::LineStep>& line);
     void LogTrace(const std::vector<Bot::Answer::TraceRow>& trace, const std::string& what);
     void LogKindTraces(const Bot::Answer& answer, bool firstIsShown);
     Facts KeepsOf(const View& view, const Action& action) const;
@@ -194,7 +194,7 @@ private:
     void AskOrPlanAgain(const View& view, const Action& action);
     bool LiftEarlyNevers();
     void NoteStoppers(const Bot::Answer& answer, const View& view); void NoteTheScreenOfItsSlig(const Action& action, const View& view); void NoteTheRow(const View& view);
-    void NoteWhatLiesBeyond(const View& view);
+    void NoteWhatLiesBeyond(const View& view); void NoteWhatHeJumps(const Action& action, const View& view); void PlanWithoutWhatHeJumps(const View& view);
     static std::vector<Guid> Beyond(const Never& never, const Action& action, const View& view);
     void NoteBrokenWishes(const Bot::Answer& answer);
     u64 KeyOf(const Never::Stopper& stopper) const { return KeyOf(mAsk, stopper); }
@@ -269,7 +269,7 @@ private:
     std::vector<Bot::Answer::Stop> mWayOnEnds; // how the last question of the way on ended at the moment before
     std::vector<Bot::LineStep> mLastLine;
     std::vector<Bot::LineStep> mChainLine; // the line of the next action asked from the end of the one under way
-    const Action* mChainAction = nullptr; // the next action asked from the end of the line under way (Put), and the cell that line ends in
+    std::map<std::string, JumpedThings> mJumped; const Action* mChainAction = nullptr; // (an action -> what NoteWhatHeJumps found for it and for the ways on from its end) the next action asked from the end of the line under way (Put), and the cell that line ends in
     Cell mChainCell = -1;
     std::unique_ptr<WayOn> mWayOn; // the search for a way on from the end of the line under way (a switch is turned)
     FromAStop mFromStop; // the look at what comes after a stop, while its ask is out

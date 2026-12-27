@@ -107,6 +107,7 @@ void Runner::Replan(const View& view)
     {
         MakePlan(view, true);
     }
+    PlanWithoutWhatHeJumps(view);
     mPlan.mFound = mPlan.mFound && !(mOnlyAWish && mCount.mNevers > 0);
     mHavePlan = mPlan.mFound;
     mAt = 0;
@@ -273,6 +274,7 @@ void Runner::BeginStep()
     mEndsBeforeTheWait = false;
     mNearest.clear();
     mCloseUp = -1;
+    mAsk.OnlyLooks() ? void() : mJumped.clear();
     mKinds.clear();
     if (mHavePlan && mAt < mPlan.mSteps.size())
     {

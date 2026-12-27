@@ -159,6 +159,7 @@ void Runner::GiveUpLine(const View& view, const Bot::Answer& answer)
     const Bot::Answer& said = stood ? *stood : answer; // (ducked was no better: it is the stand's answer that says what stopped him)
     NoteDyingEdges(action, view, said);
     NoteLandings(action, view, said);
+    NoteWhatHeJumps(action, view);
     if (mCloseUp >= 0)
     {
         NoteTheRow(view); // (its never may come now)
