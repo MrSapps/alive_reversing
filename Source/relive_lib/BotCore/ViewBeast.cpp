@@ -27,6 +27,38 @@ static bool HasCome(const Bot::World& world, const Bot::AbeState& abe, const Bot
     return world.mMount.mLive && world.mMount.mPath == map.Input().mPath && (abe.mRiding || CellOfBeast(world, map) >= 0);
 }
 
+// The beast could carry him to that cell, and from there on foot some way out of the path only lacks the beast. (A way out is two in the map, that of who walks and that
+// of who rides: only where neither can be had from there does it want the beast)
+static bool WouldMissIt(const View& view, Cell rides, Cell to)
+{
+    const Bot::NavGraph& map = view.Map();
+    if (map.Nodes()[static_cast<std::size_t>(to)].mRide || view.WayEdges(rides, to).empty())
+    {
+        return false;
+    }
+    std::map<s32, std::vector<Cell>> outs; // by the thing in the path the way out is
+    for (std::size_t i = 0; i < map.Exits().size(); i++)
+    {
+        const std::vector<Cell> cells = view.CellsOf({PlaceKind::eExit, static_cast<u32>(i)});
+        std::vector<Cell>& out = outs[map.Exits()[i].mFeature];
+        out.insert(out.end(), cells.begin(), cells.end());
+    }
+    return std::any_of(outs.begin(), outs.end(), [&view, to](const std::pair<const s32, std::vector<Cell>>& out) { return view.WayWantsTheBeast(to, out.second); });
+}
+
+void Beast::AgainOnFoot(const View& view, Cell from, std::vector<std::pair<s32, Cell>>& ways)
+{
+    const std::size_t all = from >= 0 && view.Map().Nodes()[static_cast<std::size_t>(from)].mRide ? ways.size() : 0;
+    for (std::size_t i = 0; i < all; i++)
+    {
+        const std::pair<s32, Cell> way = ways[i];
+        if (WouldMissIt(view, from, way.second))
+        {
+            ways.push_back(way);
+        }
+    }
+}
+
 bool Beast::ComesTo(const Bot::NavGraph& map, Cell cell) const
 {
     if (mCell < 0 || cell < 0)

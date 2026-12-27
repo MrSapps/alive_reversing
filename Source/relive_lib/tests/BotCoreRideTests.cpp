@@ -293,6 +293,53 @@ TEST(BotCoreRide, ASneakIsOnFoot)
     EXPECT_TRUE(view.WayEdges(riding, map.Nodes()[static_cast<std::size_t>(to)].mTwin, false, true).empty());
 }
 
+// Riding, he can also get off and sneak to the place. Where the way out beyond it is a jump only the beast makes, the cells come once more behind all
+// the others: ridden to first, and on foot after those, not left out (Paramonia, path 8: it came first, and the beast stayed behind); where he can walk out from there it is asked in its turn
+TEST(BotCoreRide, OnFootComesLastWhereTheWayOutWantsTheBeast)
+{
+    for (const bool wants : {false, true})
+    {
+        NavInput in = FloorsWithABeast();
+        in.mLines.clear();
+        in.mLines.push_back(Line(250, 260, 1400, 260, 0));
+        in.mLines.push_back(Line(wants ? 1510 : 1400, 260, 1690, 260, 0)); // (a gap that only the beast's run jump gets him over)
+        NavFeature out = Feature(FeatureKind::ePathExit, 1630, 196, 1662, 260);
+        out.mDestLevel = 1;
+        out.mDestPath = 4;
+        in.mFeatures.push_back(out);
+        NavGraph map;
+        map.Build(in);
+        AbeState abe = AbeAt(290, 260);
+        abe.mRiding = true;
+        World world;
+        world.mMount = BeastAt(290, 260);
+        BotCore::View view(world, abe, map);
+        const BotCore::Cell there = map.NodeAt(590, 260, false);
+        ASSERT_GE(there, 0);
+        std::vector<BotCore::Cell> outs; // (the way out of who walks and that of who rides)
+        for (u32 i = 0; i < map.Exits().size(); i++)
+        {
+            const std::vector<BotCore::Cell> cells = view.CellsOf({BotCore::PlaceKind::eExit, i});
+            outs.insert(outs.end(), cells.begin(), cells.end());
+        }
+        EXPECT_EQ(map.Exits().size(), 2u);
+        EXPECT_EQ(view.WayWantsTheBeast(there, outs), wants);
+        BotCore::Lever lever;
+        lever.mId = 3;
+        lever.mStands.push_back({there, true});
+        view.Add(lever);
+        const BotCore::Go go(BotCore::Who::Abe(), {BotCore::PlaceKind::eLeverStand, 3});
+        const BotCore::Lines lines = go.Do(view);
+        ASSERT_EQ(lines.size(), wants ? 8u : 4u);
+        for (std::size_t i = 0; i < lines.size(); i++)
+        {
+            EXPECT_EQ(go.EndCell(view, i), there); // (what a line has to do is told by its number: the second four are of the same cell)
+        }
+        const BotCore::Line& sneak = lines[lines.size() - 2];
+        EXPECT_TRUE(std::any_of(sneak.begin(), sneak.end(), [&map](const BotCore::Step& step) { return step.mKind == BotCore::Step::Kind::eEdge && map.Edges()[static_cast<std::size_t>(step.mEdge)].mKind == EdgeKind::eDismount; }));
+    }
+}
+
 // Out of a path he takes the beast along when it can come, though on foot it is shorter; with no beast here he walks out
 TEST(BotCoreRide, HeLeavesAPathOnTheBeast)
 {

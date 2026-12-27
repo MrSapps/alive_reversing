@@ -2,10 +2,13 @@
 
 #include "Facts.hpp"
 #include "../Bot/NavGraph.hpp"
+#include <utility>
 #include <vector>
 
 // What the View holds of the beast he rides (AO's Elum).
 namespace BotCore {
+
+class View;
 
 struct Beast final
 {
@@ -16,6 +19,8 @@ struct Beast final
     std::vector<Cell> Stands() const { return mOnRails && mCell >= 0 ? std::vector<Cell>{mCell} : std::vector<Cell>(); }
     // Whether it comes to a cell by itself when he calls it: along the floor it stands on and down off its ends (a lift it rides only with him on the platform)
     bool ComesTo(const Bot::NavGraph& map, Cell cell) const;
+    // Riding: the ways to where he would miss it come once more behind the others, for his own feet
+    static void AgainOnFoot(const View& view, Cell from, std::vector<std::pair<s32, Cell>>& ways);
     mutable std::vector<bool> mComes; // by cell, worked out once for where it stands
     mutable Cell mComesFrom = -1;
     // The bells of the path that bring a beast, while the game has none (BellHammer)

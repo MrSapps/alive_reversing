@@ -192,6 +192,7 @@ std::vector<std::pair<s32, Cell>> Go::WaysFrom(const View& view) const
             chosen.push_back(ways[i]);
         }
     }
+    Beast::AgainOnFoot(view, from, chosen);
     return chosen;
 }
 
@@ -225,10 +226,10 @@ static std::vector<s32> OffAndOnFoot(const View& view, Cell from, Cell to)
     return best;
 }
 
-// A sneak and a roll are his own: by those the way is on foot where there is one (off the beast first), and the ridden way else
-static std::vector<s32> WayBy(const View& view, Cell from, Cell to, Bot::Gait gait)
+// A sneak and a roll are his own: by those the way is on foot where there is one (off the beast first, unless he stays on it), and the ridden way else
+static std::vector<s32> WayBy(const View& view, Cell from, Cell to, Bot::Gait gait, bool staysOn)
 {
-    const bool own = gait == Bot::Gait::eSneak || gait == Bot::Gait::eRoll;
+    const bool own = !staysOn && (gait == Bot::Gait::eSneak || gait == Bot::Gait::eRoll);
     std::vector<s32> onFoot = own ? view.WayEdges(from, to, false, true) : std::vector<s32>();
     onFoot = own && onFoot.empty() ? OffAndOnFoot(view, from, to) : onFoot;
     return onFoot.empty() ? view.WayEdges(from, to, gait == Bot::Gait::eRun) : onFoot;
@@ -240,14 +241,16 @@ Lines Go::Do(const View& view) const
     const std::vector<std::pair<s32, Cell>> ways = WaysFrom(view);
     // Each cell the four ways, a run first (the fewest frames), then a walk, a sneak, a roll: a sneak may pass where a run is heard
     Lines lines;
-    for (const auto& way : ways)
+    for (std::size_t w = 0; w < ways.size(); w++)
     {
+        const auto& way = ways[w];
+        const bool staysOn = std::find(ways.begin() + static_cast<std::ptrdiff_t>(w) + 1, ways.end(), way) != ways.end(); // (it comes once more, on foot)
         for (std::size_t g = 0; g < GaitsPerWay(); g++)
         {
             const bool run = kGaits[g] == Bot::Gait::eRun;
             // (a stop that has a ledge to hang from: he waits hanging from it)
             const std::vector<s32> toLedge = WaitsThere() && mWho.mKind == Who::Kind::eAbe && way.second != from ? Hang::WayTo(view, from, way.second, run) : std::vector<s32>();
-            lines.push_back(WayLine(view.Map(), mWho.mKind == Who::Kind::eSlig ? view.SligsWay(from, way.second) : toLedge.empty() ? WayBy(view, from, way.second, kGaits[g]) : toLedge, kGaits[g], [&view](u32 portal) { return view.IsTrue(PortalOpen(portal)); }));
+            lines.push_back(WayLine(view.Map(), mWho.mKind == Who::Kind::eSlig ? view.SligsWay(from, way.second) : toLedge.empty() ? WayBy(view, from, way.second, kGaits[g], staysOn) : toLedge, kGaits[g], [&view](u32 portal) { return view.IsTrue(PortalOpen(portal)); }));
             if (!toLedge.empty() && !lines.back().empty() && lines.back().back().mKind == Step::Kind::eEdge)
             {
                 lines.back().back().mHangs = true;
