@@ -1,15 +1,20 @@
 #!/usr/bin/env python3
 """bake_moves.py <work folder of probe_moves.py> <out.inc>: the table of what the game did with each hop, step off a floor and running jump from each cell of
-every path, as Bot/World/MovesTable.cpp takes it in. The first line of a path: path <level>/<path> <hash of what lies where in it>. Then a line for all the
-moves that end alike: <h|o|r><l|r><f|b> <y> <take-off, from where he stands> <s: stands, p: pulls himself up, d: dies, u: no end of it was seen>
-[<x> <y>, from where he stands, <f|b> <turns>] : <x>[*<cells one after the other>]..."""
+every path, with the climbs that lead somewhere, a turn round and some cells of each gait, as Bot/World/MovesTable.cpp takes it in.
+The first line of a path: path <level>/<path> <hash of what lies where in it>. Then a line for all the moves that end alike:
+<h: hop, o: step off, r: running jump, u: up, d: down, t: turn, n: run, w: walk, s: sneak><l|r><f|b> <y> <take-off (of a gait: where he goes), from where he stands>
+<s: stands, p: pulls himself up, d: dies, u: no end of it was seen> [<x> <y>, from where he stands, <f|b> <turns>[ <x> <y>: where he came down, when he stood elsewhere]]
+: <x>[*<cells one after the other>]..."""
 import glob
 import os
 import re
 import sys
 
-MOVE = re.compile(r"(hop|off|runjump) (left|right) (-?\d+),(-?\d+) (half|full) -> ([a-z ]+?) (-?\d+),(-?\d+) (half|full) turns (\d+) takes off (-?\d+)$")
+MOVE = re.compile(r"(\w+) (left|right) (-?\d+),(-?\d+) (half|full) -> ([a-z ]+?) (-?\d+),(-?\d+) (half|full) turns (\d+) takes off (-?\d+)(?: lands (-?\d+),(-?\d+))?$")
+KINDS = {"hop": "h", "off": "o", "runjump": "r", "up": "u", "down": "d", "turn": "t", "run": "n", "walk": "w", "sneak": "s"}
 ENDS = {"stands": "s", "pulls up": "p", "dies": "d"}
+GAITS = ("turn", "run", "walk", "sneak")
+CLIMB = 20  # so far up or down it was a climb: a key held where there is nothing to climb leaves him where he is
 SCALE = {"half": "b", "full": "f"}
 STEP = {"b": 13, "f": 25}  # NavGraph::GridStep
 LITERAL = 15000  # one compiler takes no longer one
@@ -30,14 +35,26 @@ def table(text):
     """The lines of one path's file, the ones that end alike as one."""
     lines = text.splitlines()
     alike = {}
+    once = {}
     for line in lines[1:]:
         m = MOVE.match(line)
         if not m:
             continue
         x, y, to_x, to_y, turns, takes_off = (int(m[i]) for i in (3, 4, 7, 8, 10, 11))
-        end = ENDS.get(m[6], "u")
-        key = [m[1][0] + m[2][0] + SCALE[m[5]], y, takes_off - x, end]
+        end = "s" if m[1] == "down" and m[6] == "is at" else ENDS.get(m[6], "u")
+        if (m[1] in ("up", "down") and (end not in "sp" or abs(to_y - y) < CLIMB)) or (m[1] in GAITS and (end != "s" or to_x != takes_off)):
+            continue
+        key = [KINDS[m[1]] + m[2][0] + SCALE[m[5]], y, takes_off - x, end]
         key += [to_x - x, to_y - y, SCALE[m[9]], turns] if end in "sp" else []
+        key += [int(m[12]) - x, int(m[13]) - y] if end == "s" and m[12] and m[1] in ("hop", "off", "runjump") and int(m[12]) != to_x else []
+        if m[1] in GAITS:
+            of = (key[0], takes_off - x)  # (nothing about it is of the one floor: the quickest, for a wait of his is none of it)
+            if of in once and once[of][0] <= turns:
+                continue
+            alike.pop(once[of][1], None) if of in once else None
+            once[of] = (turns, tuple(key))
+            alike[tuple(key)] = [x]
+            continue
         alike.setdefault(tuple(key), []).append(x)
     return [lines[0]] + [" ".join(map(str, key)) + " : " + rows(xs, STEP[key[0][2]]) for key, xs in alike.items()]
 

@@ -106,7 +106,7 @@ void NavGraph::DropWhatTheGameHasTried(std::vector<NavEdge>& edges) const
     std::set<std::tuple<s32, EdgeKind, bool, s32>> tried;
     for (const MadeMove& move : mInput.mMade)
     {
-        if (move.mEnd != MadeMove::End::eNotSeen && (!move.Lands() || NodeAt(move.mToX, move.mToY, move.mToHalf) >= 0))
+        if (move.Crosses() && move.mEnd != MadeMove::End::eNotSeen && (!move.Lands() || NodeAt(move.mToX, move.mToY, move.mToHalf) >= 0))
         {
             tried.insert(std::make_tuple(NodeAt(move.mX, move.mY, move.mHalf), KindOf(move), move.mLeft, move.mKind == MadeMove::Kind::eRunJump ? move.mTakeOff : 0));
         }
@@ -134,7 +134,7 @@ bool NavGraph::EdgeOfAMove(const MadeMove& move, const std::map<s32, std::vector
 {
     edge.mFrom = NodeAt(move.mX, move.mY, move.mHalf);
     edge.mTo = move.Lands() ? NodeAt(move.mToX, move.mToY, move.mToHalf) : -1;
-    if (edge.mFrom < 0 || edge.mTo < 0 || edge.mFrom == edge.mTo || WalksThereToo(walks, edge.mFrom, edge.mTo))
+    if (!move.Crosses() || edge.mFrom < 0 || edge.mTo < 0 || edge.mFrom == edge.mTo || WalksThereToo(walks, edge.mFrom, edge.mTo))
     {
         return false;
     }
@@ -144,6 +144,7 @@ bool NavGraph::EdgeOfAMove(const MadeMove& move, const std::map<s32, std::vector
     edge.mKind = KindOf(move);
     edge.mLeft = move.mLeft;
     edge.mCost = move.mTurns;
+    edge.mMeasured = true;
     edge.mX = edge.mKind == EdgeKind::eRunJump ? move.mTakeOff : 0;
     edge.mHung = edge.mKind == EdgeKind::eFall && pullsUp;
     edge.mFeature = BarrierBetween(from.mX, to.mX, from.mY, from.mHalf);
@@ -157,14 +158,45 @@ bool NavGraph::EdgeOfAMove(const MadeMove& move, const std::map<s32, std::vector
     return !blown && !IsNotTried(edge, mNodes) && (edge.mKind != EdgeKind::eRunJump || RunUpIsFree(edge, edge.mRunUpClear));
 }
 
+// A climb costs the turns it took him from where he faced the ledge (one from either side: the quicker), where it took him to the cell the map says
+void NavGraph::PriceTheClimbs(std::vector<NavEdge>& edges) const
+{
+    std::map<std::tuple<s32, s32, EdgeKind>, std::map<bool, s32>> climbs;
+    for (const MadeMove& move : mInput.mMade)
+    {
+        if (move.Lands() && (move.mKind == MadeMove::Kind::eUp || move.mKind == MadeMove::Kind::eDown))
+        {
+            climbs[std::make_tuple(NodeAt(move.mX, move.mY, move.mHalf), NodeAt(move.mToX, move.mToY, move.mToHalf), move.mKind == MadeMove::Kind::eUp ? EdgeKind::eHoistUp : EdgeKind::eHoistDown)][move.mLeft] = move.mTurns;
+        }
+    }
+    for (NavEdge& edge : edges)
+    {
+        const auto made = climbs.find(std::make_tuple(edge.mFrom, edge.mTo, edge.mKind));
+        if (made != climbs.end())
+        {
+            const auto quickest = std::min_element(made->second.begin(), made->second.end(), [](const auto& a, const auto& b) { return a.second < b.second; });
+            const auto facing = made->second.find(edge.mLeft);
+            edge.mCost = SideOf(edge) < 0 || facing == made->second.end() ? quickest->second : facing->second;
+            edge.mMeasured = true;
+        }
+    }
+}
+
 // Where the game has made a hop, a fall or a running jump (MovesTable) its answer is the map's, and what the map reckoned of it goes
 void NavGraph::TakeTheMovesTheGameMade(Making& making)
 {
+    mTurnsRound = {};
     if (!mInput.mMeasured)
     {
         return;
     }
+    for (const MadeMove& move : mInput.mMade)
+    {
+        s32& turns = mTurnsRound[move.mHalf ? 1 : 0];
+        turns = turns == 0 && move.mKind == MadeMove::Kind::eTurn ? move.mTurns : turns;
+    }
     std::vector<NavEdge>& edges = making.mEdges;
+    PriceTheClimbs(edges);
     const std::map<s32, std::vector<s32>> walks = WalksOf(edges);
     DropWhatTheGameHasTried(edges);
     std::map<std::tuple<s32, s32, EdgeKind>, NavEdge> quickest; // (from one cell to another by several run-ups: the one that took him the fewest turns)

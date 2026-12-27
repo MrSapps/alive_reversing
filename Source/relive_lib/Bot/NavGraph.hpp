@@ -283,6 +283,8 @@ struct NavEdge final
     s32 mOnTrap = -1;
     // A teleporter that a plate in it sets off: he need only come on to the plate
     bool mByAPlate = false;
+    // The game has made it, and mCost is the turns it took him from a stand to a stand
+    bool mMeasured = false;
 };
 
 // A grid cell of floor Abe can stand on
@@ -495,9 +497,14 @@ public:
 
     // Edge cost in frames, or negative for one that can't be taken now
     using EdgeCost = std::function<s32(const NavEdge&)>;
-    // The cheapest way from a node to any node isGoal accepts, as edge indices. False if there's none.
+    // The side he has to face to take it: 0 right, 1 left, -1: it does not matter (a lift, a door, a hoist he takes from either side)
+    s32 SideOf(const NavEdge& edge) const;
+    // The turns a turn round took in the game (0: not measured there, it costs nothing)
+    s32 TurnsRound(bool half) const { return mTurnsRound[half ? 1 : 0]; }
+    // The cheapest way from a node to any node isGoal accepts, as edge indices, turning round where the next edge is to the other side. False if there's none.
     bool FindPath(s32 from, const std::function<bool(s32)>& isGoal, const EdgeCost& cost, std::vector<s32>& edges, s32* totalCost = nullptr) const;
     bool FindPath(s32 from, s32 to, const EdgeCost& cost, std::vector<s32>& edges, s32* totalCost = nullptr) const;
+    std::vector<s32> CostsFrom(s32 from, const EdgeCost& cost) const; // of the cheapest way to every cell (-1: there is none)
 
 
     // Whether an edge can only be taken while a switch has a value (through a slam door, an electric wall, a door
@@ -548,6 +555,16 @@ public:
 
 private:
     mutable std::map<std::pair<Known, s32>, s32> mOnce;
+    std::array<s32, 2> mTurnsRound = {}; // (at full scale, at half)
+    // What a search has found: for each cell (and side he faces there) what it costs to come there, by which edge and from which of them
+    struct Searched final
+    {
+        s32 mSides = 1;
+        std::vector<s32> mDist;
+        std::vector<s32> mVia;
+        std::vector<s32> mBefore;
+    };
+    s32 Search(s32 from, const std::function<bool(s32)>& isGoal, const EdgeCost& cost, Searched& searched) const;
     mutable std::vector<NavRide> mRides;
     mutable std::vector<NavErrand> mErrands;
     mutable std::vector<NavAirBar> mAirBars;
@@ -757,6 +774,7 @@ private:
     s32 LedgeOf(const NavNode& up) const;
     void DropWhatTheGameHasTried(std::vector<NavEdge>& edges) const;
     bool EdgeOfAMove(const MadeMove& move, const std::map<s32, std::vector<s32>>& walks, NavEdge& edge) const;
+    void PriceTheClimbs(std::vector<NavEdge>& edges) const;
     void TakeTheMovesTheGameMade(Making& making);
     // Every level loader is a way out of the path, from no cell.
     void MakeTheLevelLoadersWaysOut(Making& making);

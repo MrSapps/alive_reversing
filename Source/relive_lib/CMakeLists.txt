@@ -959,6 +959,7 @@ SET(relive_lib_src
     BotCore/View.cpp
     BotCore/LiveFacts.cpp
     BotCore/ViewCells.cpp
+    BotCore/Prices.cpp
     BotCore/ViewWays.cpp
     BotCore/OwnerFillUp.cpp
     BotCore/OwnerGoals.cpp

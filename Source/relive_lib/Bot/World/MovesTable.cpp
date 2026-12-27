@@ -17,10 +17,13 @@ static const char* const kExoddus[] = {
 
 static const std::string kPathWord = "path ";
 
+static const std::string kKinds = "horudtnws"; // (as MadeMove::Kind)
+
 static bool KindOf(char word, MadeMove::Kind& kind)
 {
-    kind = word == 'h' ? MadeMove::Kind::eHop : word == 'o' ? MadeMove::Kind::eStepOff : MadeMove::Kind::eRunJump;
-    return word == 'h' || word == 'o' || word == 'r';
+    const std::size_t at = kKinds.find(word);
+    kind = static_cast<MadeMove::Kind>(at);
+    return at != std::string::npos;
 }
 
 static bool EndOf(char word, MadeMove::End& end)
@@ -29,7 +32,7 @@ static bool EndOf(char word, MadeMove::End& end)
     return word == 's' || word == 'p' || word == 'd' || word == 'u';
 }
 
-// <h|o|r><l|r><f|b> <y> <take-off, from where he stands> <s|p|d|u> [<x> <y>, from where he stands, <f|b> <turns>] : <x>[*<cells one after the other>]...
+// <kind><l|r><f|b> <y> <take-off, from where he stands> <s|p|d|u> [<x> <y>, from where he stands, <f|b> <turns> [<x> <y> where he came down]] : <x>[*<cells one after the other>]...
 static bool ReadLine(const std::string& line, std::vector<MadeMove>& moves)
 {
     std::istringstream words(line);
@@ -41,6 +44,8 @@ static bool ReadLine(const std::string& line, std::vector<MadeMove>& moves)
     s32 takeOff = 0;
     s32 x = 0;
     s32 y = 0;
+    s32 landX = 0;
+    s32 landY = 0;
     if (!(words >> what >> move.mY >> takeOff >> end) || what.size() != std::string("hrf").size() || !KindOf(what[0], move.mKind) || !EndOf(end[0], move.mEnd))
     {
         return false;
@@ -53,8 +58,13 @@ static bool ReadLine(const std::string& line, std::vector<MadeMove>& moves)
     move.mHalf = what[2] == 'b';
     move.mToHalf = scale == "b";
     move.mToY = move.mY + y;
+    words >> colon;
+    const bool ranOn = colon != ":" && words >> landY;
+    landX = ranOn ? std::stoi(colon) : x;
+    move.mLandY = move.mY + (ranOn ? landY : y);
+    ranOn ? words >> colon : words;
     std::string cells;
-    for (words >> colon; words >> cells;)
+    for (; words >> cells;)
     {
         const std::size_t times = cells.find('*');
         const s32 first = std::stoi(cells);
@@ -63,6 +73,7 @@ static bool ReadLine(const std::string& line, std::vector<MadeMove>& moves)
         {
             move.mX = first + i * NavGraph::GridStep(move.mHalf);
             move.mToX = move.mX + x;
+            move.mLandX = move.mX + landX;
             move.mTakeOff = move.mX + takeOff;
             moves.push_back(move);
         }

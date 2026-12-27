@@ -322,3 +322,110 @@ TEST(BotMap, ARunUpBeginsOnTheScreenBefore)
     EXPECT_EQ(map.Nodes()[static_cast<std::size_t>(MoveProbe::CellsBack(map, across->mTo, false, 3))].mX, map.Nodes()[static_cast<std::size_t>(across->mFrom)].mX - 50);
     EXPECT_EQ(MoveProbe::CellsBack(map, map.NodeAt(265, 260, false), false, 3), -1);
 }
+
+static MadeMove Made(MadeMove::Kind kind, bool left, s32 x, s32 y, s32 toX, s32 toY, s32 turns)
+{
+    MadeMove move;
+    move.mKind = kind;
+    move.mLeft = left;
+    move.mX = x;
+    move.mY = y;
+    move.mToX = toX;
+    move.mToY = toY;
+    move.mLandX = toX;
+    move.mLandY = toY;
+    move.mTakeOff = x;
+    move.mTurns = turns;
+    return move;
+}
+
+// The table has what a turn round and a climb took as well, and where he came down when he ran on from there
+TEST(BotMap, ATableOfMovesHasTurnsClimbsAndLandings)
+{
+    std::vector<MadeMove> moves;
+    std::string error;
+    ASSERT_TRUE(MovesTable::Parse("tlf 260 0 s 0 0 f 9 : 265\nurf 260 0 p 0 -100 f 50 : 290\nrrf 216 25 s 175 -1 f 49 125 0 : 265*2\nhrf 216 0 s 75 0 f 31 : 265\n", moves, error)) << error;
+    ASSERT_EQ(moves.size(), 5u);
+    EXPECT_EQ(moves[0].mKind, MadeMove::Kind::eTurn);
+    EXPECT_EQ(moves[0].mTurns, 9);
+    EXPECT_EQ(moves[1].mKind, MadeMove::Kind::eUp);
+    EXPECT_EQ(moves[1].mToY, 160);
+    EXPECT_EQ(moves[3].mX, 290);
+    EXPECT_EQ(moves[3].mToX, 465);
+    EXPECT_EQ(moves[3].mLandX, 415);
+    EXPECT_EQ(moves[3].mLandY, 216);
+    EXPECT_EQ(moves[4].mLandX, moves[4].mToX);
+}
+
+// A way there and back costs a turn round where one was measured, and nothing more where none was: the search is then the one over the cells alone
+TEST(BotMap, ATurnRoundCostsWhatItTookInTheGame)
+{
+    for (const s32 turns : {0, 9})
+    {
+        NavInput in = AFloorOverAnother();
+        in.mMeasured = true;
+        if (turns != 0)
+        {
+            in.mMade = {Made(MadeMove::Kind::eTurn, true, 265, 260, 265, 260, turns)};
+        }
+        NavGraph map;
+        map.Build(in);
+        const s32 end = map.NodeAt(590, 260, false);
+        const s32 upper = FallsOff(map)[0].mFrom;
+        const s32 below = map.NodeAt(265, 260, false);
+        // (off the upper floor to the right, and back under it to the left)
+        std::vector<s32> way;
+        s32 total = 0;
+        ASSERT_TRUE(map.FindPath(upper, below, nullptr, way, &total));
+        s32 sum = 0;
+        s32 sides = 0;
+        for (std::size_t i = 0; i < way.size(); i++)
+        {
+            sum += map.Edges()[static_cast<std::size_t>(way[i])].mCost;
+            sides += i > 0 && map.SideOf(map.Edges()[static_cast<std::size_t>(way[i])]) != map.SideOf(map.Edges()[static_cast<std::size_t>(way[i - 1])]) ? 1 : 0;
+        }
+        EXPECT_EQ(sides, 1);
+        EXPECT_EQ(total, sum + turns);
+        EXPECT_EQ(map.CostsFrom(upper, nullptr)[static_cast<std::size_t>(below)], total);
+        EXPECT_EQ(map.CostsFrom(below, nullptr)[static_cast<std::size_t>(end)], 6 * std::abs(end - below)); // (one way: no turn)
+    }
+}
+
+// He stands beside a ledge over his head. The climb takes him there, and so does a run back under it, a turn round and a running jump to it: what each took in the game
+// decides (the Paramonian Temple's escape, path 9: run back towards the Paramite and jump at the ledge he had stood under)
+TEST(BotMap, AJumpBackToTheLedgeHeStoodUnderLosesToTheClimb)
+{
+    for (const bool turnIsMeasured : {true, false})
+    {
+        NavInput in = AFloorOverAnother();
+        in.mLines = {Line(250, 260, 610, 260, 0), Line(475, 160, 515, 160, 0)};
+        NavFeature hoist = Feature(FeatureKind::eHoist, 478, 150, 502, 262);
+        hoist.mDir = 2;
+        in.mFeatures = {hoist};
+        NavGraph plain;
+        plain.Build(in);
+        const auto x = [&plain](s32 at) { return plain.Nodes()[static_cast<std::size_t>(plain.NodeAt(at, 260, false))].mX; };
+        const s32 under = x(490);
+        MadeMove jump = Made(MadeMove::Kind::eRunJump, false, under - 50, 260, under, 160, 36);
+        jump.mTakeOff = under - 25;
+        jump.mEnd = MadeMove::End::ePullsUp;
+        MadeMove up = Made(MadeMove::Kind::eUp, false, under, 260, under, 160, 50);
+        up.mEnd = MadeMove::End::ePullsUp;
+        in.mMeasured = true;
+        in.mMade = {jump, up};
+        if (turnIsMeasured)
+        {
+            in.mMade.push_back(Made(MadeMove::Kind::eTurn, true, 265, 260, 265, 260, 10));
+        }
+        NavGraph map;
+        map.Build(in);
+        const auto climb = std::find_if(map.Edges().begin(), map.Edges().end(), [](const NavEdge& e) { return e.mKind == EdgeKind::eHoistUp; });
+        ASSERT_NE(climb, map.Edges().end());
+        EXPECT_EQ(climb->mCost, 50); // (the map reckons 55)
+        EXPECT_TRUE(climb->mMeasured);
+        const BotCore::View view(map);
+        const std::vector<s32> way = view.WayEdges(map.NodeAt(under + 50, 260, false), map.NodeAt(under, 160, false), true);
+        ASSERT_FALSE(way.empty());
+        EXPECT_EQ(map.Edges()[static_cast<std::size_t>(way.back())].mKind, turnIsMeasured ? EdgeKind::eHoistUp : EdgeKind::eRunJump);
+    }
+}

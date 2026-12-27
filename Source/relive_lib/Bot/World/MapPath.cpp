@@ -7,19 +7,42 @@
 
 namespace Bot {
 
-bool NavGraph::FindPath(s32 from, const std::function<bool(s32)>& isGoal, const EdgeCost& cost, std::vector<s32>& path, s32* totalCost) const
+s32 NavGraph::SideOf(const NavEdge& edge) const
 {
-    path.clear();
-    if (from < 0 || from >= static_cast<s32>(mNodes.size()))
+    const s32 dx = mNodes[static_cast<std::size_t>(edge.mTo)].mX - mNodes[static_cast<std::size_t>(edge.mFrom)].mX;
+    switch (edge.mKind)
     {
-        return false;
+        case EdgeKind::eWalk:
+        case EdgeKind::eRoll:
+            return dx == 0 ? -1 : dx < 0 ? 1 : 0;
+        case EdgeKind::eFall:
+        case EdgeKind::eHop:
+        case EdgeKind::eRunJump:
+            return edge.mLeft ? 1 : 0;
+        case EdgeKind::eHoistUp:
+        case EdgeKind::eHoistDown:
+            return edge.mFeature < 0 || mInput.mFeatures[static_cast<std::size_t>(edge.mFeature)].mDir == 2 ? -1 : edge.mLeft ? 1 : 0;
+        default:
+            return -1;
     }
-    std::vector<s32> dist(mNodes.size(), -1);
-    std::vector<s32> via(mNodes.size(), -1);
+}
+
+// The search goes over the cells, and where a turn round was measured over the cells and the side he faces there: he may begin facing either.
+// The state it ended in, a cell the goal accepts (-1: there is none)
+s32 NavGraph::Search(s32 from, const std::function<bool(s32)>& isGoal, const EdgeCost& cost, Searched& searched) const
+{
+    const s32 sides = searched.mSides = mTurnsRound[0] + mTurnsRound[1] > 0 ? 2 : 1;
+    std::vector<s32>& dist = searched.mDist;
+    dist.assign(mNodes.size() * static_cast<std::size_t>(sides), -1);
+    searched.mVia.assign(dist.size(), -1);
+    searched.mBefore.assign(dist.size(), -1);
     using Item = std::pair<s32, s32>;
     std::priority_queue<Item, std::vector<Item>, std::greater<Item>> open;
-    dist[from] = 0;
-    open.push({0, from});
+    for (s32 side = 0; side < sides; side++)
+    {
+        dist[from * sides + side] = 0;
+        open.push({0, from * sides + side});
+    }
     while (!open.empty())
     {
         const Item item = open.top();
@@ -28,21 +51,13 @@ bool NavGraph::FindPath(s32 from, const std::function<bool(s32)>& isGoal, const 
         {
             continue;
         }
-        if (isGoal(item.second))
+        const s32 cell = item.second / sides;
+        if (isGoal(cell))
         {
-            for (s32 at = item.second; via[at] >= 0; at = mEdges[via[at]].mFrom)
-            {
-                path.push_back(via[at]);
-            }
-            std::reverse(path.begin(), path.end());
-            if (totalCost)
-            {
-                *totalCost = item.first;
-            }
-            return true;
+            return item.second;
         }
-        const NavNode& n = mNodes[item.second];
-        const auto learned = mLearned.find(item.second);
+        const NavNode& n = mNodes[cell];
+        const auto learned = mLearned.find(cell);
         const s32 more = learned == mLearned.end() ? 0 : static_cast<s32>(learned->second.size());
         for (s32 i = 0; i < n.mEdgeCount + more; i++)
         {
@@ -52,17 +67,54 @@ bool NavGraph::FindPath(s32 from, const std::function<bool(s32)>& isGoal, const 
             {
                 continue;
             }
-            const s32 nd = item.first + c;
-            const s32 to = mEdges[e].mTo;
+            const s32 faces = item.second % sides;
+            const s32 side = sides == 1 ? 0 : SideOf(mEdges[e]);
+            const s32 to = mEdges[e].mTo * sides + (side < 0 ? faces : side);
+            const s32 nd = item.first + c + (side < 0 || side == faces ? 0 : TurnsRound(n.mHalf));
             if (dist[to] < 0 || nd < dist[to])
             {
                 dist[to] = nd;
-                via[to] = e;
+                searched.mVia[to] = e;
+                searched.mBefore[to] = item.second;
                 open.push({nd, to});
             }
         }
     }
-    return false;
+    return -1;
+}
+
+bool NavGraph::FindPath(s32 from, const std::function<bool(s32)>& isGoal, const EdgeCost& cost, std::vector<s32>& path, s32* totalCost) const
+{
+    path.clear();
+    Searched searched;
+    const s32 end = from < 0 || from >= static_cast<s32>(mNodes.size()) ? -1 : Search(from, isGoal, cost, searched);
+    if (end < 0)
+    {
+        return false;
+    }
+    for (s32 at = end; searched.mVia[at] >= 0; at = searched.mBefore[at])
+    {
+        path.push_back(searched.mVia[at]);
+    }
+    std::reverse(path.begin(), path.end());
+    if (totalCost)
+    {
+        *totalCost = searched.mDist[end];
+    }
+    return true;
+}
+
+std::vector<s32> NavGraph::CostsFrom(s32 from, const EdgeCost& cost) const
+{
+    Searched searched;
+    Search(from, [](s32) { return false; }, cost, searched);
+    std::vector<s32> costs(mNodes.size(), -1);
+    for (std::size_t i = 0; i < searched.mDist.size(); i++)
+    {
+        s32& at = costs[i / static_cast<std::size_t>(searched.mSides)];
+        at = searched.mDist[i] >= 0 && (at < 0 || searched.mDist[i] < at) ? searched.mDist[i] : at;
+    }
+    return costs;
 }
 
 bool NavGraph::Learn(const NavEdge& edge) const
@@ -150,7 +202,7 @@ std::string NavGraph::Text() const
         {
             continue;
         }
-        out += EdgeName(e) + " " + std::to_string(a.mX) + "," + std::to_string(a.mY) + " -> " + std::to_string(b.mX) + "," + std::to_string(b.mY) + (e.mFeature >= 0 ? " f" + std::to_string(e.mFeature) : "") + (e.mHung ? " hung" : "") + "\n";
+        out += EdgeName(e) + " " + std::to_string(a.mX) + "," + std::to_string(a.mY) + " -> " + std::to_string(b.mX) + "," + std::to_string(b.mY) + (e.mFeature >= 0 ? " f" + std::to_string(e.mFeature) : "") + (e.mHung ? " hung" : "") + " cost " + std::to_string(e.mCost) + (e.mMeasured ? " measured" : "") + "\n";
     }
     for (const NavExit& x : mExits)
     {

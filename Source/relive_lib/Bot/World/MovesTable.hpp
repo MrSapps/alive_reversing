@@ -4,8 +4,8 @@
 #include <string>
 #include <vector>
 
-// What the game itself made of each hop, step off a floor and running jump from each cell of a path (MoveProbe has it make them, bake_moves.py writes the
-// table, Moves/*.inc). May know: the table's lines and the data of the path it was made on. Nothing here is reckoned.
+// What the game itself made of each hop, step off a floor, running jump and climb from each cell of a path, and the turns of a turn round and of some cells of each
+// gait (MoveProbe has it make them, bake_moves.py writes the table, Moves/*.inc). May know: the table's lines and the data of the path it was made on. Nothing here is reckoned.
 namespace Bot {
 
 struct MadeMove final
@@ -15,6 +15,12 @@ struct MadeMove final
         eHop,
         eStepOff,
         eRunJump,
+        eUp,
+        eDown,
+        eTurn, // from the other side to mLeft
+        eRun,  // from a stand to a stand in the cell of mTakeOff
+        eWalk,
+        eSneak,
     };
     enum class End : u8
     {
@@ -32,9 +38,12 @@ struct MadeMove final
     s32 mToX = 0;
     s32 mToY = 0;
     bool mToHalf = false;
+    s32 mLandX = 0; // where he came down first: he runs on, or slides, from there to where he stands
+    s32 mLandY = 0;
     s32 mTakeOff = 0; // of a running jump: where he takes off
-    s32 mTurns = 0;   // from where he stands until he stands again
+    s32 mTurns = 0;   // from where he stands, facing that side, until he stands again
 
+    bool Crosses() const { return mKind == Kind::eHop || mKind == Kind::eStepOff || mKind == Kind::eRunJump; } // (from floor to floor, or over what lies on one)
     bool Lands() const { return mEnd == End::eStands || mEnd == End::ePullsUp; }
 };
 

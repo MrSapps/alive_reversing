@@ -23,7 +23,9 @@ static bool ScreenChanges(const BaseMap& map)
 static const s32 kRunUp = 3;         // search: cells before the take-off; a run is a run after two
 static const s32 kTurnsToStand = 60; // search: turns for him to stand still where he was put
 static const s32 kTurnsOfAMove = 400; // search: the longest fall out of a well is over by then
-static const s32 kTurnsToComeUp = 4; // search: up is held as long: he comes up by himself then (Motion_64_LedgeAscend), and longer is the next hoist
+static const s32 kTurnsOfAKey = 8;   // search: up or down is held as long: enough to begin, too short to go on up from a ledge
+static const s32 kFloorsForAGait = 2; // search: a gait is measured on as many floors
+static const std::vector<s32> kCellsOfARun = {6, 10}; // search: the shortest way he runs (the pilot walks less), and one longer that is still on one screen
 static const s32 kAtRest = 3;        // search: turns at rest that are the end of a move
 
 MoveProbe::MoveProbe(std::unique_ptr<NavGraph> map) : mOwned(std::move(map)), mMap(*mOwned), mMoves(Moves()) {}
@@ -44,14 +46,18 @@ std::vector<MoveProbe::Move> MoveProbe::Moves() const
             const s32 beside = mMap.NodeAt(n.mX + (left ? -1 : 1) * NavGraph::GridStep(n.mHalf), n.mY, n.mHalf);
             const bool endOfFloor = beside < 0 || mMap.Nodes()[static_cast<std::size_t>(beside)].mLine != n.mLine;
             moves.push_back({Kind::eHop, left, cell});
+            moves.push_back({Kind::eUp, left, cell});
+            moves.push_back({Kind::eDown, left, cell});
             if (endOfFloor)
             {
                 moves.push_back({Kind::eStepOff, left, cell});
             }
         }
-        moves.push_back({Kind::eUp, false, cell});
-        moves.push_back({Kind::eDown, false, cell});
     }
+    AddGait(moves, Kind::eTurn, {0});
+    AddGait(moves, Kind::eRun, kCellsOfARun);
+    AddGait(moves, Kind::eWalk, {1, 2});
+    AddGait(moves, Kind::eSneak, {1, 2});
     AddRunJumps(moves);
     // (screen by screen, so that few screens are loaded)
     std::stable_sort(moves.begin(), moves.end(), [this](const Move& a, const Move& b) {
@@ -61,26 +67,38 @@ std::vector<MoveProbe::Move> MoveProbe::Moves() const
     return moves;
 }
 
-// Every object of the path but what is floor or carries him, and nothing of it is made again
-void MoveProbe::EmptyThePath(BaseMap& map) const
+static bool Stays(ReliveTypes type)
 {
-    const auto stays = [](ReliveTypes type) { return type == ReliveTypes::eLiftPoint || type == ReliveTypes::eTrapDoor || type == ReliveTypes::ePulley; };
+    return type == ReliveTypes::eLiftPoint || type == ReliveTypes::eTrapDoor || type == ReliveTypes::ePulley;
+}
+
+// Nothing of the path is made (again) when its screen comes but what is floor or carries him
+void MoveProbe::NothingIsMade(BaseMap& map)
+{
     for (auto& camera : map.GetPathResourceBlockPtr(static_cast<u32>(map.mCurrentPath))->GetCameras())
     {
         for (auto& tlv : camera->mTlvs.mTlvs)
         {
             // (destroyed alone: what is marked as made too is made again from a save, QuiksaveAttribute::eClearTlvFlags_1)
-            if (!stays(tlv->mTlvType))
+            if (!Stays(tlv->mTlvType))
             {
                 tlv->mTlvFlags.Clear(relive::TlvFlags::eBit1_Created);
                 tlv->mTlvFlags.Set(relive::TlvFlags::eBit2_Destroyed);
             }
         }
     }
+}
+
+// Every object of the path but what is floor or carries him goes
+void MoveProbe::EmptyThePath(BaseMap& map) const
+{
+    NothingIsMade(map);
     for (s32 i = 0; i < gBaseGameObjects->Size(); i++)
     {
         BaseGameObject* pObj = gBaseGameObjects->ItemAt(i);
-        if (pObj && pObj != GameSide::Now().Abe() && pObj->mBaseGameObjectTlvInfo.IsValid() && pObj->mBaseGameObjectTlvInfo.IsFirstOfTlv() && !stays(pObj->Type()))
+        // (and every creature: a Slog that its spawner has made is not the path's data's, and it would hunt him through all the moves)
+        const bool ofThePath = pObj && ((pObj->mBaseGameObjectTlvInfo.IsValid() && pObj->mBaseGameObjectTlvInfo.IsFirstOfTlv()) || pObj->GetIsBaseAliveGameObject());
+        if (ofThePath && pObj != GameSide::Now().Abe() && !Stays(pObj->Type()))
         {
             pObj->SetDead(true); // (what the path's data made; the screen, the sound and the pad stay)
         }
@@ -160,42 +178,72 @@ void MoveProbe::AddRunJumps(std::vector<Move>& moves) const
     moves.erase(std::unique(moves.begin(), moves.end(), same), moves.end());
 }
 
-static LineStep UpFor(s32 turns)
+// So many cells to the right by each gait (of a turn round: none), on the first floors of each scale that are long enough: nothing about it is of one cell
+void MoveProbe::AddGait(std::vector<Move>& moves, Kind gait, const std::vector<s32>& cells) const
+{
+    s32 floors[2] = {0, 0};
+    s32 lastLine = -1;
+    for (std::size_t i = 0; i < mMap.Nodes().size(); i++)
+    {
+        const NavNode& n = mMap.Nodes()[i];
+        const s32 cell = static_cast<s32>(i);
+        const auto to = [&](s32 count) { return n.mX + count * NavGraph::GridStep(n.mHalf); };
+        const s32 last = n.mRide || n.mLow || n.mLine == lastLine ? -1 : CellsBack(mMap, cell, true, cells.back());
+        if (last < 0 || mMap.Nodes()[static_cast<std::size_t>(last)].mX != to(cells.back()) || floors[n.mHalf] == kFloorsForAGait)
+        {
+            continue;
+        }
+        floors[n.mHalf]++;
+        lastLine = n.mLine;
+        for (const s32 count : cells)
+        {
+            moves.push_back({gait, false, cell, to(count)});
+        }
+        if (gait == Kind::eTurn)
+        {
+            moves.push_back({gait, true, cell, to(0)});
+        }
+    }
+}
+
+static LineStep StepOf(const Prim& prim)
 {
     LineStep one;
-    one.mPrim = Prim::Wait(turns, Btn::eUp);
+    one.mPrim = prim;
     return one;
 }
 
 std::vector<LineStep> MoveProbe::LineOf(const Move& move) const
 {
-    const auto step = [](const Prim& prim) {
-        LineStep one;
-        one.mPrim = prim;
-        return one;
-    };
     switch (move.mKind)
     {
         case Kind::eHop:
-            return {step(Prim::Face(move.mLeft)), step(Prim::Press(Btn::eHop))};
+            return {StepOf(Prim::Face(move.mLeft)), StepOf(Prim::Press(Btn::eHop))};
         case Kind::eStepOff:
-            return {step(Prim::Face(move.mLeft)), step(Prim::WalkOff(move.mLeft))};
+            return {StepOf(Prim::Face(move.mLeft)), StepOf(Prim::WalkOff(move.mLeft))};
         case Kind::eRunJump:
-            return {step(Prim::RunJump(move.mTakeOff, move.mLeft))};
+            return {StepOf(Prim::RunJump(move.mTakeOff, move.mLeft))};
         case Kind::eUp:
-            return {UpFor(8)}; // search: long enough to begin, too short to go on up from a ledge
+            return {StepOf(Prim::Wait(kTurnsOfAKey, Btn::eUp))};
         case Kind::eDown:
-            return {step(Prim::Wait(8, Btn::eDown))}; // search: as above
+            return {StepOf(Prim::Wait(kTurnsOfAKey, Btn::eDown))};
+        case Kind::eTurn:
+            return {StepOf(Prim::Face(move.mLeft))};
+        case Kind::eRun:
+        case Kind::eWalk:
+        case Kind::eSneak:
+            return {StepOf(Prim::MoveTo(move.mTakeOff, move.mKind == Kind::eRun ? Gait::eRun : move.mKind == Kind::eWalk ? Gait::eWalk : Gait::eSneak))};
     }
     return {};
 }
 
 void MoveProbe::Note(const Move& move, const char* how, s32 x, s32 y, bool half)
 {
-    static const char* const kNames[] = {"hop", "off", "runjump", "up", "down"}; // (as Kind)
+    static const char* const kNames[] = {"hop", "off", "runjump", "up", "down", "turn", "run", "walk", "sneak"}; // (as Kind)
     const NavNode& n = mMap.Nodes()[static_cast<std::size_t>(move.mFrom)];
     mText += std::string(kNames[static_cast<std::size_t>(move.mKind)]) + (move.mLeft ? " left " : " right ") + std::to_string(n.mX) + "," + std::to_string(n.mY) + (n.mHalf ? " half" : " full") + " -> " + how + " " +
-             std::to_string(x) + "," + std::to_string(y) + (half ? " half" : " full") + " turns " + std::to_string(mTurns) + " takes off " + std::to_string(move.mKind == Kind::eRunJump ? move.mTakeOff : n.mX) + "\n";
+             std::to_string(x) + "," + std::to_string(y) + (half ? " half" : " full") + " turns " + std::to_string(mTurns - std::max(0, mStill - 1)) + " takes off " + std::to_string(move.mTakeOff != 0 ? move.mTakeOff : n.mX) +
+             (mLandX != 0 ? " lands " + std::to_string(mLandX) + "," + std::to_string(mLandY) : "") + "\n"; // (the turns after the first at rest are the probe's own)
 }
 
 void MoveProbe::Next(bool whole)
@@ -207,26 +255,47 @@ void MoveProbe::Next(bool whole)
     mStill = 0;
 }
 
-// He was put in the cell: once he stands there the move begins
+// He was put in the cell: once he stands there and faces the side the move is to (of a turn: the other one) it begins
 void MoveProbe::Stands(const AbeState& abe)
 {
     const Move& move = mMoves[mAt];
     const NavNode& n = mMap.Nodes()[static_cast<std::size_t>(move.mFrom)];
-    mStill = abe.mMove == ::Bot::Move::eIdle && std::abs(abe.mX - n.mX) <= NavGraph::GridStep(n.mHalf) / 2 && std::abs(abe.mY - n.mY) <= kTurnsToStand ? mStill + 1 : 0;
-    if (mStill >= kAtRest)
+    const bool left = move.mLeft != (move.mKind == Kind::eTurn);
+    if (mPhase == Phase::eFaces)
     {
-        mPlayer.Begin(LineOf(move));
-        mLineOver = false;
-        mHung = false;
-        mPhase = Phase::eMoves;
-        mTurns = 0;
-        mStill = 0;
+        u32 bits = 0;
+        const bool faced = mPlayer.Turn(abe, bits) != PilotStatus::eRunning;
+        Input().mAutomationInput = bits;
+        mPhase = faced ? Phase::eStands : mPhase;
+        return;
     }
-    else if (mTurns > kTurnsToStand)
+    mStill = abe.mMove == ::Bot::Move::eIdle && std::abs(abe.mX - n.mX) <= NavGraph::GridStep(n.mHalf) / 2 && std::abs(abe.mY - n.mY) <= kTurnsToStand ? mStill + 1 : 0;
+    if (mTurns > kTurnsToStand)
     {
         Note(move, "cannot stand there", abe.mX, abe.mY, abe.mHalfScale);
         Next(false);
     }
+    else if (mStill >= kAtRest)
+    {
+        const bool faces = abe.mFacingLeft == left;
+        mPlayer.Begin(faces ? LineOf(move) : std::vector<LineStep>{StepOf(Prim::Face(left))});
+        mPhase = faces ? Phase::eMoves : Phase::eFaces;
+        mTurns = faces ? 0 : mTurns;
+        mLineOver = false;
+        mHung = false;
+        mInTheAir = false;
+        mLandX = 0;
+        mLandY = 0;
+        mStill = 0;
+    }
+}
+
+// His hands are on a ledge: up is held until he comes up, as a line does it, and where that is is where the move leads. A climb down goes on down
+void MoveProbe::Hangs(const AbeState& abe, u32& bits)
+{
+    const bool down = mMoves[mAt].mKind == Kind::eDown;
+    mHung = mHung || (abe.Hangs() && !down);
+    bits = abe.Hangs() ? (down ? Btn::eDown : Btn::eUp) : bits;
 }
 
 void MoveProbe::Watch(const AbeState& abe)
@@ -244,17 +313,14 @@ void MoveProbe::Watch(const AbeState& abe)
         // (what the pilot makes of it is no matter: he is watched until he comes to rest, wherever that is)
         mLineOver = mPlayer.Turn(abe, bits) != PilotStatus::eRunning;
     }
+    Hangs(abe, bits);
     Input().mAutomationInput = bits;
+    const bool lands = mInTheAir && abe.mMove != ::Bot::Move::eAir && abe.OnHisFeet();
+    mLandX = lands ? abe.mX : mLandX;
+    mLandY = lands ? abe.mY : mLandY;
+    mInTheAir = abe.mMove == ::Bot::Move::eAir || (mInTheAir && !lands);
     const bool rests = abe.mMove == ::Bot::Move::eIdle || abe.mMove == ::Bot::Move::eHang || abe.mMove == ::Bot::Move::eCrouch || abe.mMove == ::Bot::Move::eLiftIdle;
     mStill = mLineOver && rests ? mStill + 1 : 0;
-    if (abe.mMove == ::Bot::Move::eHang && mStill >= kAtRest && move.mKind != Kind::eDown && !mHung)
-    {
-        mHung = true; // (his hands are on a ledge: where he comes up is where the move leads)
-        mPlayer.Begin({UpFor(kTurnsToComeUp)});
-        mLineOver = false;
-        mStill = 0;
-        return;
-    }
     if (abe.mMove == ::Bot::Move::eDead || mStill >= kAtRest || mTurns > kTurnsOfAMove)
     {
         Note(move, abe.mMove == ::Bot::Move::eDead ? "dies" : mStill < kAtRest ? "never rests" : abe.mMove == ::Bot::Move::eHang ? "hangs" : abe.mMove == ::Bot::Move::eIdle ? (mHung ? "pulls up" : "stands") : "is at", abe.mX, abe.mY, abe.mHalfScale);
@@ -299,6 +365,7 @@ bool MoveProbe::Step(BaseMap& map, bool betweenFrames)
         case Phase::eKeep:
             if (Checkpoint::CanSave(map) && Checkpoint::TheDeadAreGone())
             {
+                NothingIsMade(map); // (a creature that is taken away unhurt has its place in the path's data ask for another: Path::TLV_Reset)
                 mClean.Save(map);
                 mPhase = Phase::eStand;
             }
@@ -353,6 +420,7 @@ bool MoveProbe::Step(BaseMap& map, bool betweenFrames)
             }
             break;
         case Phase::eStands:
+        case Phase::eFaces:
             Stands(GameView::ReadAbe(map));
             break;
         case Phase::eMoves:
