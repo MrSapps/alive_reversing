@@ -68,8 +68,9 @@ bool WayBack::Choose(Bot::NavGraph& nav, const std::vector<Never::Stopper>& stop
 {
     // (nobody to owe: a passage with a way back is no trap, the one before it may be)
     const bool owes = !stoppedBy.empty() && mTimesOwed < kOwedAtMost;
-    // (nor is a door he has done nothing beyond)
-    while (!mPassages.empty() && ((!owes && mPassages.back().mBlind) || mPassages.back().mAction.empty()))
+    // (nor is a door he has done nothing beyond. But the world at a door is another one once a passage has been shut since: the plan that led him away from it is no longer to be had)
+    const auto isNew = [this](const Passage& passage) { return passage.mEdge < 0 && passage.mShutThen < mShut; };
+    while (!mPassages.empty() && ((!owes && mPassages.back().mBlind && !isNew(mPassages.back())) || mPassages.back().mAction.empty()))
     {
         mPassages.pop_back();
     }
@@ -85,9 +86,14 @@ bool WayBack::Choose(Bot::NavGraph& nav, const std::vector<Never::Stopper>& stop
         const Bot::NavNode& from = nav.Nodes()[static_cast<std::size_t>(edge.mFrom)];
         what = std::string(Bot::EdgeKindName(edge.mKind)) + " at " + std::to_string(from.mX) + "," + std::to_string(from.mY);
     }
-    if (!owes)
+    if (!owes && at < 0)
+    {
+        what += ", once more: a passage has been shut since";
+    }
+    else if (!owes)
     {
         nav.Shut(at);
+        mShut++;
         what += ", which is shut now";
     }
     else

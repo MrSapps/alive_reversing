@@ -30,7 +30,7 @@ public:
     // After a line: where he was before it and is now, the action it was of, and the world from before it (asked for only when it is kept)
     void Note(const View& view, Cell before, Cell now, const std::string& action, const std::function<Bot::Checkpoint()>& world);
     // He comes into a path (or is put back in it): the door is a passage too, one with a way back. What ends him beyond it the first action after it owes
-    void Begin(Bot::Checkpoint world) { mPassages.push_back({-1, true, "", std::move(world)}); }
+    void Begin(Bot::Checkpoint world) { mPassages.push_back({-1, true, "", std::move(world), mShut}); }
     // The same with the world as it is now, and what is owed there
     std::vector<Never> Begin(BaseMap& map, const View& view, AskPort& game);
     // A line was played: the world from before it, what it was of and where he stood, kept until the next one is
@@ -56,6 +56,7 @@ public:
         mPassages.clear();
         mOwed.clear();
         mTimesOwed = 0;
+        mShut = 0;
         mDeaths = 0;
         mLine = {};
     }
@@ -73,6 +74,7 @@ private:
         bool mBlind = false; // it has a way back: never shut, only owed
         std::string mAction;
         Bot::Checkpoint mWorld;
+        s32 mShutThen = 0; // (a door) how many passages were shut when its world was kept
     };
     // The last line that was played
     struct Line final
@@ -86,6 +88,7 @@ private:
     s32 mDeaths = 0; // on this path
     std::vector<Never> mOwed;
     s32 mTimesOwed = 0; // on this path
+    s32 mShut = 0; // on this path: the passages that are shut
     std::vector<Passage> mPassages;
     Bot::Checkpoint mLoaded;
     s32 mTaken = 0;

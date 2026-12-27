@@ -2789,6 +2789,76 @@ TEST_F(BotCoreWays, APassageWithNoWayBackIsFoundAndCanBeShut)
     EXPECT_FALSE(anew.WayEdges(from, to).empty());
 }
 
+// He has been put back before a portal for who stopped him beyond it, as often as that is done, and then the portal is shut. The worlds from before are others now, without that way: each
+// door is gone back to once more, the newest first, and not again before another passage is shut. No door is ever shut (the Stockyards' path 3: from the world before the portal he
+// gets out, and it was thrown away)
+TEST_F(BotCoreWays, ADoorIsGoneBackToOnceMoreWhenAPassageHasBeenShutSince)
+{
+    NavGraph map;
+    map.Build(WithAbesPortal());
+    const BotCore::Cell from = map.NodeAt(300, 260, false);
+    const BotCore::Cell near = map.NodeAt(400, 260, false);
+    const BotCore::Cell to = map.NodeAt(1424, 260, false);
+    const BotCore::View view(map);
+    BotCore::WayBack back;
+    u32 frame = 0;
+    const auto world = [&frame]() {
+        Bot::Checkpoint kept;
+        kept.mFrame = ++frame;
+        return kept;
+    };
+    BotCore::Never::Stopper slig;
+    slig.mType = ReliveTypes::eSlig;
+    slig.mGuid = slig.mTlv = Guid::NewGuid();
+    std::string what;
+    // (he comes in, goes a step and through the portal; each time he is put back, that world is a door)
+    const auto goesThrough = [&]() {
+        back.Begin(world());
+        back.Note(view, from, near, "Go", world);
+        back.Note(view, near, to, "Go through", world);
+    };
+    goesThrough();
+    s32 owed = 0;
+    while (back.Choose(map, {slig}, what) && what.find("owes") != std::string::npos)
+    {
+        ASSERT_LT(++owed, 10);
+        goesThrough();
+    }
+    EXPECT_EQ(owed, 3);
+    EXPECT_NE(what.find("which is shut now"), std::string::npos) << what;
+    EXPECT_TRUE(BotCore::View(map).WayEdges(from, to).empty());
+    // (stuck again and again: the four doors, each once)
+    const auto doors = [&]() {
+        std::vector<u32> frames;
+        back.Begin(world());
+        while (back.Choose(map, {slig}, what))
+        {
+            EXPECT_NE(what.find("once more"), std::string::npos) << what;
+            EXPECT_EQ(what.find("shut now"), std::string::npos) << what;
+            frames.push_back(back.BackTo());
+            back.Begin(world());
+            back.Note(view, from, near, "Go", world);
+            if (frames.size() > 20)
+            {
+                break;
+            }
+        }
+        return frames;
+    };
+    const std::vector<u32> first = doors();
+    EXPECT_EQ(first.size(), 4u);
+    EXPECT_TRUE(std::is_sorted(first.rbegin(), first.rend()));
+    EXPECT_TRUE(doors().empty());
+    // (another passage is shut)
+    map.OpenAgain();
+    back.Begin(world());
+    back.Note(view, from, near, "Go", world);
+    back.Note(view, near, to, "Go through", world);
+    ASSERT_TRUE(back.Choose(map, {slig}, what));
+    EXPECT_NE(what.find("which is shut now"), std::string::npos) << what;
+    EXPECT_EQ(doors().size(), 1u);
+}
+
 namespace
 {
 // The lower floor with a foot switch at 300 whose rock hangs right of it, and a Paramite beyond that
