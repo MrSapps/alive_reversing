@@ -42,7 +42,9 @@ std::unique_ptr<WayOn> Runner::WayOnFromHere(bool playedOn, bool whenHunted)
     // (still in the pull he is in no cell: planned from the one he does it in. Not where only a later moment passed: what he does in the pull itself is then no way on)
     const Cell over = !playedOn || (mChainAction && mPlaysAll) ? -1 : mChainAction ? mChainCell : mAtCell;
     mPlaysAll = mPlaysAll || (playedOn && mChainAction);
-    return std::make_unique<WayOn>(mAsk, wanted, *this, mChainAction ? mChainAction->Text() : InHand(), playedOn, over);
+    const Action* done = mChainAction ? mChainAction : mAt < mPlan.mSteps.size() ? mOffers.All()[static_cast<std::size_t>(mPlan.mSteps[mAt])].get() : nullptr;
+    const std::string also = done ? done->DoesAlso() : std::string();
+    return std::make_unique<WayOn>(mAsk, wanted, *this, also.empty() ? std::vector<std::string>{done ? done->Text() : InHand()} : std::vector<std::string>{done->Text(), also}, playedOn, over);
 }
 
 // The line's last step is a wait with no key held that comes after another wait (the one for the switch itself)

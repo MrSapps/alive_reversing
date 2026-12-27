@@ -2,6 +2,7 @@
 #include "BotCore/Exoddus/BeastErrand.hpp"
 #include "BotCore/Exoddus/BeastSurvey.hpp"
 #include "BotCore/Exoddus/HangAside.hpp"
+#include "BotCore/Exoddus/PutAway.hpp"
 #include "BotCore/View.hpp"
 #include "Bot/World.hpp"
 #include <algorithm>
@@ -124,6 +125,94 @@ TEST(BotCoreBeast, ItIsTakenOverHasTheRingPulledAndIsLetGo)
     BotCore::Offers none;
     BotCore::BeastErrand::Find(view, none);
     EXPECT_TRUE(none.All().empty());
+}
+
+// A gate that stands open on a Scrab's floor, and its lever (Mudanchee's vault, path 4): he takes it over from the lever, walks it to an end of its floor, lets it go and pulls. A
+// line for each way, with nothing between letting go and the pull. The power to be unseen is spent by the chant. No offer where no beast is taken over, nor when the gate is shut
+TEST(BotCoreBeast, AScrabIsWalkedToOneSideOfAGateAndShutInThere)
+{
+    NavInput in = AFloorWithAWeb();
+    NavFeature gate = Feature(FeatureKind::eBarrier, 500, 230, 524, 260);
+    gate.mSwitch = 162;
+    gate.mSolid = true;
+    in.mFeatures.push_back(gate);
+    NavGraph map;
+    map.Build(in);
+    World world;
+    world.mBeastsAreTaken = true;
+    Entity scrab = MakeEntity(EntityKind::eScrab, 7, 440, 220, 460, 260);
+    scrab.mGuid = Guid::NewGuid();
+    Entity lever = MakeEntity(EntityKind::eLever, 20, map.Nodes()[2].mX - 5, 220, map.Nodes()[2].mX + 5, 260);
+    lever.mGuid = Guid::NewGuid();
+    lever.mSwitch = 162;
+    world.mEntities = {scrab, lever};
+    AbeState abe;
+    abe.mValid = true;
+    abe.mOnGround = true;
+    abe.mMove = Move::eIdle;
+    abe.mPath = 1;
+    abe.mX = map.Nodes()[1].mX;
+    abe.mY = 260;
+    const auto offered = [&](const World& now) {
+        BotCore::Offers offers;
+        BotCore::PutAway::Find(BotCore::View(now, abe, map), offers);
+        return offers.All().size();
+    };
+    const BotCore::View view(world, abe, map);
+    ASSERT_EQ(view.Levers().size(), 1u);
+    BotCore::Offers offers;
+    BotCore::PutAway::Find(view, offers);
+    ASSERT_EQ(offers.All().size(), 1u);
+    const BotCore::Action& away = *offers.All()[0];
+    EXPECT_EQ(away.Text(), "Put hunter#7 away by lever#20");
+    const BotCore::PullLever pull(BotCore::Who::Abe(), view.Levers()[0]);
+    const auto has = [](const BotCore::Facts& facts, const BotCore::Fact& fact) { return std::find(facts.begin(), facts.end(), fact) != facts.end(); };
+    EXPECT_TRUE(has(away.Needs(), BotCore::In(BotCore::Who::Abe(), {BotCore::PlaceKind::eLeverStand, 20})));
+    EXPECT_TRUE(has(away.Needs(), BotCore::In(BotCore::Who::Abe(), {BotCore::PlaceKind::eSligScreen, 7})));
+    for (const BotCore::Fact& fact : pull.Changes())
+    {
+        EXPECT_TRUE(has(away.Changes(), fact));
+    }
+    EXPECT_TRUE(has(away.Changes(), BotCore::Changed(BotCore::NumberOfGuid(scrab.mGuid))));
+    EXPECT_TRUE(has(away.Changes(), BotCore::Fact{BotCore::CanVanish().mKey, 0}));
+    EXPECT_GT(away.Cost(map), pull.Cost(map));
+    EXPECT_EQ(away.DoesAlso(), pull.Text());
+    const BotCore::Lines lines = away.Do(view);
+    ASSERT_EQ(lines.size(), 2u);
+    const BotCore::Line thePull = pull.Do(view)[0];
+    // (the shorter side of the gate comes first)
+    s32 first = 100000;
+    s32 last = 0;
+    for (const NavNode& node : map.Nodes())
+    {
+        first = node.mY == 260 ? std::min(first, node.mX) : first;
+        last = node.mY == 260 ? std::max(last, node.mX) : last;
+    }
+    const bool leftFirst = 500 - first <= last - 524;
+    for (std::size_t way = 0; way < 2; way++)
+    {
+        const u32 key = (way == 0) == leftFirst ? Btn::eLeft : Btn::eRight;
+        EXPECT_EQ(lines[way].front().mBits, Btn::eChant);
+        EXPECT_TRUE(std::any_of(lines[way].begin(), lines[way].end(), [key](const BotCore::Step& step) { return step.mKind == BotCore::Step::Kind::eHoldUntil && step.mBits == key && step.mFact == BotCore::HoldsBeast(7); }));
+        ASSERT_GT(lines[way].size(), thePull.size());
+        const std::size_t begins = lines[way].size() - thePull.size();
+        EXPECT_EQ(lines[way][begins - 1].mFact, BotCore::ChantOver());
+        for (std::size_t i = 0; i < thePull.size(); i++)
+        {
+            EXPECT_EQ(lines[way][begins + i].mKind, thePull[i].mKind);
+            EXPECT_EQ(lines[way][begins + i].mBits, thePull[i].mBits);
+        }
+    }
+    World shut = world;
+    shut.mSwitches[162] = 1;
+    EXPECT_EQ(offered(shut), 0u);
+    World oddysee = world;
+    oddysee.mBeastsAreTaken = false;
+    EXPECT_EQ(offered(oddysee), 0u);
+    World above = world;
+    above.mEntities[0].mY1 -= 100;
+    above.mEntities[0].mY2 -= 100;
+    EXPECT_EQ(offered(above), 0u);
 }
 
 // Two floors, a Scrab on the upper one, he on the lower: he hangs from the ledge at its end until it is below

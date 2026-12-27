@@ -3142,19 +3142,19 @@ private:
     const Bot::NavGraph& mMap;
 };
 
-// A lever that turns back would always be a way on from itself: what he did there is not asked over again
+// A lever that turns back would always be a way on from itself: what he did there is not asked over again, nor is another action whose work it did as well
 TEST(BotCoreWayOn, WhatWasJustDoneIsNoWayOn)
 {
     Bot::NavGraph map;
     const BotCore::Fact switched = BotCore::SwitchIs(5, 1);
-    for (const bool justDone : {false, true})
+    for (const std::vector<std::string>& done : {std::vector<std::string>{"Throw"}, std::vector<std::string>{"Pull"}, std::vector<std::string>{"Put away", "Pull"}})
     {
         LookingPort port(map);
         BotCore::Offers offers;
         const auto pull = [&](const BotCore::View&, BotCore::Offers& o) { o.Add<FakeAction>("Pull", BotCore::Facts{}, BotCore::Facts{switched}, 4u); };
         const BotCore::Runner learned(port, offers, pull);
-        BotCore::WayOn wayOn(port, {{switched, pull}}, learned, justDone ? "Pull" : "Throw");
-        EXPECT_EQ(wayOn.Next(nullptr) == nullptr, justDone);
+        BotCore::WayOn wayOn(port, {{switched, pull}}, learned, done);
+        EXPECT_EQ(wayOn.Next(nullptr) == nullptr, done.back() == "Pull") << done.front();
     }
 }
 
