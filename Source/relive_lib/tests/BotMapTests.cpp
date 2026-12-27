@@ -431,7 +431,7 @@ TEST(BotMap, AJumpBackToTheLedgeHeStoodUnderLosesToTheClimb)
 }
 
 // The running jumps over the gap to that x of a map on which a running jump was measured that came down at landX and stood at toX: with what lies on the far floor
-static std::vector<NavEdge> JumpsOverTheGap(const NavFeature& thing, s32 landX, s32 toX)
+static std::vector<NavEdge> JumpsOverTheGap(const NavFeature& thing, s32 landX, s32 toX, bool whereHeLands = false)
 {
     NavInput in = AFloorOverAnother();
     const bool door = thing.mKind == FeatureKind::eTrapDoor;
@@ -452,7 +452,7 @@ static std::vector<NavEdge> JumpsOverTheGap(const NavFeature& thing, s32 landX, 
     NavGraph map;
     map.Build(in);
     std::vector<NavEdge> jumps;
-    std::copy_if(map.Edges().begin(), map.Edges().end(), std::back_inserter(jumps), [&](const NavEdge& e) { return e.mKind == EdgeKind::eRunJump && e.mMeasured && map.Nodes()[static_cast<std::size_t>(e.mTo)].mX == jump.mToX; });
+    std::copy_if(map.Edges().begin(), map.Edges().end(), std::back_inserter(jumps), [&](const NavEdge& e) { return e.mKind == EdgeKind::eRunJump && e.mMeasured && map.Nodes()[static_cast<std::size_t>(e.mTo)].mX == (whereHeLands ? jump.mLandX : jump.mToX); });
     return jumps;
 }
 
@@ -484,4 +484,65 @@ TEST(BotMap, ARunOutThroughAMineNeedsItGone)
     const std::vector<NavEdge> over = JumpsOverTheGap(mine, 565, 590);
     ASSERT_EQ(over.size(), 1u);
     EXPECT_EQ(over[0].mClear, -1);
+}
+
+// Two ways at a run, one four cells longer than the other: the cells between them are what one takes him who runs on
+TEST(BotMap, ACellCostsWhatALongerRunTookMore)
+{
+    NavInput in = AFloorOverAnother();
+    for (const auto& [cells, turns] : std::map<s32, s32>{{6, 39}, {10, 55}})
+    {
+        in.mMade.push_back(Made(MadeMove::Kind::eRun, false, 265, 260, 265 + 25 * cells, 260, turns));
+        in.mMade.back().mTakeOff = in.mMade.back().mToX;
+    }
+    for (const bool measured : {true, false})
+    {
+        in.mMeasured = measured;
+        NavGraph map;
+        map.Build(in);
+        EXPECT_EQ(map.TurnsOfACell(false), measured ? 4 : 0);
+        EXPECT_EQ(map.TurnsOfACell(true), 0);
+    }
+}
+
+// He comes down on a ledge's floor, runs on and jumps again before he would have stood: where he came down is a cell of his way as well (the Paramonian Temple's
+// escape, path 9: over the gap to 3512 and up from 3487, which who slides to a stand at 3462 has to turn back for)
+TEST(BotMap, WhoRunsOnIsWhereHeComesDown)
+{
+    const NavFeature nothing = Feature(FeatureKind::eSoftLanding, 1, 1, 2, 2);
+    const std::vector<NavEdge> stands = JumpsOverTheGap(nothing, 490, 590);
+    ASSERT_EQ(stands.size(), 1u);
+    const std::vector<NavEdge> lands = JumpsOverTheGap(nothing, 490, 590, true);
+    ASSERT_EQ(lands.size(), 1u);
+    EXPECT_EQ(lands[0].mX, stands[0].mX);
+    EXPECT_NE(lands[0].mTo, stands[0].mTo);
+    EXPECT_TRUE(JumpsOverTheGap(nothing, 590, 590, true).size() == 1u); // (he stood where he came down: one edge)
+}
+
+// He comes down on the last cells of a screen and slides on to the next one: the gap between the two is no ground he ran over
+TEST(BotMap, TheRunOutOverTheEndOfAScreenIsItsCells)
+{
+    NavInput in = AFloorOverAnother();
+    in.mLines = {Line(250, 260, 400, 260, 0), Line(490, 260, 1700, 260, 0)};
+    NavGraph plain;
+    plain.Build(in);
+    const auto x = [&plain](s32 at) { return plain.Nodes()[static_cast<std::size_t>(plain.NodeAt(at, 260, false))].mX; };
+    const s32 lands = x(610);
+    const s32 stands = plain.StepX(plain.StepX(lands, 1, false), 1, false); // (two cells on, on the next screen)
+    ASSERT_GT(stands, lands + 300);
+    MadeMove jump = Made(MadeMove::Kind::eRunJump, false, x(315), 260, stands, 260, 50);
+    jump.mTakeOff = x(390);
+    jump.mLandX = lands;
+    in.mMade = {jump};
+    for (const auto& [cells, turns] : std::map<s32, s32>{{6, 39}, {10, 55}}) // (four turns a cell)
+    {
+        in.mMade.push_back(Made(MadeMove::Kind::eRun, false, 265, 260, 265 + 25 * cells, 260, turns));
+        in.mMade.back().mTakeOff = in.mMade.back().mToX;
+    }
+    in.mMeasured = true;
+    NavGraph map;
+    map.Build(in);
+    const auto edge = std::find_if(map.Edges().begin(), map.Edges().end(), [&](const NavEdge& e) { return e.mKind == EdgeKind::eRunJump && e.mMeasured && map.Nodes()[static_cast<std::size_t>(e.mTo)].mX == lands; });
+    ASSERT_NE(edge, map.Edges().end());
+    EXPECT_EQ(edge->mCost, 50 - 2 * 4);
 }

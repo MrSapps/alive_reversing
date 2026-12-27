@@ -503,6 +503,8 @@ public:
     s32 SideOf(const NavEdge& edge) const;
     // The turns a turn round took in the game (0: not measured there, it costs nothing)
     s32 TurnsRound(bool half) const { return mTurnsRound[half ? 1 : 0]; }
+    // The turns a cell took one who ran on over it (0: not measured there)
+    s32 TurnsOfACell(bool half) const { return mTurnsOfACell[half ? 1 : 0]; }
     // The cheapest way from a node to any node isGoal accepts, as edge indices, turning round where the next edge is to the other side. False if there's none.
     bool FindPath(s32 from, const std::function<bool(s32)>& isGoal, const EdgeCost& cost, std::vector<s32>& edges, s32* totalCost = nullptr) const;
     bool FindPath(s32 from, s32 to, const EdgeCost& cost, std::vector<s32>& edges, s32* totalCost = nullptr) const;
@@ -558,6 +560,7 @@ public:
 private:
     mutable std::map<std::pair<Known, s32>, s32> mOnce;
     std::array<s32, 2> mTurnsRound = {}; // (at full scale, at half)
+    std::array<s32, 2> mTurnsOfACell = {}; // (the same)
     // What a search has found: for each cell (and side he faces there) what it costs to come there, by which edge and from which of them
     struct Searched final
     {
@@ -777,7 +780,9 @@ private:
     s32 LedgeOf(const NavNode& up) const;
     void DropWhatTheGameHasTried(std::vector<NavEdge>& edges) const;
     bool EdgeOfAMove(const MadeMove& move, const std::map<s32, std::vector<s32>>& walks, NavEdge& edge) const;
+    bool EndsWhereHeComesDown(const std::map<s32, std::vector<s32>>& walks, NavEdge& edge) const;
     void PriceTheClimbs(std::vector<NavEdge>& edges) const;
+    void TakeThePaces();
     void TakeTheMovesTheGameMade(Making& making);
     // Every level loader is a way out of the path, from no cell.
     void MakeTheLevelLoadersWaysOut(Making& making);

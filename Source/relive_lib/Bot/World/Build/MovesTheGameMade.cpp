@@ -185,6 +185,25 @@ bool NavGraph::EdgeOfAMove(const MadeMove& move, const std::map<s32, std::vector
     return floor && !blown && !IsNotTried(edge, mNodes) && free;
 }
 
+// Who runs on is where he came down, not where the probe had him slide to a stand: from there he takes off again, or turns. The same jump to that cell, for the turns without
+// the run-out (who does stop walks back: its run-out is floor all the same). False: he stood where he came down
+bool NavGraph::EndsWhereHeComesDown(const std::map<s32, std::vector<s32>>& walks, NavEdge& edge) const
+{
+    const NavNode& stood = mNodes[static_cast<std::size_t>(edge.mTo)];
+    const s32 cell = edge.mKind == EdgeKind::eRunJump && edge.mClear < 0 ? NodeAt(edge.mLandX, stood.mY, stood.mHalf) : -1;
+    if (cell < 0 || cell == edge.mTo || cell == edge.mFrom || mNodes[static_cast<std::size_t>(cell)].mHazard || WalksThereToo(walks, edge.mFrom, cell))
+    {
+        return false;
+    }
+    // (the cells of the run-out, over the gap between two screens as he runs)
+    for (s32 x = mNodes[static_cast<std::size_t>(cell)].mX; (stood.mX - x) * (edge.mLeft ? -1 : 1) > 0; x = StepX(x, edge.mLeft ? -1 : 1, stood.mHalf))
+    {
+        edge.mCost -= TurnsOfACell(stood.mHalf);
+    }
+    edge.mTo = cell;
+    return true;
+}
+
 // A climb costs the turns it took him from where he faced the ledge (one from either side: the quicker), where it took him to the cell the map says
 void NavGraph::PriceTheClimbs(std::vector<NavEdge>& edges) const
 {
@@ -209,24 +228,42 @@ void NavGraph::PriceTheClimbs(std::vector<NavEdge>& edges) const
     }
 }
 
+// A turn round; and from two runs of another length what one cell takes him who runs on: the cells between them took the turns between them
+void NavGraph::TakeThePaces()
+{
+    std::map<s32, s32> runs[2];
+    for (const MadeMove& move : mInput.mMade)
+    {
+        const std::size_t half = move.mHalf ? 1 : 0;
+        mTurnsRound[half] = mTurnsRound[half] == 0 && move.mKind == MadeMove::Kind::eTurn ? move.mTurns : mTurnsRound[half];
+        if (move.mKind == MadeMove::Kind::eRun)
+        {
+            runs[half][std::abs(move.mTakeOff - move.mX) / GridStep(move.mHalf)] = move.mTurns;
+        }
+    }
+    for (std::size_t half = 0; half < mTurnsOfACell.size(); half++)
+    {
+        const std::map<s32, s32>& ways = runs[half];
+        mTurnsOfACell[half] = ways.size() > 1 ? (ways.rbegin()->second - ways.begin()->second) / (ways.rbegin()->first - ways.begin()->first) : 0;
+    }
+}
+
 // Where the game has made a hop, a fall or a running jump (MovesTable) its answer is the map's, and what the map reckoned of it goes
 void NavGraph::TakeTheMovesTheGameMade(Making& making)
 {
     mTurnsRound = {};
+    mTurnsOfACell = {};
     if (!mInput.mMeasured)
     {
         return;
     }
-    for (const MadeMove& move : mInput.mMade)
-    {
-        s32& turns = mTurnsRound[move.mHalf ? 1 : 0];
-        turns = turns == 0 && move.mKind == MadeMove::Kind::eTurn ? move.mTurns : turns;
-    }
+    TakeThePaces();
     std::vector<NavEdge>& edges = making.mEdges;
     PriceTheClimbs(edges);
     const std::map<s32, std::vector<s32>> walks = WalksOf(edges);
     DropWhatTheGameHasTried(edges);
     std::map<std::tuple<s32, s32, EdgeKind>, NavEdge> quickest; // (from one cell to another by several run-ups: the one that took him the fewest turns)
+    std::vector<NavEdge> comesDown;
     for (const MadeMove& move : mInput.mMade)
     {
         NavEdge edge;
@@ -234,8 +271,11 @@ void NavGraph::TakeTheMovesTheGameMade(Making& making)
         {
             const auto known = quickest.insert({std::make_tuple(edge.mFrom, edge.mTo, edge.mKind), edge});
             known.first->second = edge.mCost < known.first->second.mCost ? edge : known.first->second;
+            comesDown.insert(comesDown.end(), EndsWhereHeComesDown(walks, edge) ? 1 : 0, edge);
         }
     }
+    // (to a cell he has not been seen to stand in after a jump from there)
+    std::for_each(comesDown.begin(), comesDown.end(), [&quickest](const NavEdge& at) { quickest.insert({std::make_tuple(at.mFrom, at.mTo, at.mKind), at}); });
     std::transform(quickest.begin(), quickest.end(), std::back_inserter(edges), [](const auto& at) { return at.second; });
 }
 
