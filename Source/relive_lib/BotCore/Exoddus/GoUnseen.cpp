@@ -1,4 +1,5 @@
 #include "GoUnseen.hpp"
+#include "Vanish.hpp"
 #include "../Actions/Lead.hpp"
 
 namespace BotCore {
@@ -45,7 +46,8 @@ Lines GoUnseen::Do(const View& view) const
 
 void GoUnseen::Find(const View& view, Offers& offers)
 {
-    if (!view.IsTrue(CanVanish()) || view.IsTrue(Unseen()))
+    // (the lock that gives the power is a step of the same plan: a plan that knew of the chant on the spot only would use the power up before he is there)
+    if (!Vanish::CanHaveThePower(view))
     {
         return;
     }
