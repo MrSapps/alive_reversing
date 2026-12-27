@@ -97,7 +97,7 @@ class ResourceManager;
 //   seq_play <index> [<volume> [<repeat>]]
 //       Play a SEQ by its index in the game's SEQ table (volume default 100, repeat 0 = forever,
 //       default 1). seq_stop <index> stops it.
-//   hash_log <file> [full]
+//   hash_log <file> [full|brief] [<first game frame> <last game frame>]
 //       From now on, write a line "<game frame> <hash>" for each game frame to the file when the
 //       script ends. The hash covers the whole world (see StateHash.hpp), so two runs of a script
 //       that match line for line are deterministic. full adds a line for each thing hashed, to find
@@ -326,7 +326,10 @@ private:
     void FlushFrameRecord();
     // hash_log's file, whether it logs each part, the log so far and the last frame logged
     std::string mHashLogPath;
-    bool mHashLogFull = false;
+    enum class HashDetail : u8 { eParts, eFull, eBrief }; // each part's hash; with what it is made of; the world's hash alone (a line a frame: a whole game)
+    HashDetail mHashDetail = HashDetail::eParts;
+    u32 mHashLogFrom = 0;
+    u32 mHashLogTo = UINT32_MAX;
     std::string mHashLog;
     u32 mHashLoggedFrame = 0;
     u64 mHashLoggedTotal = 0;

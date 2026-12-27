@@ -618,9 +618,13 @@ static bool CheckCommand(const Automation::Command& command, std::string& error)
 
     if (name == "hash_log")
     {
-        if (argCount < 1 || argCount > 2 || (argCount == 2 && command.mArgs[1] != "full"))
+        const bool named = argCount == 2 || argCount == 4;
+        s32 first = 0;
+        s32 last = 0;
+        const bool range = argCount < 3 || (ParseInt(command.mArgs[argCount - 2], first) && ParseInt(command.mArgs[argCount - 1], last) && first >= 0 && last >= first);
+        if (argCount < 1 || argCount > 4 || !range || (named && command.mArgs[1] != "full" && command.mArgs[1] != "brief"))
         {
-            error = "expected: hash_log <file> [full]";
+            error = "expected: hash_log <file> [full|brief] [<first game frame> <last game frame>]";
             return false;
         }
         return true;
@@ -1872,7 +1876,11 @@ bool Automation::RunCommand(const Command& command, BaseMap& map, bool betweenFr
             return false;
         }
         mHashLogPath = args[0];
-        mHashLogFull = args.size() == 2;
+        const std::string detail = args.size() % 2 == 0 ? args[1] : "";
+        mHashDetail = detail == "full" ? HashDetail::eFull : detail == "brief" ? HashDetail::eBrief : HashDetail::eParts;
+        const bool range = args.size() > 2;
+        mHashLogFrom = range ? static_cast<u32>(std::stoul(args[args.size() - 2])) : 0;
+        mHashLogTo = range ? static_cast<u32>(std::stoul(args.back())) : UINT32_MAX;
         mHashLog.clear();
         LogHash(map);
         return true;
@@ -2929,7 +2937,11 @@ bool Automation::Screenshot(const std::string& path)
 
 void Automation::LogHash(BaseMap& map)
 {
-    const StateHash hash = StateHash::Compute(map, mHashLogFull);
+    if (sGnFrame < mHashLogFrom || sGnFrame > mHashLogTo)
+    {
+        return;
+    }
+    const StateHash hash = StateHash::Compute(map, mHashDetail == HashDetail::eFull);
     // One line per state: loading and other waits go round the main loop without a frame passing
     if (sGnFrame == mHashLoggedFrame && hash.mTotal == mHashLoggedTotal)
     {
@@ -2942,6 +2954,10 @@ void Automation::LogHash(BaseMap& map)
     char line[64] = {};
     snprintf(line, sizeof(line), "%u %016llx %016llx\n", sGnFrame, static_cast<unsigned long long>(hash.mTotal), static_cast<unsigned long long>(hash.mTotalNoAnimOrder));
     mHashLog += line;
+    if (mHashDetail == HashDetail::eBrief)
+    {
+        return;
+    }
     for (const StateHash::Part& part : hash.mParts)
     {
         snprintf(line, sizeof(line), "  %016llx ", static_cast<unsigned long long>(part.mHash));
