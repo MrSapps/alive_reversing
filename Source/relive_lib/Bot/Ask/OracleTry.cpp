@@ -2,6 +2,7 @@
 #include "../../MudokonCounts.hpp"
 #include "../../../AliveLibAE/Input.hpp"
 #include "../World/GameSide.hpp"
+#include "../../BaseMap.hpp"
 #include "../../GameObjects/BaseAliveGameObject.hpp"
 #include <algorithm>
 #include <cstdio>
@@ -199,7 +200,10 @@ bool Oracle::StopsFor(BaseMap& map, const AbeState& abe)
     {
         mTry.mStruck = {by.mType, by.mId, by.mTlvId, mTry.mLine.mBegun ? mTry.mPlayer.Index() : -1};
     }
-    const StopKind kind = Judge(abe.mValid, abe.mMove == Move::eDead, std::min(abe.mHealthFp + mTry.mStung, mBase.mHealth), mBase.mHealth, counts.mKilled, mBase.mKilled, mAsk.mWatchMudokons);
+    const bool cameIn = abe.mValid && (abe.mLevel != mBase.mLevel || abe.mPath != mBase.mPath);
+    BinaryPath* pPath = cameIn ? map.GetPathResourceBlockPtr(static_cast<u32>(map.mCurrentPath)) : nullptr;
+    const s32 killedBefore = KilledBefore(mBase.mKilled, mBase.mRescued, cameIn, pPath ? GameSide::Now().AccountsForOnTheWayIn(*pPath) : 0);
+    const StopKind kind = Judge(abe.mValid, abe.mMove == Move::eDead, std::min(abe.mHealthFp + mTry.mStung, mBase.mHealth), mBase.mHealth, counts.mKilled, killedBefore, mAsk.mWatchMudokons);
     if (kind != StopKind::eNone)
     {
         EndTry(map, false, kind);

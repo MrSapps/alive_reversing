@@ -159,6 +159,11 @@ bool Oracle::MudokonsLost(bool sameScreen, s32 liveNow, s32 rescuedSince, s32 li
     return sameScreen && liveNow + rescuedSince < liveAtStart;
 }
 
+s32 Oracle::KilledBefore(s32 killedAtStart, s32 rescuedAtStart, bool cameIn, s32 accounts)
+{
+    return cameIn && accounts > 0 ? std::max(killedAtStart, accounts - rescuedAtStart) : killedAtStart;
+}
+
 StopKind Oracle::Judge(bool abeValid, bool abeDead, s32 healthNow, s32 healthAtStart, s32 killedNow, s32 killedAtStart, bool mindsMudokons)
 {
     if (!abeValid || abeDead || healthNow <= 0)

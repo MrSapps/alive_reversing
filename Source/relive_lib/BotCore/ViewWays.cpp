@@ -93,9 +93,11 @@ Bot::NavGraph::EdgeCost View::LineCost(bool byRun, bool overThings, Beast::Way b
             const s32 cells = mBeast.mCell < 0 ? 0 : std::abs(map.Nodes()[static_cast<std::size_t>(edge.mFrom)].mX - map.Nodes()[static_cast<std::size_t>(mBeast.mCell)].mX) / Bot::NavGraph::GridStep(false);
             return beast == Beast::Way::eAnywhere || mBeast.ComesTo(map, edge.mFrom) ? edge.mCost + cells * kBeastComes + (isDear ? kThroughAThing : 0) : kNoLine;
         }
-        if (edge.mKind == Bot::EdgeKind::ePortal && !PortalWay::Taken(map, edge, IsTrue(PortalOpen(map.Input().mFeatures[static_cast<std::size_t>(edge.mFeature)].mId))))
+        const u32 portal = edge.mKind == Bot::EdgeKind::ePortal ? map.Input().mFeatures[static_cast<std::size_t>(edge.mFeature)].mId : 0;
+        if (portal != 0 && !PortalWay::Taken(map, edge, IsTrue(PortalOpen(portal))))
         {
-            return kNoLine;
+            // (its doves mind him wherever he could hop in from: a way once it is open, and that is done from elsewhere)
+            return PortalWay::Taken(map, edge, true) && !CellsOf({PlaceKind::eChantFar, portal}).empty() ? kThroughAThing : kNoLine;
         }
         if (edge.mKind == Bot::EdgeKind::ePortal && PortalWay::ThingBefore(map, edge, gone) >= 0)
         {
@@ -132,7 +134,7 @@ Facts View::ShutGatesOn(Cell from, const std::vector<Cell>& to) const
     // (the way of one that follows: it walks, falls off a floor's end and rides; it jumps nothing, so no jump over the gate is its way round it)
     const Bot::NavGraph::EdgeCost any = LineCost(false, true);
     const auto follows = [&any](const Bot::NavEdge& edge) {
-        const bool goes = edge.mKind == Bot::EdgeKind::eWalk || edge.mKind == Bot::EdgeKind::eRoll || edge.mKind == Bot::EdgeKind::eFall || edge.mKind == Bot::EdgeKind::eLift;
+        const bool goes = edge.mKind == Bot::EdgeKind::eWalk || edge.mKind == Bot::EdgeKind::eFall || edge.mKind == Bot::EdgeKind::eLift;
         return goes ? any(edge) : kNoLine;
     };
     s32 total = 0;

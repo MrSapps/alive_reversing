@@ -222,7 +222,23 @@ static std::vector<Cell> ShadowsOnTheWay(const View& view, const std::vector<Cel
     return cells;
 }
 
-// No start gets past: the shadows on the way first, then the ledges to hang from, then the cells short of where the farthest try ended, the farthest first
+// Where the portals and wells of the way that the farthest try had behind it let him out, the farthest first: what was after him does not come through
+static std::vector<Cell> LandingsOnTheWay(const View& view, const std::vector<Cell>& way, std::size_t hit)
+{
+    std::vector<Cell> cells;
+    const std::vector<s32> edges = view.WayEdges(way.front(), way.back());
+    for (std::size_t i = std::min(hit, edges.size()); i-- > 0;)
+    {
+        const Bot::NavEdge& edge = view.Map().Edges()[static_cast<std::size_t>(edges[i])];
+        if (edge.mKind == Bot::EdgeKind::ePortal || edge.mWell >= 0)
+        {
+            cells.push_back(edge.mTo);
+        }
+    }
+    return cells;
+}
+
+// No start gets past: where a portal on the way let him out first, then the shadows on it, then the ledges to hang from, then the cells short of where the farthest try ended, the farthest first
 bool Runner::StopOnTheWay(const Action& action, const View& view, const Bot::Answer& answer)
 {
     const std::vector<Cell> way = WayOf(action, view);
@@ -235,7 +251,9 @@ bool Runner::StopOnTheWay(const Action& action, const View& view, const Bot::Ans
     {
         return false;
     }
-    std::vector<Cell> cells = ShadowsOnTheWay(view, way, hit);
+    std::vector<Cell> cells = LandingsOnTheWay(view, way, hit);
+    const std::vector<Cell> shadows = ShadowsOnTheWay(view, way, hit);
+    cells.insert(cells.end(), shadows.begin(), shadows.end());
     const std::vector<Cell> ledges = Hang::LedgesOf(view, way, hit + kPastTheHit);
     cells.insert(cells.end(), ledges.begin(), ledges.begin() + static_cast<std::ptrdiff_t>(std::min(ledges.size(), kLedgesFirst)));
     for (std::size_t i = hit; i > kCellsOff; i -= std::min(i, kBetweenStops))

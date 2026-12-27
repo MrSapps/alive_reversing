@@ -10,9 +10,10 @@ namespace BotCore {
 static const s32 kStep = 25;     // search: a cell of the map; the step it takes off the edge
 static const s32 kScreenAt = 5;  // search: a point above the floor line, on the screen the floor is seen on
 
+// (not where he has to roll: a Mudokon stops for the low ceiling as for a wall, Mudokon's WallHit at the height of its head)
 static bool AFollowerGoes(Bot::EdgeKind kind)
 {
-    return kind == Bot::EdgeKind::eWalk || kind == Bot::EdgeKind::eRoll || kind == Bot::EdgeKind::eLift;
+    return kind == Bot::EdgeKind::eWalk || kind == Bot::EdgeKind::eLift;
 }
 
 std::vector<s32> Drops::Stretches(const Bot::NavGraph& map)

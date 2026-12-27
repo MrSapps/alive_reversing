@@ -68,7 +68,8 @@ Facts Runner::WishesOf(const View& view, const Action& action) const
             continue;
         }
         const bool changed = std::any_of(changes.begin(), changes.end(), [&need](const Fact& c) { return c.mKey == need.mKey; });
-        if (!changed && view.AreTrue({need}))
+        const bool watched = KindOf(need) == FactKind::eIn || ReadingOf(need) != Reading::eNot; // (what nothing reads in a try can not be kept there: which Slig is the first of its screen)
+        if (!changed && watched && view.AreTrue({need}))
         {
             keeps.push_back(need);
         }
@@ -258,7 +259,7 @@ void Runner::GiveUpWidth(const Action& action, const View& view, const Bot::Answ
     // The stoppers hang on something an action changes (the lever of a saw): that is cheaper than waiting for a gap in every width; once
     // (not for what is a matter of the moment: every moment is tried before another plan is)
     const bool early = mStage == kWidthsBeforeTheLever && !action.IsAMatterOfWhen() && !NewChangeableStoppers(action).empty();
-    if (early && mNoOtherLevel.count(action.Text()) == 0 && HuntersHaveHimWhereHeStands(action, view, mStoppers) && BarThisFloor(action, view))
+    if (early && mNoOtherLevel.count(action.Text()) == 0 && HuntersHaveHimWhereHeStands(action, view, mStoppers) && BarThisFloor(action, view, -1, true))
     {
         // (they do not follow him to another level: what he does here he does from there, if a cell of the place is on one, before anything is done about them)
         std::for_each(mBarred.begin(), mBarred.end(), [&action](Bar& bar) { bar.mGuess = bar.mGuess || bar.mAction == action.Text(); });

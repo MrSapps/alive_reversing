@@ -1,10 +1,16 @@
 #include "CallOff.hpp"
+#include "LeadOn.hpp"
 
 namespace BotCore {
 
 Facts CallOff::Needs() const
 {
-    return {In(Who::Abe(), {PlaceKind::eBeyond, mNumber}), StandsOn(mMud, mDrop.mFrom), mHello ? NobodyListens() : Following(mMud)};
+    Facts needs = {In(Who::Abe(), {PlaceKind::eBeyond, mNumber}), StandsOn(mMud, mDrop.mFrom), mHello ? NobodyListens() : Following(mMud)};
+    if (mLedTo >= 0)
+    {
+        needs.push_back(BidesOn(mMud, mLedTo));
+    }
+    return needs;
 }
 
 Lines CallOff::Do(const View&) const
@@ -34,11 +40,14 @@ void CallOff::Find(const View& view, Offers& offers)
             const Drop& drop = view.DropsOfPath()[i];
             if (drop.mEdge >= 0)
             {
-                if (mud.mCell < 0 || view.StretchOf(mud.mCell) != drop.mFrom || view.ScreenOfCell(mud.mCell) == view.ScreenOfCell(drop.mEdge)) // (it hears him on its own screen only; from another it is led on first: LeadOn)
+                const bool elsewhere = mud.mCell >= 0 && view.StretchOf(mud.mCell) == drop.mFrom && view.ScreenOfCell(mud.mCell) != view.ScreenOfCell(drop.mEdge);
+                offers.Add<CallOff>(mud.mId, static_cast<u32>(i), drop, true, elsewhere ? view.ScreenOfCell(drop.mEdge) : -1);
+                // (one that follows walks after him while he goes round over another screen: it is told to wait first, Halt)
+                const bool walksAfterHim = mud.mCell >= 0 && view.StretchOf(mud.mCell) == drop.mFrom && !view.IsTrue(In(Who::Abe(), {PlaceKind::eBeyond, static_cast<u32>(i)})) && Halt::HasTo(view, static_cast<u32>(i));
+                if (!walksAfterHim)
                 {
-                    offers.Add<CallOff>(mud.mId, static_cast<u32>(i), drop, true);
+                    offers.Add<CallOff>(mud.mId, static_cast<u32>(i), drop, false);
                 }
-                offers.Add<CallOff>(mud.mId, static_cast<u32>(i), drop, false);
             }
         }
     }

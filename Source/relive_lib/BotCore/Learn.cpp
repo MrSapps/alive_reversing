@@ -95,11 +95,11 @@ bool Runner::VerifyPassedLine(const View& view, Turn& turn)
 }
 
 // Every stop of the answer is either one no creature named (a wait ran out, the goal was not reached) or his death in the first step of the line: that is
-// what this cell does to him, not what a saw or a Slig does from every cell
-bool Runner::StopsAreOfThisCell(const Bot::Answer& answer)
+// what this cell does to him, not what a saw or a Slig does from every cell. (upFirst: the steps that get him up from a crouch or a ledge before the line begins)
+bool Runner::StopsAreOfThisCell(const Bot::Answer& answer, s32 upFirst)
 {
-    return std::all_of(answer.mStops.begin(), answer.mStops.end(), [](const Bot::Answer::Stop& stop) {
-        const bool diedStanding = (stop.mKind == Bot::StopKind::eAbeDead || stop.mKind == Bot::StopKind::eAbeHurt) && stop.mPrim <= 0;
+    return std::all_of(answer.mStops.begin(), answer.mStops.end(), [upFirst](const Bot::Answer::Stop& stop) {
+        const bool diedStanding = (stop.mKind == Bot::StopKind::eAbeDead || stop.mKind == Bot::StopKind::eAbeHurt) && stop.mPrim <= upFirst;
         return ((stop.mBy == ReliveTypes::eNone || stop.mKind == Bot::StopKind::eKeepBroken) && !Widen::TheGameStoppedIt(stop.mKind)) || diedStanding;
     });
 }
@@ -149,8 +149,9 @@ bool Runner::BarCell(const Action& action, const View& view, Cell here)
     return false;
 }
 
-// An action that tried the floor he is on (or the one of the cell given) from end to end: all of the place's cells there are barred, as long as another floor has some
-bool Runner::BarThisFloor(const Action& action, const View& view, Cell from)
+// An action that tried the floor he is on (or the one of the cell given) about where he is: the place's cells there are barred, as long as there are others. Not further off
+// than it took him, nor on another screen: from there nothing was tried yet, and a throw from there is another one
+bool Runner::BarThisFloor(const Action& action, const View& view, Cell from, bool wholeLevel)
 {
     const Cell here = from >= 0 ? from : view.CellOf(action.WhoDoes());
     const std::vector<Bot::NavNode>& nodes = view.Map().Nodes();
@@ -166,9 +167,10 @@ bool Runner::BarThisFloor(const Action& action, const View& view, Cell from)
         }
         const Bot::NavNode& at = nodes[static_cast<std::size_t>(here)];
         const std::vector<Cell> cells = view.CellsOf(place);
-        const auto elsewhere = [&nodes, &at](Cell cell) {
+        const s32 reach = wholeLevel || from >= 0 ? 0 : ReachOf(view.Map(), action.Do(view), here);
+        const auto elsewhere = [&](Cell cell) {
             const Bot::NavNode& node = nodes[static_cast<std::size_t>(cell)];
-            return node.mLine != at.mLine || node.mHalf != at.mHalf;
+            return node.mLine != at.mLine || node.mHalf != at.mHalf || (!wholeLevel && view.ScreenOfCell(cell) != view.ScreenOfCell(here)) || (reach > 0 && std::abs(node.mX - at.mX) > reach);
         };
         if (!std::any_of(cells.begin(), cells.end(), elsewhere))
         {

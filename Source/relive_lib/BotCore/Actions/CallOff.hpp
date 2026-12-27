@@ -12,7 +12,8 @@ class CallOff final : public Action
 {
 public:
     // number: the drop's place in View::DropsOfPath; hello: it does not follow him yet
-    CallOff(u32 mudId, u32 number, const Drop& drop, bool hello) : mMud(mudId), mNumber(number), mDrop(drop), mHello(hello) {}
+    // ledTo: the screen of the edge, where it is on another now: it hears a hello on its own screen only, and is led on first (LeadOn); -1: it need not be
+    CallOff(u32 mudId, u32 number, const Drop& drop, bool hello, s32 ledTo = -1) : mMud(mudId), mNumber(number), mDrop(drop), mHello(hello), mLedTo(ledTo) {}
     Who WhoDoes() const override { return Who::Abe(); }
     Facts Needs() const override;
     Facts Changes() const override { return {StandsOn(mMud, mDrop.mTo), Following(mMud)}; }
@@ -26,6 +27,7 @@ private:
     u32 mNumber;
     Drop mDrop;
     bool mHello;
+    s32 mLedTo;
 };
 
 } // namespace BotCore

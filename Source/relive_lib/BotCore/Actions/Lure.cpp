@@ -194,6 +194,13 @@ Lines Lure::Do(const View& view) const
             lines.back().push_back(Step::Until(Over()));
         }
     }
+    // (it is after him already, under the ledge he stands on: to the rest and nowhere else first, it comes along by itself)
+    Line straight = mSlig || !view.IsTrue(Hunts(mHunter.mId)) ? Line() : WayLine(view.Map(), view.WayEdges(view.CellOf(Who::Abe()), mRest, true), Bot::Gait::eRun);
+    if (!straight.empty())
+    {
+        straight.push_back(Step::Until(Over()));
+        lines.push_back(straight);
+    }
     // (one that stands under him and does not lose him while it sees him there has come away from where it was all the same, if he can stay)
     for (std::size_t i = 0, ways = mSlig ? 0 : lines.size(); i < ways; i++)
     {
@@ -212,6 +219,29 @@ Lines Lure::Do(const View& view) const
 s32 Lure::Cost(const Bot::NavGraph&) const
 {
     return (mHunter.mEatsMeat ? kTimesAMeal : kTimesAWalk) * kRoughCost + mPlace;
+}
+
+// It is after him and he stands on a ledge over it: it comes along under him to either end of that ledge, and from the end it is not under he has the start of it
+static std::vector<Cell> EndsOfHisLedge(const View& view, const Hunter& hunter)
+{
+    const Cell here = view.CellOf(Who::Abe());
+    if (here < 0 || !view.IsTrue(Hunts(hunter.mId)) || view.StretchOf(here) == view.StretchOf(hunter.mCell))
+    {
+        return {};
+    }
+    const std::vector<Bot::NavNode>& nodes = view.Map().Nodes();
+    std::vector<Cell> cells;
+    for (std::size_t i = 0; i < nodes.size(); i++)
+    {
+        if (!nodes[i].mRide && view.StretchOf(static_cast<Cell>(i)) == view.StretchOf(here))
+        {
+            cells.push_back(static_cast<Cell>(i));
+        }
+    }
+    const auto ends = std::minmax_element(cells.begin(), cells.end(), [&nodes](Cell a, Cell b) { return nodes[static_cast<std::size_t>(a)].mX < nodes[static_cast<std::size_t>(b)].mX; });
+    std::vector<Cell> found = {*ends.first, *ends.second};
+    found.erase(std::remove(found.begin(), found.end(), here), found.end());
+    return found;
 }
 
 void Lure::Find(const View& view, Offers& offers)
@@ -233,6 +263,10 @@ void Lure::Find(const View& view, Offers& offers)
         for (const Cell rest : in.empty() ? std::vector<Cell>() : view.Rests(hunter.mCell, in.back(), false, hunter.mEatsMeat ? kRestsFromOneThatEats : kRestsTried))
         {
             offers.Add<Lure>(hunter, rest, place++);
+        }
+        for (const Cell end : in.empty() || hunter.mEatsMeat ? std::vector<Cell>() : EndsOfHisLedge(view, hunter))
+        {
+            offers.Add<Lure>(hunter, end, place++);
         }
     }
     for (const Sligger& slig : view.Sligs())

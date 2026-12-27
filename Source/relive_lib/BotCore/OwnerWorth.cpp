@@ -101,12 +101,12 @@ static bool OnlyByALift(const View& view, u32 target)
     return byALift;
 }
 
-// Who stands alive on the screens that the map's way from his cell to a place passes (to the first cell of it that he has a way to): Dead(id) of each, but not
+// Who stands alive on the screens that the map's way from his cell (or another) to a place passes (to the first cell of it that he has a way to): Dead(id) of each, but not
 // one that would cost him a lift
-Facts Owner::OnTheWayTo(const View& view, Place place)
+Facts Owner::OnTheWayTo(const View& view, Place place, Cell from)
 {
     Facts found;
-    const Cell here = view.CellOf(Who::Abe());
+    const Cell here = from >= 0 ? from : view.CellOf(Who::Abe());
     for (const Cell cell : view.CellsOf(place))
     {
         const std::vector<s32> way = here >= 0 ? view.WayEdges(here, cell) : std::vector<s32>();
@@ -146,6 +146,18 @@ Facts Owner::OnTheWayTo(const View& view, Place place)
 // says where he is to go, and they are shot before the Slig is let go (once it is, they are his to pass unarmed)
 void Owner::NoteWorthOnTheWay(const View& view)
 {
+    // (the Mudokons wanted too: every living Slig is on the list already. What hunts and the kennels on the way to each of those left and from it to its portal are not)
+    for (const Fact& open : Wanted(view))
+    {
+        const auto mud = std::find_if(view.Mudokons().begin(), view.Mudokons().end(), [&open](const Mudokon& m) { return m.mId == IdOf(open); });
+        Facts found = OnTheWayTo(view, {PlaceKind::eHello, mud->mId});
+        for (const Portal& portal : view.Portals())
+        {
+            const Facts there = OnTheWayTo(view, {PlaceKind::eChant, portal.mId}, mud->mCell);
+            found.insert(found.end(), there.begin(), there.end());
+        }
+        std::for_each(found.begin(), found.end(), [this](const Fact& dead) { AddWorth(dead); });
+    }
     if (mSaves || (!mExitGoal && !mCurrent))
     {
         return;

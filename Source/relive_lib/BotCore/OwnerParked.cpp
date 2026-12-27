@@ -22,27 +22,40 @@ Facts Owner::WorldOf(const View& view)
 }
 
 // How far off the Mudokon of a goal is by the map's way to where it hears him (-1: no way, or it is no Mudokon's goal)
-static s32 FramesTo(const View& view, const Fact& goal)
+s32 Owner::FramesTo(const View& view, const Fact& goal)
 {
     const Cell here = view.CellOf(Who::Abe());
     for (const Mudokon& mud : view.Mudokons())
     {
         if (KindOf(goal) == FactKind::eRescued && mud.mId == IdOf(goal) && !mud.mTalkCells.empty() && here >= 0)
         {
-            return view.WalkFrames(here, mud.mTalkCells[0]);
+            // (by the map alone, not by what the Runner in hand has learned of its ways: two of them would not be held against each other)
+            const std::vector<s32> dear = view.DearEdges();
+            view.SetDearEdges({});
+            const s32 frames = view.WalkFrames(here, mud.mTalkCells[0]);
+            view.SetDearEdges(dear);
+            return frames;
         }
     }
     return -1;
+}
+
+static const s32 kNoWayYet = 100000; // search: a Mudokon the map has no way to now comes after those it has one to
+
+// Of the goals of one line the nearest comes first: every plan costs about the same, and a way through the whole path does not get past what lies on it
+s32 Owner::FarOff(const View& view, const Goal& goal)
+{
+    const s32 frames = FramesTo(view, goal.mFact);
+    return KindOf(goal.mFact) != FactKind::eRescued ? 0 : frames < 0 ? kNoWayYet : frames;
 }
 
 const Owner::Parked* Owner::NearerNow(const View& view) const
 {
     for (const Parked& parked : mParked)
     {
-        const auto times = mTimesParked.find(parked.mGoal);
+        const auto nearest = mNearestGivenUp.find(parked.mGoal);
         const s32 now = FramesTo(view, parked.mGoal.mFact);
-        const bool nearer = now >= 0 && (parked.mFrames < 0 || now * kNearerBy < parked.mFrames * (kNearerBy - 1));
-        if (mExitGoal && nearer && (times == mTimesParked.end() || times->second < kParkedAgain))
+        if (mExitGoal && now >= 0 && (nearest == mNearestGivenUp.end() || now * kNearerBy < nearest->second * (kNearerBy - 1)))
         {
             return &parked;
         }
@@ -56,6 +69,7 @@ void Owner::TurnBackFor(const Parked& parked)
     const Goal goal = parked.mGoal;
     mPort.Log("[core] nearer to " + FactText(goal.mFact) + " now than when it was given up: tried again from here");
     Unpark([&goal](const Goal& g) { return g == goal; });
+    mTimesParked.erase(goal);
     mExits.insert(mExits.begin(), mExit);
     mExitGoal = false;
     mCurrent.reset();
@@ -81,7 +95,12 @@ void Owner::Unpark(const std::function<bool(const Goal&)>& done)
 void Owner::Park(const Goal& goal, const std::string& reason, const View& view)
 {
     Unpark([&goal](const Goal& g) { return g == goal; });
-    mParked.push_back({goal, reason, WorldOf(view), FramesTo(view, goal.mFact)});
+    mParked.push_back({goal, reason, WorldOf(view)});
+    if (const s32 frames = FramesTo(view, goal.mFact); frames >= 0)
+    {
+        const auto nearest = mNearestGivenUp.insert({goal, frames}).first;
+        nearest->second = std::min(nearest->second, frames);
+    }
     mTimesParked[goal]++;
     mPutOff++;
     mPort.Log("[core] goal " + FactText(goal.mFact) + " parked: " + reason);

@@ -1,4 +1,5 @@
 #include "Runner.hpp"
+#include "Hang.hpp"
 #include "Widen.hpp"
 #include <algorithm>
 #include <cstdlib>
@@ -153,11 +154,12 @@ bool Runner::BarWhereHeStood(const Action& action, const View& view, const Bot::
     {
         return false;
     }
+    const s32 upFirst = static_cast<s32>(ToAskLine(action.WhoDoes(), Hang::PullUp(view, action.WhoDoes()), view.Map(), [](const Fact&) { return []() { return false; }; }).size());
     if (action.WhatItTries() == Action::Tried::eFloor)
     {
-        return (StopsAreOfThisCell(answer) && BarThisCell(action, view)) || BarThisFloor(action, view);
+        return (StopsAreOfThisCell(answer, upFirst) && BarThisCell(action, view)) || BarThisFloor(action, view);
     }
-    return (action.WhatItTries() == Action::Tried::eCell || StopsAreOfThisCell(answer)) && BarThisCell(action, view);
+    return (action.WhatItTries() == Action::Tried::eCell || StopsAreOfThisCell(answer, upFirst)) && BarThisCell(action, view);
 }
 
 static const u64 kSwitchKeyFactor = 31; // search: a hash mix

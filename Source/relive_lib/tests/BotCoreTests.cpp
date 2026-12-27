@@ -164,6 +164,17 @@ static bool Logged(const TablePort& port, const std::string& text)
     return std::any_of(port.mLogs.begin(), port.mLogs.end(), [&text](const std::string& line) { return line.find(text) != std::string::npos; });
 }
 
+// The whole log, for a test that failed
+static std::string AllOf(const TablePort& port)
+{
+    std::string all;
+    for (const std::string& line : port.mLogs)
+    {
+        all += line + "\n";
+    }
+    return all;
+}
+
 // An action with two variants, the second one step longer; and one that changes what stops it
 class DoTwoWays final : public BotCore::Action
 {
@@ -2220,6 +2231,208 @@ TEST(BotCoreOwner, AHeldSligIsUsedForEveryGoalOfTheListBeforeTheGoalInHandGoesOn
     EXPECT_EQ(said.find("Dead(1)"), said.rfind("Dead(1)")) << said; // none twice
 }
 
+// A Slig stands before the only Mudokon at every start. Before the way out he goes to take it over
+TEST(BotCoreOwner, WithNobodyLeftToGetToHeTakesASligOverThatCanClearTheWay)
+{
+    Bot::NavInput in;
+    in.mCamW = 1024;
+    in.mCamH = 480;
+    in.mLines.push_back(Line(0, 100, 700, 100, 0));
+    Bot::NavGraph map;
+    map.Build(in);
+    TablePort port;
+    BotCore::Owner owner(port, [](const BotCore::View&, BotCore::Offers& o) {
+        o.Add<FakeAction>("Rescue 8", BotCore::Facts{BotCore::HoldsNobody()}, BotCore::Facts{BotCore::Rescued(8)}, 1);
+        o.Add<FakeAction>("Take", BotCore::Facts{}, BotCore::Facts{BotCore::Holds(7)}, 2);
+    });
+    BotCore::View view(map);
+    BotCore::Mudokon mud;
+    mud.mId = 8;
+    view.Add(mud);
+    BotCore::Sligger guard;
+    guard.mId = 7;
+    guard.mGuid = Guid::NewGuid();
+    guard.mFloorCell = 20;
+    guard.mCamera = 0;
+    view.Add(guard);
+    view.PretendAt(BotCore::Who::Abe(), 3);
+    port.mRespond = [&guard](const Bot::Ask& ask, Bot::Answer& answer) {
+        answer = {};
+        answer.mVerdict = Bot::Verdict::eNoWay;
+        Bot::Answer::Stop dead;
+        dead.mStart = ask.mStarts.mFirst;
+        dead.mKind = Bot::StopKind::eAbeDead;
+        dead.mBy = ReliveTypes::eSlig;
+        dead.mByTlv = guard.mGuid;
+        dead.mPrim = 0;
+        answer.mStops.push_back(dead);
+        answer.mTried.push_back({ask.mStarts.mFirst, false});
+    };
+    owner.Enter(view, -1, -1, true, 0);
+    for (int i = 0; i < 200 && !Logged(port, "to clear the way"); i++)
+    {
+        owner.Step(view);
+    }
+    EXPECT_TRUE(Logged(port, "goal Rescued(8)=1 parked")) << AllOf(port);
+    EXPECT_TRUE(Logged(port, "Slig#7 is gone for, to clear the way")) << AllOf(port);
+}
+
+// On the way out he comes much nearer to a Mudokon than he ever was when it was given up: he turns to it again, however often that was
+TEST(BotCoreOwner, NearerToAMudokonThanItWasEverGivenUpFromHeTurnsBackToIt)
+{
+    Bot::NavInput in;
+    in.mLines.push_back(Line(0, 100, 700, 100, 0));
+    Bot::NavFeature way = Feature(Bot::FeatureKind::ePathExit, 480, 40, 500, 104);
+    way.mDestPath = 20;
+    in.mFeatures.push_back(way);
+    Bot::NavGraph map;
+    map.Build(in);
+    ASSERT_EQ(map.Exits().size(), 1u);
+    TablePort port;
+    port.mAnswer.mVerdict = Bot::Verdict::eCantAsk;
+    BotCore::Owner owner(port, [](const BotCore::View&, BotCore::Offers& o) { o.Add<FakeAction>("Out", BotCore::Facts{}, BotCore::Facts{BotCore::Left(0)}, 5); });
+    BotCore::View view(map);
+    BotCore::Mudokon mud;
+    mud.mId = 8;
+    mud.mTalkCells = {8};
+    view.Add(mud);
+    const auto stepsAt = [&](BotCore::Cell cell) {
+        view.PretendAt(BotCore::Who::Abe(), cell);
+        port.mLogs.clear();
+        for (int i = 0; i < 4; i++) // (asked, answered, and then he is between two lines)
+        {
+            owner.Step(view);
+        }
+        return Logged(port, "nearer to Rescued(8)");
+    };
+    view.PretendAt(BotCore::Who::Abe(), 0);
+    owner.Enter(view, -1, 20, true, 0);
+    EXPECT_FALSE(stepsAt(0));
+    EXPECT_FALSE(stepsAt(1)); // (hardly nearer)
+    EXPECT_TRUE(stepsAt(4));
+    EXPECT_FALSE(stepsAt(4));
+    EXPECT_TRUE(stepsAt(6));
+    EXPECT_FALSE(stepsAt(2));
+    EXPECT_FALSE(stepsAt(6)); // (as near as that it was given up once)
+    EXPECT_TRUE(stepsAt(7));
+}
+
+// With the Mudokons wanted too, a kennel between him and one of them is worth emptying with the Slig he holds, before it has stopped a single try
+TEST(BotCoreOwner, AKennelOnTheWayToAMudokonIsWorthAShotBeforeItHasStoppedAnything)
+{
+    Bot::NavInput in;
+    in.mCamW = 1024;
+    in.mCamH = 480;
+    in.mLines.push_back(Line(250, 260, 610, 260, 0));
+    Bot::NavGraph map;
+    map.Build(in);
+    TablePort port;
+    BotCore::Owner owner(port, [](const BotCore::View&, BotCore::Offers& o) { o.Add<FakeAction>("Rescue 8", BotCore::Facts{}, BotCore::Facts{BotCore::Rescued(8)}, 1); });
+    BotCore::View view(map);
+    BotCore::Mudokon mud;
+    mud.mId = 8;
+    mud.mCell = map.NodeAt(590, 260, false);
+    mud.mTalkCells = {mud.mCell};
+    view.Add(mud);
+    BotCore::Sligger held;
+    held.mId = 9;
+    held.mHeld = true;
+    held.mFloorCell = map.NodeAt(300, 260, false);
+    view.Add(held);
+    BotCore::Kennel kennel;
+    kennel.mId = 81;
+    kennel.mGuid = Guid::NewGuid();
+    kennel.mCell = map.NodeAt(450, 260, false);
+    view.Add(kennel);
+    view.SetTrue({BotCore::Holds(9).mKey, 1});
+    view.PretendAt(BotCore::Who::Abe(), map.NodeAt(275, 260, false));
+    port.mAnswer.mVerdict = Bot::Verdict::eCantAsk;
+    owner.Enter(view, -1, -1, true, 0);
+    for (int i = 0; i < 5; i++)
+    {
+        owner.Step(view);
+    }
+    EXPECT_TRUE(Logged(port, "worth: " + BotCore::FactText(BotCore::Dead(81)))) << AllOf(port);
+}
+
+// He stands at the way out with a Mudokon left behind: he looks for a way to it once more before he leaves, and only once
+TEST(BotCoreOwner, AtTheWayOutHeGoesOnceMoreForWhoWasLeftBehind)
+{
+    Bot::NavInput in;
+    in.mLines.push_back(Line(0, 100, 400, 100, 0));
+    Bot::NavFeature way = Feature(Bot::FeatureKind::ePathExit, 230, 40, 250, 104);
+    way.mDestPath = 20;
+    in.mFeatures.push_back(way);
+    Bot::NavGraph map;
+    map.Build(in);
+    ASSERT_EQ(map.Exits().size(), 1u);
+    TablePort port;
+    BotCore::Owner owner(port, [](const BotCore::View&, BotCore::Offers& o) { o.Add<FakeAction>("Out", BotCore::Facts{}, BotCore::Facts{BotCore::Left(0)}, 5); });
+    BotCore::View view(map);
+    BotCore::Mudokon mud;
+    mud.mId = 8;
+    view.Add(mud);
+    view.PretendAt(BotCore::Who::Abe(), view.CellsOf({BotCore::PlaceKind::eExit, 0})[0]);
+    port.mAnswer.mVerdict = Bot::Verdict::eCantAsk; // (he does not leave yet)
+    owner.Enter(view, -1, 20, true, 0);
+    for (int i = 0; i < 12; i++)
+    {
+        owner.Step(view);
+    }
+    const auto looks = std::count_if(port.mLogs.begin(), port.mLogs.end(), [](const std::string& line) { return line.find("goes for them once more") != std::string::npos; });
+    EXPECT_EQ(looks, 1);
+}
+
+// On the way out with a Mudokon left behind, a Slig he takes over is used for what stood in the way to it, and then that Mudokon is gone for again, not the way out
+TEST(BotCoreOwner, ASligTakenOverOnTheWayOutIsUsedForWhoWasLeftBehind)
+{
+    Bot::NavInput in;
+    in.mLines.push_back(Line(0, 100, 400, 100, 0));
+    Bot::NavFeature way = Feature(Bot::FeatureKind::ePathExit, 230, 40, 250, 104);
+    way.mDestPath = 20;
+    in.mFeatures.push_back(way);
+    Bot::NavGraph map;
+    map.Build(in);
+    ASSERT_EQ(map.Exits().size(), 1u);
+    TablePort port;
+    BotCore::Owner owner(port, [](const BotCore::View&, BotCore::Offers& o) {
+        o.Add<FakeAction>("Shoot", BotCore::Facts{BotCore::Holds(9)}, BotCore::Facts{BotCore::Dead(1)}, 1);
+        o.Add<FakeAction>("Rescue 8", BotCore::Facts{BotCore::Dead(1)}, BotCore::Facts{BotCore::Rescued(8)}, 1);
+        o.Add<FakeAction>("Out", BotCore::Facts{}, BotCore::Facts{BotCore::Left(0)}, 5);
+    });
+    BotCore::View view(map);
+    view.PretendAt(BotCore::Who::Abe(), 1);
+    BotCore::Mudokon mud;
+    mud.mId = 8;
+    view.Add(mud);
+    owner.AddWorth(BotCore::Dead(1));
+    port.mAnswer.mVerdict = Bot::Verdict::eCantAsk; // (he goes nowhere yet)
+    owner.Enter(view, -1, 20, true, 0);
+    for (int i = 0; i < 5; i++)
+    {
+        owner.Step(view);
+    }
+    ASSERT_TRUE(Logged(port, "1 Mudokons stay behind"));
+    BotCore::View holding = view;
+    BotCore::Sligger held;
+    held.mId = 9;
+    held.mHeld = true;
+    holding.Add(held);
+    holding.SetTrue({BotCore::Holds(9).mKey, 1});
+    for (int i = 0; i < 5; i++)
+    {
+        owner.Step(holding);
+    }
+    EXPECT_TRUE(Logged(port, "with the held Slig: Dead(1)=1 first"));
+    holding.SetTrue(BotCore::Dead(1));
+    port.mLogs.clear();
+    for (int i = 0; i < 5; i++)
+    {
+        owner.Step(holding);
+    }
+    EXPECT_TRUE(Logged(port, "goal Rescued(8)=1 taken"));
+}
+
 // With only the way out wanted, what a Slig was taken over for comes before the shots it is worth, and a kennel of the list before that: its Slogs come as he goes by.
 // Not one that the goal's own switch sets going. Once the goal is reached the shots are worth taking
 TEST(BotCoreOwner, AKennelComesBeforeWhatASligWasTakenOverForAndASligDoesNot)
@@ -3877,6 +4090,66 @@ TEST(BotCoreRunner, AStopBeforeWhatBeginsAsHeComesIsNotMadeInTheCellHeComesInBy)
     EXPECT_EQ(runner.Why().find("replanned too often"), std::string::npos);
 }
 
+// What was after him before he went through his portal does not come after him there: where it lets him out is the first place to stop in on a way that no start gets
+// through (the Stockyards' path 4: a Slog on this side, another on the way that goes on)
+TEST(BotCoreRunner, WhereHisPortalLetsHimOutIsTheFirstStopOnAWayThroughIt)
+{
+    Bot::NavInput in;
+    in.mCamW = 1024;
+    in.mCamH = 480;
+    in.mLines.push_back(Line(250, 260, 610, 260, 0));
+    in.mLines.push_back(Line(1350, 260, 1600, 260, 0));
+    Bot::NavFeature portal = Feature(Bot::FeatureKind::ePortal, 500, 250, 524, 274);
+    portal.mId = 4015;
+    portal.mDestPath = -1;
+    portal.mDir = 0;
+    portal.mDestCamera = 7;
+    in.mFeatures.push_back(portal);
+    Bot::NavFeature exit = Feature(Bot::FeatureKind::ePortalExit, 1400, 250, 1424, 274);
+    exit.mCamera = 7;
+    in.mFeatures.push_back(exit);
+    Bot::NavGraph map;
+    map.Build(in);
+    BotCore::View view(map);
+    view.SetTrue(BotCore::At(BotCore::Who::Abe(), map.NodeAt(275, 260, false)));
+    BotCore::Lever lever;
+    lever.mId = 1;
+    lever.mStands.push_back({map.NodeAt(1590, 260, false), true});
+    view.Add(lever);
+    view.Refresh();
+    TablePort port;
+    port.mRespond = [](const Bot::Ask& ask, Bot::Answer& answer) {
+        answer = {};
+        answer.mVerdict = Bot::Verdict::eNoWay;
+        for (int n = 0; n < 3; n++)
+        {
+            Bot::Answer::Stop stop;
+            stop.mStart = ask.mStarts.mFirst + n * ask.mStarts.mCoarse;
+            stop.mKind = Bot::StopKind::eAbeDead;
+            stop.mBy = ReliveTypes::eSlog;
+            stop.mPrim = 0;
+            stop.mX = 1560;
+            stop.mY = 260;
+            stop.mFrame = 200; // (whenever he sets out)
+            answer.mStops.push_back(stop);
+            answer.mTried.push_back({stop.mStart, false});
+        }
+    };
+    BotCore::Offers offers;
+    BotCore::Runner runner(port, offers, BotCore::Go::Find);
+    runner.Begin(view, {BotCore::In(BotCore::Who::Abe(), {BotCore::PlaceKind::eLeverStand, 1})});
+    for (int turn = 0; turn < 80 && !Logged(port, "no start gets past ("); turn++)
+    {
+        runner.Step(view);
+    }
+    ASSERT_TRUE(Logged(port, "no start gets past (")) << AllOf(port);
+    const std::vector<BotCore::Cell> stops = view.CellsOf({BotCore::PlaceKind::eNearer, 0});
+    ASSERT_GT(stops.size(), 1u);
+    const auto through = std::find_if(map.Edges().begin(), map.Edges().end(), [](const Bot::NavEdge& edge) { return edge.mKind == Bot::EdgeKind::ePortal; });
+    ASSERT_NE(through, map.Edges().end());
+    EXPECT_EQ(stops[0], through->mTo);
+}
+
 // He comes to a stop on a way and is hit while he stands there (a bomb flies over it at the height of his head): the same way is asked once more with a
 // duck at its end, and only when he can not stay there ducked either is the next way asked
 TEST(BotCoreRunner, AStopHeCanNotStayInOnHisFeetIsAskedAgainDucked)
@@ -4954,6 +5227,77 @@ TEST(BotCoreRunner, AFloorThatUsedUpTheBudgetIsOutNotTheAction)
     EXPECT_FALSE(Logged(port, "never: Feed"));
 }
 
+// An action that tried the floor about where he stands: the cells of that floor on his screen are of no use, the ones of the next screen were not tried (the Stockyards' path 2:
+// a bomb was never thrown at from the only cell a throw reaches it from, for he had tried it from the other end of that floor)
+TEST(BotCoreRunner, WhatFailsFromAFloorIsStillTriedWhereThatFloorGoesOnOverTheNextScreen)
+{
+    struct FromAFloor final : public BotCore::Action
+    {
+        BotCore::Place mPlace;
+        BotCore::Cell mWalksTo;
+        FromAFloor(BotCore::Place place, BotCore::Cell walksTo) : mPlace(place), mWalksTo(walksTo) {}
+        BotCore::Who WhoDoes() const override { return BotCore::Who::Abe(); }
+        BotCore::Facts Needs() const override { return {BotCore::In(BotCore::Who::Abe(), mPlace)}; }
+        BotCore::Facts Changes() const override { return {BotCore::Dead(7005)}; }
+        BotCore::Lines Do(const BotCore::View&) const override { return {mWalksTo < 0 ? BotCore::Line{BotCore::Step::Until(BotCore::Dead(7005))} : BotCore::Line{BotCore::Step::MoveTo(mWalksTo, Bot::Gait::eRun), BotCore::Step::Until(BotCore::Dead(7005))}}; }
+        s32 Cost(const Bot::NavGraph&) const override { return 1; }
+        std::string Text() const override { return "Throw it"; }
+        Tried WhatItTries() const override { return Tried::eFloor; }
+    };
+    Bot::NavInput in;
+    in.mCamW = 1024;
+    in.mCamH = 480;
+    in.mLines.push_back(Line(250, 210, 1640, 210, 0));
+    Bot::NavGraph map;
+    map.Build(in);
+    const std::vector<BotCore::Cell> cells = {map.NodeAt(1564, 210, false), map.NodeAt(1489, 210, false), map.NodeAt(464, 210, false), map.NodeAt(1314, 210, false)};
+    ASSERT_TRUE(std::all_of(cells.begin(), cells.end(), [](BotCore::Cell cell) { return cell >= 0; }));
+    const BotCore::Place place{BotCore::PlaceKind::eHello, 7};
+    BotCore::View view(map);
+    BotCore::Mudokon mud;
+    mud.mId = 7;
+    mud.mTalkCells = cells;
+    view.Add(mud);
+    view.SetTrue(BotCore::At(BotCore::Who::Abe(), cells[0]));
+    view.Refresh();
+    ASSERT_NE(view.ScreenOfCell(cells[0]), view.ScreenOfCell(cells[2]));
+    for (const bool walks : {false, true})
+    {
+        TablePort port;
+        port.mRespond = [](const Bot::Ask& ask, Bot::Answer& answer) {
+            answer = {};
+            answer.mVerdict = Bot::Verdict::eNoWay;
+            for (int i = 0; i < 3; i++)
+            {
+                Bot::Answer::Stop stop;
+                stop.mStart = ask.mStarts.mFirst + i * 8;
+                stop.mKind = Bot::StopKind::eFactNotTrue;
+                stop.mPrim = 0;
+                stop.mFrame = stop.mStart + 600;
+                answer.mStops.push_back(stop);
+                answer.mTried.push_back({stop.mStart, false});
+            }
+        };
+        BotCore::Offers offers;
+        BotCore::Runner runner(port, offers, [&](const BotCore::View&, BotCore::Offers& o) {
+            o.Add<FromAFloor>(place, walks ? cells[1] : -1);
+            o.Add<BotCore::Go>(BotCore::Who::Abe(), place);
+        });
+        runner.Begin(view, {BotCore::Dead(7005)});
+        for (int i = 0; i < 30 && !Logged(port, "never from this floor"); i++)
+        {
+            runner.Step(view);
+        }
+        ASSERT_TRUE(Logged(port, "never from this floor")) << AllOf(port);
+        std::set<BotCore::Cell> barred;
+        for (const auto& bar : runner.Barred())
+        {
+            barred.insert(bar.mCell);
+        }
+        EXPECT_EQ(barred, walks ? (std::set<BotCore::Cell>{cells[0], cells[1]}) : (std::set<BotCore::Cell>{cells[0], cells[1], cells[3]}));
+    }
+}
+
 // Hunters are the end of him where he stands, and the place has a cell on another level, where they do not follow him: that comes before anything is done about
 // them. When there is no plan with it the floor he is on is good again, and they are fed
 TEST(BotCoreRunner, AnotherLevelOfThePlaceComesBeforeWhatIsDoneAboutTheHunters)
@@ -5429,10 +5773,43 @@ TEST(BotCoreRunner, TheLastStoneIsThrownOnlyWhereNothingElseGetsThere)
     }
 }
 
-// Neither way out has a plan where he stands: he goes back to where he stood before, and there every way out is tried again, not the last one alone. The first of
-// them is open by then
-TEST(BotCoreOwner, FromAnotherPlaceEveryWayOutIsTriedAgain)
+// All plans cost the same: the Mudokon that is nearest by the map's way is gone for first, wherever it stands in the list
+TEST(BotCoreOwner, OfTheMudokonsTheNearestIsGoneForFirst)
 {
+    Bot::NavInput in;
+    in.mLines.push_back(Line(0, 100, 700, 100, 0));
+    Bot::NavGraph map;
+    map.Build(in);
+    TablePort port;
+    BotCore::Owner owner(port, [](const BotCore::View&, BotCore::Offers& o) {
+        o.Add<FakeAction>("Rescue 7", BotCore::Facts{}, BotCore::Facts{BotCore::Rescued(7)}, 1);
+        o.Add<FakeAction>("Rescue 8", BotCore::Facts{}, BotCore::Facts{BotCore::Rescued(8)}, 1);
+    });
+    BotCore::View view(map);
+    for (const u32 id : {7u, 8u})
+    {
+        BotCore::Mudokon mud;
+        mud.mId = id;
+        mud.mTalkCells = {id == 7 ? 15 : 5};
+        view.Add(mud);
+    }
+    view.PretendAt(BotCore::Who::Abe(), 3);
+    owner.Enter(view, -1, -1, true, 0);
+    owner.Step(view);
+    EXPECT_TRUE(Logged(port, "goal Rescued(8)=1 taken"));
+    EXPECT_FALSE(Logged(port, "goal Rescued(7)=1 taken"));
+}
+
+// Neither way out has a plan where he stands: he goes back to where he stood before, and there every way out is tried again, not the last one alone. The first of
+// them is open by then. With Mudokons left behind, those come first there
+class BotCoreFromAnotherPlace : public ::testing::TestWithParam<bool>
+{
+};
+INSTANTIATE_TEST_CASE_P(BotCoreOwner, BotCoreFromAnotherPlace, ::testing::Bool());
+
+TEST_P(BotCoreFromAnotherPlace, EverythingIsTriedAgain)
+{
+    const bool saves = GetParam();
     Bot::NavInput in;
     in.mLines.push_back(Line(0, 100, 700, 100, 0));
     for (const s32 x : {230, 480})
@@ -5449,7 +5826,9 @@ TEST(BotCoreOwner, FromAnotherPlaceEveryWayOutIsTriedAgain)
         if (view.CellOf(BotCore::Who::Abe()) == 3)
         {
             o.Add<FakeAction>("Out 0", BotCore::Facts{}, BotCore::Facts{BotCore::Left(0)}, 5u);
+            o.Add<FakeAction>("Rescue 7", BotCore::Facts{}, BotCore::Facts{BotCore::Rescued(7)}, 5u);
         }
+        o.Add<FakeAction>("Back", BotCore::Facts{}, BotCore::Facts{BotCore::In(BotCore::Who::Abe(), {BotCore::PlaceKind::eNearer, 0})}, 5u);
     });
     bool passes = false;
     port.mRespond = [&passes](const Bot::Ask& ask, Bot::Answer& answer) {
@@ -5466,7 +5845,11 @@ TEST(BotCoreOwner, FromAnotherPlaceEveryWayOutIsTriedAgain)
     first.PretendAt(BotCore::Who::Abe(), 3);
     BotCore::View there(map);
     there.PretendAt(BotCore::Who::Abe(), 8);
-    owner.Enter(first, -1, 20, false, 0);
+    BotCore::Mudokon mud;
+    mud.mId = 7;
+    first.Add(mud);
+    there.Add(mud);
+    owner.Enter(first, -1, 20, saves, 0);
     owner.Step(first);
     for (int i = 0; i < 200 && !Logged(port, "back to cell 3"); i++)
     {
@@ -5479,7 +5862,7 @@ TEST(BotCoreOwner, FromAnotherPlaceEveryWayOutIsTriedAgain)
     {
         owner.Step(first);
     }
-    EXPECT_TRUE(std::any_of(port.mLogs.begin() + static_cast<std::ptrdiff_t>(before), port.mLogs.end(), [](const std::string& line) { return line.find("ask Out 0") != std::string::npos; }));
+    EXPECT_TRUE(std::any_of(port.mLogs.begin() + static_cast<std::ptrdiff_t>(before), port.mLogs.end(), [saves](const std::string& line) { return line.find(saves ? "ask Rescue 7" : "ask Out 0") != std::string::npos; })) << AllOf(port);
 }
 
 // A lift he calls comes with a Slig on it: who ended him where he waits is wanted to be another, a saw or who only noticed him is not

@@ -81,7 +81,8 @@ inline bool EdgeInLines(const Bot::NavEdge& edge) { return EdgeKindInLines(edge.
 // through `live` (one fact to a function of the game as it is each turn).
 using LiveFact = std::function<std::function<bool()>(const Fact&)>;
 // The way along these edges of the map (the edges of one floor in a row are ONE move by the gait, the other kinds as the map says)
-Line WayLine(const Bot::NavGraph& map, const std::vector<s32>& edges, Bot::Gait gait);
+// isOpen: which of his own portals stand open now: by a run he goes on into those with no stop before them
+Line WayLine(const Bot::NavGraph& map, const std::vector<s32>& edges, Bot::Gait gait, const std::function<bool(u32)>& isOpen = nullptr);
 Bot::Prim RunJumpOf(const Bot::NavEdge& edge, bool ridden);
 // The steps of one edge, each kind its own and all ending with Until (or HoldUntil) he stands in the edge's far cell
 std::vector<Bot::LineStep> EdgeSteps(const Bot::NavEdge& edge, const Bot::NavNode& to, const LiveFact& live);
@@ -89,5 +90,8 @@ std::vector<Bot::LineStep> ToAskLine(Who who, const Line& line, const Bot::NavGr
 
 // The walk is the step on to the cell where the other edge leaves the floor, from the side of it he stood on (WayLine.cpp)
 bool CameAlong(const Bot::NavGraph& map, const Bot::NavEdge& walk, const Bot::NavEdge& off, Cell stood);
+
+// How far to each side these lines take who does them along the floor of that cell (0: nowhere)
+s32 ReachOf(const Bot::NavGraph& map, const Lines& lines, Cell from);
 
 } // namespace BotCore

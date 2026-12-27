@@ -119,7 +119,7 @@ enum class PlaceKind : u8
     eGiver,     // cells from which a boom machine's button is pressed (the game's own test: he stands in its TLV)
     eThrowFrom, // cells near a thing from which a throw at it is asked: the game says from which one, and how, it is hit
     eBeyond, // cells beyond the end of a floor, from which a Mudokon is called off it (CallOff); the id is the drop's number (View::DropsOfPath)
-    eChantFar, // cells of the other floors of a portal's screen, from which his chant opens it too: who stands by it runs in without him
+    eChantFar, // cells of the other floors of a portal's screen, from which his chant opens it too: who stands by it runs in without him (of a portal of his own: every cell it hears him from)
     eBesideBomb, // cells beside a blinking bomb from which he can turn it off by hand
     eHide, // ledges by a bomb to hang from, on another floor than its own, or such floors where there is no ledge (Ambush); the id is the bomb's
     eScreenOf, // every cell of the screen a thing is on (what he can zap as the Shrykull, or blow up with a Mudokon's ring)
@@ -146,6 +146,14 @@ struct Place final
 
 Fact In(Who who, Place place);            // who stands in one of the place's cells, on his feet
 bool AsIn(const Fact& fact, Who& who, Place& place);
+// How a fact is read from the game as it is (LiveFacts.cpp)
+enum class Reading : u8
+{
+    eNot,     // nothing reads it: a wait for it can not end
+    eYesOrNo, // it is so, or it is not (value 0)
+    eByValue, // it has one of several values, and 0 may be one of them
+};
+Reading ReadingOf(const Fact& fact);
 Fact At(Who who, Cell cell);             // who stands in that cell of the map, on his feet
 Fact HoldsNobody();                      // the pad is Abe's: he has taken no Slig over (Holds of the id no Slig has)
 Fact Holds(u32 sligId);                  // Abe has taken that Slig over (he is who it is)
@@ -157,6 +165,8 @@ Fact Calm(u32 sligNumber);              // a Slig does not know of him (the numb
 Fact BirdsAt(u32 portalId);              // the portal's birds are not scared away: it is there and will open to a chant (the game reads it)
 Fact PortalOpen(u32 portalId);           // the bird portal is open now: he can hop into it
 Fact WaitsForAWord(u32 mudId);           // the Mudokon waits for a word now: only then is one he says heard
+inline Fact WaitsOnScreen(u32 mudId, s32 screen) { return {WaitsForAWord(mudId).mKey, 2 + screen}; } // the same, and it does on that screen of the map
+inline Fact BidesOn(u32 mudId, s32 screen) { return {WaitsForAWord(mudId).mKey, -2 - screen}; } // it is on that screen of the map, whether it waits for a word or listens to nobody (packing: below nought)
 Fact Hunts(u32 hunterId, bool yes = true); // a Scrab or a Slog is after him (its id); not: it has lost him, or it is dead
 static const s32 kOnALift = 4; // packing: the values of eHunts from the fifth on (0 to 3: it has lost him, is after him, eats, came to heel)
 inline Fact OnALift(u32 hunterId, s32 stop) { return {Hunts(hunterId).mKey, kOnALift + stop}; } // a Scrab or a Slog stands on the platform of the lift at that stop (the map's feature)

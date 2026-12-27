@@ -147,7 +147,7 @@ std::vector<std::pair<s32, Cell>> Go::WaysFrom(const View& view) const
     {
         const bool slig = mWho.mKind == Who::Kind::eSlig;
         const s32 frames = cell == from ? 0 : slig && view.SligsWay(from, cell).empty() ? -1 : view.WalkFrames(from, cell);
-        if (frames >= 0)
+        if (frames >= 0 && !(View::GoesThroughAThing(frames) && OpenPortal::HasToBeFirst(view, view.WayEdges(from, cell))))
         {
             ways.push_back({frames, cell});
         }
@@ -247,7 +247,7 @@ Lines Go::Do(const View& view) const
             const bool run = kGaits[g] == Bot::Gait::eRun;
             // (a stop that has a ledge to hang from: he waits hanging from it)
             const std::vector<s32> toLedge = WaitsThere() && mWho.mKind == Who::Kind::eAbe && way.second != from ? Hang::WayTo(view, from, way.second, run) : std::vector<s32>();
-            lines.push_back(WayLine(view.Map(), mWho.mKind == Who::Kind::eSlig ? view.SligsWay(from, way.second) : toLedge.empty() ? WayBy(view, from, way.second, kGaits[g]) : toLedge, kGaits[g]));
+            lines.push_back(WayLine(view.Map(), mWho.mKind == Who::Kind::eSlig ? view.SligsWay(from, way.second) : toLedge.empty() ? WayBy(view, from, way.second, kGaits[g]) : toLedge, kGaits[g], [&view](u32 portal) { return view.IsTrue(PortalOpen(portal)); }));
             if (!toLedge.empty() && !lines.back().empty() && lines.back().back().mKind == Step::Kind::eEdge)
             {
                 lines.back().back().mHangs = true;

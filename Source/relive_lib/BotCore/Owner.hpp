@@ -4,6 +4,7 @@
 #include "Script.hpp"
 #include <memory>
 #include <optional>
+#include <set>
 
 // The handover with the old bot. One owner per path, chosen at the path change from the profile's list (core=<level>/<path>[>dest]); the two
 // share only the game and the checkpoint (each reads the world afresh on entry). The old bot names the exit until a level is moved: the core
@@ -42,7 +43,6 @@ private:
         Goal mGoal;
         std::string mReason;
         Facts mWorld; // the world's facts (not where Abe stands) when it was parked: it is tried again when they are other
-        s32 mFrames = -1; // how far off the Mudokon was then, by the map's way (-1: no way)
     };
     Turn StepGoals(const View& view);
     bool NextGoal(const View& view);
@@ -52,7 +52,7 @@ private:
     static Facts WorldOf(const View& view);
     static Facts OpenMudokons(const View& view);
     Facts Wanted(const View& view) const;
-    bool OnTheWayOut() const { return mExitGoal && mSaves; } // everyone is saved or left behind: a Slig he holds is worth nothing more
+    bool OnTheWayOut() const { return mExitGoal && mSaves && mOpen == 0; } // everyone is saved: a Slig he holds is worth nothing more
     bool NextExit(const View& view);
     static bool IsRidden(const View& view, s32 exit); // the way out of who rides
     bool mCameOnFoot = true; // he was in no well when the path began (a well throws him to where no way out need be)
@@ -63,6 +63,9 @@ private:
     bool GoOnFromStuck(const View& view);
     void Park(const Goal& goal, const std::string& reason, const View& view);
     void Unpark(const std::function<bool(const Goal&)>& done);
+    static s32 FramesTo(const View& view, const Fact& goal);
+    static s32 FarOff(const View& view, const Goal& goal); // the same as a price
+    void TryEverythingAgain(const View& view, bool elsewhere);
     void Begin(const View& view, const Fact& goal, const Runner::Finder& find, bool learned);
     Script mScript;
     Runner::Finder FindFor(const Goal& goal) const;
@@ -83,11 +86,17 @@ private:
     std::vector<Cell> mStood;
     std::vector<Cell> mUsedUp; // no plan was left there, or he has been sent back to it already
     bool mElsewhere = false; // he is on his way back to one of them
+    Cell mGivenUpIn = -1;    // from there
+    bool mLookedBack = false; // at the way out he has gone for those left behind once more
+    bool WantsToLookBack(const View& view) const;
+    std::set<u32> mTakenToArm; // the Sligs he has gone for to clear the way to those left behind, since one was last saved
+    bool ArmsHimself(const View& view);
     bool mSaves = true;      // the Mudokons are wanted too, not only the way out
     s32 mKilledAtStart = 0;  // the kills when the path began: more is the end of the run, not a parked goal
     s32 mTotal = 0;          // Mudokons of the path when it began
     std::vector<Parked> mParked;
     std::map<Goal, s32> mTimesParked; // how often a goal was put off since the last one was reached
+    std::map<Goal, s32> mNearestGivenUp; // the frames of the map's way to the Mudokon where it was put off from nearest by (none: there was no way yet)
     Counts mSpent;           // by the Runners of the goals before this one
     s32 mByItself = 0;       // Mudokons that came through with another's chant: reached, by no goal of their own
     s32 mPutOff = 0;         // how often a goal was parked
@@ -102,7 +111,7 @@ private:
 public:
     // A goal to do with a held Slig before it is let go (found from the nevers' stoppers; a test may name it)
     void AddWorth(const Fact& fact);
-    static Facts OnTheWayTo(const View& view, Place place);
+    static Facts OnTheWayTo(const View& view, Place place, Cell from = -1);
     // The place in that list of the way out that comes first (public for the unit tests)
     // cameInBy: the one he walked in by (-1: none)
     static std::size_t FirstOf(const View& view, const std::vector<s32>& exits, s32 cameInBy = -1);

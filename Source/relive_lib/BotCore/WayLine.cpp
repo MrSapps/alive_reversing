@@ -47,6 +47,11 @@ static bool RunsInto(const Bot::NavGraph& map, const std::vector<s32>& edges, st
     return IsNext(map, edges, i, Bot::EdgeKind::eRunJump, left) || (IsNext(map, edges, i, Bot::EdgeKind::eFall, left) && RunsOn(map, edges, i)) || IntoWell::FromARun(map, edges, i);
 }
 
+static bool IntoAnOpenPortal(const Bot::NavGraph& map, const std::vector<s32>& edges, std::size_t i, bool left, const std::function<bool(u32)>& isOpen)
+{
+    return isOpen && IsNext(map, edges, i, Bot::EdgeKind::ePortal, left) && isOpen(map.Input().mFeatures[static_cast<std::size_t>(map.Edges()[static_cast<std::size_t>(edges[i])].mFeature)].mId);
+}
+
 static const std::size_t kCellsToStop = 4; // search: a run needs this many to come to a stand
 
 // What a roll comes up into at a run, with no stop after it: a run long enough to stop in, the next roll, a jump or a drop the same way
@@ -107,7 +112,7 @@ static Cell OutOfATeleporter(const Bot::NavGraph& map, Line& line, const Bot::Na
 }
 
 // The edges of one floor in a row are ONE move by the gait, as far as the last of them; the edges of another kind are taken as the map says
-Line WayLine(const Bot::NavGraph& map, const std::vector<s32>& edges, Bot::Gait gait)
+Line WayLine(const Bot::NavGraph& map, const std::vector<s32>& edges, Bot::Gait gait, const std::function<bool(u32)>& isOpen)
 {
     Line line;
     Cell runUp = -1;
@@ -136,7 +141,7 @@ Line WayLine(const Bot::NavGraph& map, const std::vector<s32>& edges, Bot::Gait 
             i++;
             continue;
         }
-        if (gait == Bot::Gait::eRun && by == gait && i + 1 - first <= kCellsOfARunUp && RunsInto(map, edges, i + 1, edge.mLeft))
+        if (gait == Bot::Gait::eRun && by == gait && i + 1 - first <= kCellsOfARunUp && (RunsInto(map, edges, i + 1, edge.mLeft) || IntoAnOpenPortal(map, edges, i + 1, edge.mLeft, isOpen)))
         {
             continue; // (both begin with a run from where he stands)
         }
@@ -249,6 +254,22 @@ bool CameAlong(const Bot::NavGraph& map, const Bot::NavEdge& walk, const Bot::Na
 {
     const auto x = [&map](s32 cell) { return map.Nodes()[static_cast<std::size_t>(cell)].mX; };
     return stood >= 0 && walk.mKind == Bot::EdgeKind::eWalk && walk.mTo == off.mFrom && (x(walk.mFrom) < x(off.mFrom)) == (x(stood) < x(off.mFrom)) && stood != off.mFrom;
+}
+
+s32 ReachOf(const Bot::NavGraph& map, const Lines& lines, Cell from)
+{
+    const std::vector<Bot::NavNode>& nodes = map.Nodes();
+    const Bot::NavNode& at = nodes[static_cast<std::size_t>(from)];
+    s32 reach = 0;
+    for (const Line& line : lines)
+    {
+        for (const Step& step : line)
+        {
+            const bool there = step.mKind == Step::Kind::eMoveTo && step.mCell >= 0 && nodes[static_cast<std::size_t>(step.mCell)].mLine == at.mLine;
+            reach = there ? std::max(reach, std::abs(nodes[static_cast<std::size_t>(step.mCell)].mX - at.mX)) : reach;
+        }
+    }
+    return reach;
 }
 
 } // namespace BotCore

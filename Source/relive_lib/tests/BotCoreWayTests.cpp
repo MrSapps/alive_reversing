@@ -26,6 +26,7 @@
 #include "BotCore/Actions/Fry.hpp"
 #include "BotCore/Actions/RunIn.hpp"
 #include "BotCore/Actions/Bring.hpp"
+#include "BotCore/Actions/OpenPortal.hpp"
 #include "BotCore/Actions/PullLever.hpp"
 #include "BotCore/Actions/DashPull.hpp"
 #include "BotCore/Plan.hpp"
@@ -181,6 +182,82 @@ TEST_F(BotCoreWays, APortalItsSwitchHasNotMadeIsWhatBarsTheWay)
     const BotCore::View made(world, abe, map);
     EXPECT_FALSE(made.WayEdges(from, to).empty());
     EXPECT_TRUE(made.ThingsBefore(from, {to}).empty());
+}
+
+// He hops out of his portal past the end of a floor that ends before the flight does, down to the one under it (the Stockyards' path 4)
+TEST_F(BotCoreWays, OutOfHisPortalHeGoesPastAFloorThatEndsBeforeTheHopDoes)
+{
+    for (const s32 end : {1439, 1470})
+    {
+        NavInput in = WithAbesPortal();
+        in.mLines[2] = Line(1350, 260, end, 260, 0);
+        in.mLines.push_back(Line(1350, 360, 1700, 360, 0));
+        NavGraph map;
+        map.Build(in);
+        const auto through = std::find_if(map.Edges().begin(), map.Edges().end(), [](const NavEdge& edge) { return edge.mKind == EdgeKind::ePortal; });
+        ASSERT_NE(through, map.Edges().end());
+        EXPECT_EQ(map.Nodes()[static_cast<std::size_t>(through->mTo)].mY, end == 1439 ? 360 : 260);
+    }
+}
+
+// Where the portal does not hear him (its doves mind him there) it is opened from another floor of its screen, where he goes first, before the way that leads through it
+// (the Stockyards' path 4: from the ledge over the Slog)
+TEST_F(BotCoreWays, HisPortalIsOpenedFromAnotherFloorOfItsScreenWhereItDoesNotHearHim)
+{
+    NavGraph map;
+    map.Build(WithAbesPortal());
+    World world;
+    world.mEntities.push_back(MakeEntity(EntityKind::eBirdPortal, kPortal, 500, 250, 524, 274));
+    const auto needsAt = [&](s32 x) {
+        BotCore::View view(world, AbeState(), map);
+        view.PretendAt(BotCore::Who::Abe(), map.NodeAt(x, 260, false));
+        EXPECT_EQ(BotCore::OpenPortal::OnTheWay(view, view.WayEdges(map.NodeAt(275, 260, false), map.NodeAt(1500, 260, false))), kPortal);
+        BotCore::Offers offers;
+        BotCore::OpenPortal::Find(view, offers);
+        return offers.All().size() == 1 ? offers.All()[0]->Needs() : BotCore::Facts();
+    };
+    EXPECT_EQ(needsAt(275), (BotCore::Facts{BotCore::BirdsAt(kPortal)}));
+    EXPECT_EQ(needsAt(475), (BotCore::Facts{BotCore::In(BotCore::Who::Abe(), {BotCore::PlaceKind::eChantFar, kPortal}), BotCore::BirdsAt(kPortal)}));
+}
+
+// The floor before it is too short to chant on, its doves mind him everywhere there: no way until it is opened from elsewhere on its screen, and then one
+// (the Stockyards' path 1: with nobody to rescue there any more he could not leave the secret area)
+TEST_F(BotCoreWays, APortalOnAFloorTooShortToChantOnIsAWayOnceItIsOpenedFromElsewhere)
+{
+    NavInput in = WithAbesPortal();
+    in.mLines[1] = Line(440, 260, 610, 260, 0);
+    NavGraph map;
+    map.Build(in);
+    World world;
+    world.mEntities.push_back(MakeEntity(EntityKind::eBirdPortal, kPortal, 500, 250, 524, 274));
+    BotCore::View view(world, AbeState(), map);
+    BotCore::Lever lever;
+    lever.mId = 1;
+    lever.mStands.push_back({map.NodeAt(1500, 260, false), true});
+    view.Add(lever);
+    view.PretendAt(BotCore::Who::Abe(), map.NodeAt(465, 260, false));
+    const BotCore::Go go(BotCore::Who::Abe(), {BotCore::PlaceKind::eLeverStand, 1});
+    EXPECT_TRUE(go.Do(view).empty());
+    BotCore::Offers offers;
+    BotCore::Go::Find(view, offers);
+    EXPECT_TRUE(std::any_of(offers.All().begin(), offers.All().end(), [&go](const auto& offer) { return offer->Text().find(go.Text() + " by portal") == 0; }));
+    view.SetTrue(BotCore::PortalOpen(kPortal));
+    EXPECT_FALSE(go.Do(view).empty());
+}
+
+// Into his portal that stands open he runs with no stop before it: who is after him has him at a stop. Shut, he stops to chant
+TEST_F(BotCoreWays, IntoAPortalThatStandsOpenHeRunsWithNoStop)
+{
+    NavGraph map;
+    map.Build(WithAbesPortal());
+    const BotCore::View view(map);
+    const std::vector<s32> way = view.WayEdges(map.NodeAt(275, 260, false), map.NodeAt(1500, 260, false));
+    const auto stops = [&](bool open) {
+        const BotCore::Line line = BotCore::WayLine(map, way, Gait::eRun, [open](u32) { return open; });
+        return line.empty() ? -1 : line[0].mKind == BotCore::Step::Kind::eMoveTo ? 1 : 0;
+    };
+    EXPECT_EQ(stops(false), 1);
+    EXPECT_EQ(stops(true), 0);
 }
 
 // Out of the path by a portal he hops in from beside it, or jumps in at a run from one cell farther off (over a mine that lies before it)
@@ -564,12 +641,103 @@ TEST(BotCoreDrops, AMudokonOnAnotherScreenThanTheEndOfItsFloorIsLedOnToItBeforeI
         const BotCore::Lines lines = offers.All().empty() ? BotCore::Lines() : offers.All().back()->Do(view);
         EXPECT_FALSE(lines.empty());
         EXPECT_EQ(offers.All().back()->Changes().back(), BotCore::Following(7));
+        EXPECT_TRUE(mudX > 1024 || lines[0].back().mFact == BotCore::WaitsOnScreen(7, map.CameraOf(1350, 110)));
         return texts;
     };
     ASSERT_NE(map.CameraOf(300, 110), map.CameraOf(1350, 110));
     ASSERT_EQ(BotCore::Drops::StretchOf(map, map.NodeAt(300, 110, false)), BotCore::Drops::StretchOf(map, map.NodeAt(1350, 110, false)));
-    EXPECT_EQ(offered(300), "Call Mudokon following|Lead Mudokon|");
+    EXPECT_EQ(offered(300), "Call Mudokon|Call Mudokon following|Lead Mudokon|");
+    // (it is there when it waits for a word on that screen, not where it was called)
+    World world;
+    world.mEntities.push_back(MakeEntity(EntityKind::eMudokon, 7, 290, 90, 310, 110));
+    Entity& mud = world.mEntities.back();
+    mud.mLive = true;
+    mud.mWaitsForAWord = true;
+    mud.mLiveY = 110;
+    for (const s32 x : {300, 1350})
+    {
+        mud.mLiveX = x;
+        EXPECT_TRUE(BotCore::View::LiveMudokon(world, map, BotCore::WaitsForAWord(7)));
+        EXPECT_EQ(BotCore::View::LiveMudokon(world, map, BotCore::WaitsOnScreen(7, map.CameraOf(1350, 110))), x == 1350);
+    }
     EXPECT_EQ(offered(1300), "Call Mudokon|Call Mudokon following|");
+}
+
+// From the end of its floor his way to beyond the edge goes round over another screen, and one that follows walks after him meanwhile: it is led on, told to wait there, and
+// called off by a new hello. Where he needs not leave its screen it is called as one that follows (the Stockyards' path 2, where he went to and fro for 600,000 turns)
+TEST(BotCoreDrops, AMudokonHeHasToLeaveForAWhileIsToldToWaitAtTheEndOfItsFloor)
+{
+    for (const bool leaves : {true, false})
+    {
+        NavInput in;
+        in.mCamW = 1024;
+        in.mCamH = leaves ? 240 : 480;
+        in.mLines.push_back(Line(240, 160, 1300, 160, 0));
+        if (leaves) // (the floor below is on another screen, and from there he comes up to the ledge beyond the end)
+        {
+            in.mLines.push_back(Line(1264, 300, 1640, 300, 0));
+            in.mLines.push_back(Line(1550, 200, 1640, 200, 0));
+            NavFeature hoist = Feature(FeatureKind::eHoist, 1551, 200, 1575, 300);
+            hoist.mDir = 2;
+            in.mFeatures.push_back(hoist);
+        }
+        else
+        {
+            in.mLines.push_back(Line(1264, 260, 1640, 260, 0));
+        }
+        NavGraph map;
+        map.Build(in);
+        BotCore::View view(map);
+        BotCore::Mudokon mud;
+        mud.mId = 7;
+        mud.mCell = map.NodeAt(300, 160, false);
+        mud.mTalkCells = {mud.mCell};
+        view.Add(mud);
+        BotCore::Portal portal;
+        portal.mId = 9;
+        portal.mChantCells = {map.NodeAt(1550, leaves ? 300 : 260, false)};
+        view.Add(portal);
+        view.SetTrue(BotCore::At(BotCore::Who::Abe(), mud.mCell));
+        view.NoteDrops();
+        view.Refresh();
+        BotCore::Offers offers;
+        BotCore::CallOff::Find(view, offers);
+        BotCore::LeadOn::Find(view, offers);
+        BotCore::Halt::Find(view, offers);
+        std::string texts;
+        for (const auto& action : offers.All())
+        {
+            texts += action->Text() + "|";
+        }
+        const std::string led = leaves ? "Lead Mudokon#7 on to edge#0|Tell Mudokon#7 to wait|" : "Call Mudokon#7 off edge#0 (following)|Lead Mudokon#7 on to edge#0|";
+        EXPECT_EQ(texts, "Call Mudokon#7 off edge#0|" + led);
+    }
+    const BotCore::Halt halt(7, 3);
+    const BotCore::Line line = halt.Do(BotCore::View(NavGraph())).at(0);
+    EXPECT_EQ(line.back().mFact, BotCore::NobodyListens());
+    EXPECT_EQ(line[line.size() - 2].mFact, (BotCore::Fact{BotCore::Following(7).mKey, 0}));
+    EXPECT_EQ(BotCore::CallOff(7, 0, BotCore::Drop(), true, 3).Needs().back(), BotCore::BidesOn(7, 3)); // (by a hello from there: it has to be on that screen)
+    EXPECT_EQ(halt.Needs().back(), BotCore::BidesOn(7, 3));
+    World world;
+    world.mEntities.push_back(MakeEntity(EntityKind::eMudokon, 7, 290, 90, 310, 110));
+    world.mEntities.back().mLive = true;
+    world.mEntities.back().mLiveX = 300;
+    world.mEntities.back().mLiveY = 110;
+    NavInput in;
+    in.mLines.push_back(Line(240, 110, 1400, 110, 0));
+    NavGraph map;
+    map.Build(in);
+    EXPECT_TRUE(BotCore::View::LiveMudokon(world, map, BotCore::BidesOn(7, map.CameraOf(300, 110)))); // (it listens to nobody, and is there)
+    EXPECT_FALSE(BotCore::View::LiveMudokon(world, map, BotCore::BidesOn(7, map.CameraOf(1350, 110))));
+    // (each wait of the line comes true in the game: that it follows him no more is a fact too, and it is read)
+    for (const bool follows : {true, false})
+    {
+        world.mEntities.back().mComesWithHim = follows;
+        world.mEntities.back().mAlerted = follows;
+        EXPECT_EQ(BotCore::View::Live(world, AbeState(), map, line[line.size() - 2].mFact), !follows);
+        EXPECT_EQ(BotCore::View::Live(world, AbeState(), map, line.back().mFact), !follows);
+        EXPECT_EQ(BotCore::View::Live(world, AbeState(), map, BotCore::Following(7)), follows);
+    }
 }
 
 // A lever whose switch opens a trap door in the floor a Slig walks on: pulled until the Slig is dead. A lever of another switch, or a Slig of another floor: none
@@ -695,6 +863,7 @@ TEST(BotCoreRunIn, HePullsAndRunsUntilHeIsUnderTheDoor)
     BotCore::Lever lever;
     lever.mId = 1;
     lever.mSwitch = 15;
+    lever.mHangs = {77};
     const BotCore::Cell stand = map.NodeAt(275, 160, false);
     lever.mStands.push_back({stand, true});
     view.Add(lever);
@@ -709,6 +878,8 @@ TEST(BotCoreRunIn, HePullsAndRunsUntilHeIsUnderTheDoor)
     ASSERT_EQ(line.size(), 3u);
     EXPECT_EQ(line[2].mBits, static_cast<u32>(Btn::eRight | Btn::eRun));
     EXPECT_EQ(line[2].mFact, BotCore::Through(1));
+    const BotCore::Facts changes = offers.All()[0]->Changes(); // (what was no way with the door shut is another from there)
+    EXPECT_NE(std::find(changes.begin(), changes.end(), BotCore::Changed(77)), changes.end());
 }
 
 // A ring is jumped up to, and the run is held as he comes down from it: he lands running
@@ -3143,7 +3314,7 @@ TEST_F(BotCoreWays, AHunterAboveIsAwaitedAtTheFootOfTheWayToTheRest)
     abe.mOnGround = true;
     abe.mX = 525;
     abe.mY = 360;
-    const BotCore::View view(world, abe, map);
+    BotCore::View view(world, abe, map);
     ASSERT_EQ(view.Hunters().size(), 1u);
     const BotCore::Cell rest = map.NodeAt(300, 160, false);
     ASSERT_GE(rest, 0);
@@ -3153,6 +3324,25 @@ TEST_F(BotCoreWays, AHunterAboveIsAwaitedAtTheFootOfTheWayToTheRest)
     const auto loses = [](const BotCore::Line& line) { return !line.empty() && line.back().mFact == BotCore::Hunts(8000, false); };
     EXPECT_GT(std::count_if(lines.begin(), lines.end(), [&](const BotCore::Line& line) { return awaits(line) == 1; }), 0);
     EXPECT_EQ(std::count_if(lines.begin(), lines.end(), loses) * 2, static_cast<std::ptrdiff_t>(lines.size()));
+    // (after him already it needs no showing himself: one way more, straight to the rest)
+    view.SetTrue(BotCore::Hunts(8000));
+    const BotCore::Lines hunted = BotCore::Lure(view.Hunters()[0], rest, 0).Do(view);
+    EXPECT_EQ(std::count_if(hunted.begin(), hunted.end(), loses), std::count_if(lines.begin(), lines.end(), loses) + 1);
+    // (and on a ledge over it, it is drawn to the end he does not stand at)
+    view.PretendAt(BotCore::Who::Abe(), rest);
+    BotCore::Offers offers;
+    BotCore::Lure::Find(view, offers);
+    std::set<s32> ends;
+    for (const auto& offer : offers.All())
+    {
+        const BotCore::Cell end = offer->EndCell(view, 0);
+        if (view.StretchOf(end) == view.StretchOf(rest))
+        {
+            ends.insert(X(map, end));
+        }
+    }
+    EXPECT_FALSE(ends.empty());
+    EXPECT_EQ(ends.count(X(map, rest)), 0u);
 }
 
 // A Slig whose beat leads over a UXB, and no ledge on its screen: he goes up from the floor below, turns it on, is off the end of that floor by a roll from his

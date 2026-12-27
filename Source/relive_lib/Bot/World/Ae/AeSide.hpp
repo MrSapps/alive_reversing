@@ -47,6 +47,7 @@ public:
     Placement::Game PlacementRules() const override;
     bool Hunts(BaseAliveGameObject& creature) const override;
     s32 ParamiteHunger(BaseAliveGameObject& paramite) const override;
+    s32 AccountsForOnTheWayIn(BinaryPath&) const override { return 0; }
     const BaseAliveGameObject* WhomAChantTakes() const override;
     HeldBody Held() const override; // (Ae/AeBodies.cpp)
     void Probe(GameNote& note) const override;

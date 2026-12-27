@@ -36,6 +36,7 @@ public:
 
     // Whether one fact is true in the game as it is, read straight from the world (no picture is made: this is what an Until step calls each turn)
     static bool Live(const Bot::World& world, const Bot::AbeState& abe, const Bot::NavGraph& map, const Fact& fact);
+    static bool ReadLive(const Bot::World& world, const Bot::AbeState& abe, const Bot::NavGraph& map, const Fact& fact); // whether it is so; Live answers that it is not
     // The same for the facts of a Slig: Holds, Dead, and where a Slig of the map stands (ViewSligs.cpp)
     static bool LiveSlig(const Bot::World& world, const Bot::NavGraph& map, const Fact& fact);
     static bool LiveMudokon(const Bot::World& world, const Bot::NavGraph& map, const Fact& fact);
@@ -98,10 +99,7 @@ public:
     // The stretch of floor of a cell (0: none)
     s32 StretchOf(Cell cell) const { return cell < 0 || mStretches.empty() ? 0 : mStretches[static_cast<std::size_t>(cell)]; }
     s32 ScreenOfCell(Cell cell) const { return mMap.CameraOf(mMap.Nodes()[static_cast<std::size_t>(cell)].mX, mMap.Nodes()[static_cast<std::size_t>(cell)].mY); } // the screen a cell is on
-    s32 RescuedCount() const
-    {
-        return mRescued;
-    }
+    s32 RescuedCount() const { return mRescued; }
     s32 KilledCount() const { return mKilled; }
     s32 Path() const { return mPath; }
 
@@ -209,6 +207,7 @@ public:
     std::vector<Cell> BarredIn(Place place) const;
     // Edges of the map a way takes only when there is no other (Runner::AnotherWay)
     void SetDearEdges(const std::vector<s32>& edges) const { mDearEdges = edges; }
+    const std::vector<s32>& DearEdges() const { return mDearEdges; }
     // Pairs of places the game has shown to be apart though they share cells: no way into the first ended in the second (Runner::GiveUpTheWishes)
     void SetApart(const std::vector<std::pair<Place, Place>>& apart) const { mApart = apart; }
     // Whether some cell is in both places
@@ -274,7 +273,7 @@ private:
     mutable Bot::Goap::State mState; // (SetBars and SetNearer change whether he is in a place)
     std::vector<Mudokon> mMuds;
     std::vector<Portal> mPortals;
-    std::vector<Portal> mWayPortals; // the portals he goes by himself: of them only the cells off their screen (its doves are back when it is loaded again)
+    std::vector<Portal> mWayPortals; // the portals he goes by himself: of them the cells off their screen (its doves are back when it is loaded again) and those of its other floors
     std::vector<Lever> mLevers;
     std::vector<Sligger> mSligs;
     std::vector<Hunter> mHunters;

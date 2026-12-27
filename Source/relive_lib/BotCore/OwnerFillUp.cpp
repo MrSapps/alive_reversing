@@ -46,6 +46,13 @@ void Owner::PutOffTheWayOut(const View& view)
         TurnBackFor(*nearer);
         return;
     }
+    if (WantsToLookBack(view))
+    {
+        mLookedBack = true;
+        mPort.Log("[core] at the way out: " + std::to_string(mOpen) + " Mudokons are left behind, he goes for them once more");
+        TryEverythingAgain(view, true);
+        return;
+    }
     // (its bell has brought it since the way out was chosen: he does not walk out and leave it behind)
     // (gone it needs no asking: the way out on it has no line then, and the next one is tried)
     if (RidesInstead(view, mExit, mExits))

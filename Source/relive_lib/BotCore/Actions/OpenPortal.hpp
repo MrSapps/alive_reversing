@@ -2,27 +2,33 @@
 
 #include "../Action.hpp"
 
-// Chant a bird portal of his own open from where he stands, on its screen and too far off for its doves to mind him. It stays open: he goes in when the time is
-// right (Go needs it first, when its way leads through a portal that hears him from here), and whoever runs about below can scare its doves no more.
-// May know: the portal's edge in the map (PortalWay). About 30 lines (OpenPortal.cpp).
+// Chant a bird portal of his own open from where he stands, on its screen and too far off for its doves to mind him, or else from another place on its screen,
+// where he goes first: a ledge over it, out of the reach of whoever runs about below, or across a gap where its own floor is too short. It stays open: he goes in when the time is right (Go needs it first, when
+// its way leads through such a portal), and nobody can scare its doves any more.
+// May know: the portal's edge in the map (PortalWay). About 40 lines (OpenPortal.cpp).
 namespace BotCore {
 
 class OpenPortal final : public Action
 {
 public:
-    explicit OpenPortal(u32 portalId) : mPortal(portalId) {}
+    // fromElsewhere: he goes to where it hears him first, else it hears him from here
+    OpenPortal(u32 portalId, bool fromElsewhere) : mPortal(portalId), mFromElsewhere(fromElsewhere) {}
     Who WhoDoes() const override { return Who::Abe(); }
-    Facts Needs() const override { return {BirdsAt(mPortal)}; } // (scattered they are back when its screen is loaded again)
+    // (its birds scattered are back when its screen is loaded again)
+    Facts Needs() const override { return mFromElsewhere ? Facts{In(Who::Abe(), {PlaceKind::eChantFar, mPortal}), BirdsAt(mPortal)} : Facts{BirdsAt(mPortal)}; }
     Facts Changes() const override { return {PortalOpen(mPortal)}; }
     Lines Do(const View& view) const override;
     s32 Cost(const Bot::NavGraph&) const override { return kRoughCost / 2; } // (it and the way after it cost less than the plain way)
     std::string Text() const override { return "Open portal#" + std::to_string(mPortal); }
     static void Find(const View& view, Offers& offers);
-    // The first portal of his own on the way that is shut and hears him from where he stands (0: none)
+    // The first portal of his own on the way that is shut and hears him from where he stands or from elsewhere on its screen (0: none)
     static u32 OnTheWay(const View& view, const std::vector<s32>& edges);
+    // The way leads through one that can not be opened from where he would hop in: it is no way before that is done
+    static bool HasToBeFirst(const View& view, const std::vector<s32>& edges);
 
 private:
     u32 mPortal;
+    bool mFromElsewhere;
 };
 
 } // namespace BotCore

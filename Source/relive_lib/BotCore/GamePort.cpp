@@ -66,6 +66,10 @@ bool GamePort::CanAsk() const
 // What an Until step and a goal read each turn of a try: the game as it is then, read afresh
 std::function<bool()> GamePort::Live(const Fact& fact)
 {
+    if (ReadingOf(fact) == Reading::eNot && KindOf(fact) != FactKind::eLeft)
+    {
+        Log("[core] FAULT: nothing reads " + FactText(fact) + " from the game: a wait for it can not end");
+    }
     return [this, fact]() {
         const Bot::AbeState& abe = Abe();
         if (KindOf(fact) == FactKind::eLeft)
@@ -73,7 +77,8 @@ std::function<bool()> GamePort::Live(const Fact& fact)
             const Bot::NavExit& exit = mNav->Exits()[IdOf(fact)];
             const Bot::NavFeature& way = mNav->Input().mFeatures[static_cast<std::size_t>(exit.mFeature)];
             const auto isIn = [&abe](s32 level, s32 path) { return abe.mPath == path && (level < 0 || static_cast<s32>(abe.mLevel) == level); };
-            return abe.mValid && (isIn(way.mDestLevel, way.mDestPath) || isIn(way.mOnDestLevel, way.mOnDestPath)); // (a well leads elsewhere with its switch on)
+            const bool left = abe.mValid && (isIn(way.mDestLevel, way.mDestPath) || isIn(way.mOnDestLevel, way.mOnDestPath)); // (a well leads elsewhere with its switch on)
+            return left == (fact.mValue != 0);
         }
         Read();
         return View::Live(*mWorld, abe, *mNav, fact);
