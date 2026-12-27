@@ -62,15 +62,9 @@ static s32 CostOf(const Bot::NavGraph& map, const Bot::NavEdge& edge, bool byRun
     }
 }
 
-enum Once : s32 // (NavGraph::Once: what is worked out once for an edge of the map)
-{
-    eWalksToo = 1,
-    eFallsBeforeAWall = 2,
-};
-
 static bool WalksToo(const Bot::NavGraph& map, const Bot::NavEdge& roll)
 {
-    return map.Once(eWalksToo, static_cast<s32>(&roll - map.Edges().data()), [&]() {
+    return map.Once(Bot::NavGraph::Known::eWalksToo, static_cast<s32>(&roll - map.Edges().data()), [&]() {
         return std::any_of(map.Edges().begin(), map.Edges().end(), [&roll](const Bot::NavEdge& edge) { return edge.mKind == Bot::EdgeKind::eWalk && edge.mFrom == roll.mFrom && edge.mTo == roll.mTo; }) ? 1 : 0;
     }) != 0;
 }
@@ -118,7 +112,7 @@ Bot::NavGraph::EdgeCost View::LineCost(bool byRun, bool overThings, Beast::Way b
         const s32 door = map.Nodes()[static_cast<std::size_t>(edge.mTo)].mTrapDoor;
         const bool cycles = edge.mKind == Bot::EdgeKind::eWalk && door >= 0 && map.Input().mFeatures[static_cast<std::size_t>(door)].mCycles;
         const bool shut = !cycles && edge.mClear < 0 && BarrierOf(edge, switchId, value) && !IsTrue(SwitchIs(switchId, value));
-        const bool through = shut || (edge.mClear >= 0 && std::find(gone.begin(), gone.end(), edge.mClear) == gone.end()) || (edge.mKind == Bot::EdgeKind::eFall && !map.HasShown(static_cast<s32>(&edge - map.Edges().data())) && map.Once(eFallsBeforeAWall, static_cast<s32>(&edge - map.Edges().data()), [&]() { return FallsBeforeAWall(map, edge) ? 1 : 0; }) != 0) || isDear;
+        const bool through = shut || (edge.mClear >= 0 && std::find(gone.begin(), gone.end(), edge.mClear) == gone.end()) || (edge.mKind == Bot::EdgeKind::eFall && !map.HasShown(static_cast<s32>(&edge - map.Edges().data())) && map.Once(Bot::NavGraph::Known::eFallsBeforeAWall, static_cast<s32>(&edge - map.Edges().data()), [&]() { return FallsBeforeAWall(map, edge) ? 1 : 0; }) != 0) || isDear;
         const bool scares = !doves.empty() && doves[static_cast<std::size_t>(edge.mTo)] && !doves[static_cast<std::size_t>(edge.mFrom)];
         const s32 cost = CostOf(map, edge, byRun) + (through ? kThroughAThing : 0) + (scares ? kScaresDoves : 0) + (cycles ? kOpensByItself : 0);
         return EdgeInLines(edge) ? cost * (beast == Beast::Way::eRidesFar && !ridden ? kOnFootIsDear : 1) : kNoLine;

@@ -47,7 +47,8 @@ std::vector<s32> Drops::Stretches(const Bot::NavGraph& map, bool underLowCeiling
 
 s32 Drops::StretchOf(const Bot::NavGraph& map, Cell cell)
 {
-    return cell < 0 ? 0 : Stretches(map)[static_cast<std::size_t>(cell)];
+    // (asked for in every frame of a try)
+    return cell < 0 ? 0 : map.Once(Bot::NavGraph::Known::eStretch, cell, [&]() { return Stretches(map)[static_cast<std::size_t>(cell)]; });
 }
 
 bool Drops::Joined(const Bot::NavGraph& map, Cell a, Cell b)

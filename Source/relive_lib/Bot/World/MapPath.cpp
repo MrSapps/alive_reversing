@@ -78,6 +78,7 @@ bool NavGraph::Learn(const NavEdge& edge) const
     }
     mLearned[edge.mFrom].push_back(static_cast<s32>(mEdges.size()));
     mEdges.push_back(edge);
+    mOnce.clear(); // (it was worked out without this way)
     return true;
 }
 

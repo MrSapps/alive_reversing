@@ -37,13 +37,6 @@ FP ScaleOf(bool half)
     return half ? FP_FromDouble(0.5) : FP_FromInteger(1); // the two sprite scales
 }
 
-enum Once : s32 // (NavGraph::Once: what is worked out once for a portal of the map; ViewWays.cpp has the numbers before)
-{
-    eSpotAcross = 3, // packing
-    eSpotDown,
-    eHopFrom,
-};
-
 static const s32 kAtHisFeet = 30; // search: how far under or over his floor the lower edge of a thing that lies on it may be
 
 static const Bot::NavFeature& PortalOf(const Bot::NavGraph& map, const Bot::NavEdge& edge)
@@ -55,7 +48,7 @@ static PortalSpot SpotOfFeature(const Bot::NavGraph& map, const Bot::NavFeature&
 {
     const s32 index = static_cast<s32>(&portal - map.Input().mFeatures.data());
     const auto spot = [&]() { return SpotOf(map, {portal.mX1, portal.mY1, portal.mX2 - portal.mX1, portal.mY2 - portal.mY1}, portal.mHalf); };
-    return {map.Once(eSpotAcross, index, [&]() { return spot().mX; }), map.Once(eSpotDown, index, [&]() { return spot().mY; })};
+    return {map.Once(Bot::NavGraph::Known::eSpotAcross, index, [&]() { return spot().mX; }), map.Once(Bot::NavGraph::Known::eSpotDown, index, [&]() { return spot().mY; })};
 }
 
 // A thing of the map (a mine) that lies on the floor between the cell he chants from and the portal, and is not gone; -1: none
@@ -100,7 +93,7 @@ static Cell FirstToJumpFrom(const Bot::NavGraph& map, const Bot::NavEdge& edge, 
 Cell PortalWay::HopFrom(const Bot::NavGraph& map, const Bot::NavEdge& edge)
 {
     const auto first = [&]() { return FirstToJumpFrom(map, edge, Bot::GameSide::Now().CellsAHopIntoAPortal()); };
-    return edge.mTo < 0 ? first() : map.Once(eHopFrom, static_cast<s32>(&edge - map.Edges().data()), first); // (EdgeOut: none of the map's own)
+    return edge.mTo < 0 ? first() : map.Once(Bot::NavGraph::Known::eHopFrom, static_cast<s32>(&edge - map.Edges().data()), first); // (EdgeOut: none of the map's own)
 }
 
 bool PortalWay::HeardFrom(const Bot::NavGraph& map, const Bot::NavEdge& edge, Cell cell)

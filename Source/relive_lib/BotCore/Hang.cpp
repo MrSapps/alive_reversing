@@ -13,25 +13,15 @@ bool Hang::EndsOnALedge(const Bot::NavGraph& map, s32 edge)
 
 bool Hang::HasALedge(const Bot::NavGraph& map, Cell cell)
 {
-    s32 edge = static_cast<s32>(map.Edges().size()) - 1;
-    while (edge >= 0 && !(map.Edges()[static_cast<std::size_t>(edge)].mTo == cell && EndsOnALedge(map, edge)))
-    {
-        edge--;
-    }
-    return edge >= 0;
-}
-
-std::vector<bool> Hang::WithALedge(const Bot::NavGraph& map)
-{
-    std::vector<bool> cells(map.Nodes().size(), false);
-    for (std::size_t i = 0; i < map.Edges().size(); i++)
-    {
-        if (map.Edges()[i].mTo >= 0 && EndsOnALedge(map, static_cast<s32>(i)))
+    const auto look = [&map, cell]() {
+        s32 edge = static_cast<s32>(map.Edges().size()) - 1;
+        while (edge >= 0 && !(map.Edges()[static_cast<std::size_t>(edge)].mTo == cell && EndsOnALedge(map, edge)))
         {
-            cells[static_cast<std::size_t>(map.Edges()[i].mTo)] = true;
+            edge--;
         }
-    }
-    return cells;
+        return edge >= 0 ? 1 : 0;
+    };
+    return map.Once(Bot::NavGraph::Known::eLedge, cell, look) != 0;
 }
 
 std::vector<Bot::LineStep> Hang::Steps(const Bot::NavEdge& edge, const LiveFact& live)
@@ -87,7 +77,8 @@ std::vector<s32> Hang::WayTo(const View& view, Cell from, Cell to, bool byRun)
 {
     s32 best = -1;
     s32 frames = 0;
-    for (std::size_t i = 0; i < view.Map().Edges().size(); i++)
+    const std::size_t count = HasALedge(view.Map(), to) ? view.Map().Edges().size() : 0;
+    for (std::size_t i = 0; i < count; i++)
     {
         const Bot::NavEdge& edge = view.Map().Edges()[i];
         if (edge.mTo != to || !EndsOnALedge(view.Map(), static_cast<s32>(i)))
@@ -165,13 +156,12 @@ std::vector<Cell> Hang::HidesBy(const Bot::NavGraph& map, const Bomb& bomb)
     {
         return {};
     }
-    const std::vector<bool> hasLedge = WithALedge(map);
     const auto node = [&map](Cell cell) -> const Bot::NavNode& { return map.Nodes()[static_cast<std::size_t>(cell)]; };
     const Bot::NavNode& its = node(bomb.mStands[0]);
     std::vector<Cell> floors = CellsOfItsScreen(map, its.mX, its.mY);
     floors.erase(std::remove_if(floors.begin(), floors.end(), [&](Cell cell) { return node(cell).mHalf != its.mHalf || std::abs(node(cell).mY - its.mY) < Bot::NavGraph::GridStep(its.mHalf); }), floors.end());
     std::vector<Cell> ledges;
-    std::copy_if(floors.begin(), floors.end(), std::back_inserter(ledges), [&hasLedge](Cell cell) { return hasLedge[static_cast<std::size_t>(cell)]; });
+    std::copy_if(floors.begin(), floors.end(), std::back_inserter(ledges), [&map](Cell cell) { return HasALedge(map, cell); });
     std::stable_sort(floors.begin(), floors.end(), [&](Cell a, Cell b) { return std::abs(node(a).mX - bomb.mX) < std::abs(node(b).mX - bomb.mX); });
     floors.resize(std::min(floors.size(), kCellsToGoUpFrom));
     return ledges.empty() ? floors : ledges;
