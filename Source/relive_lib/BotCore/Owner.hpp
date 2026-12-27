@@ -75,6 +75,7 @@ private:
     AskPort& mPort;
     Runner::Finder mFind;
     std::unique_ptr<Runner> mRunner;
+    u32 mBegunIn = 0; // the frame it began in
     Offers mOffers;
     bool mOneAtATime = false;
     std::vector<s32> mExits; // the exits that lead on, by their index: those not tried yet

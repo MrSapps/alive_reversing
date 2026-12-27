@@ -42,10 +42,10 @@ void Runner::Begin(const View& view, const Facts& goal)
     mScaredThere = false;
 }
 
-void Runner::BeginToStandIn(const View& view, Cell cell)
+void Runner::GoAndStandIn(Cell cell)
 {
     mNearer = {{cell}};
-    Begin(view, {In(Who::Abe(), {PlaceKind::eNearer, 0})});
+    mGoal = {In(Who::Abe(), {PlaceKind::eNearer, 0})};
 }
 
 // What the game says of one fact, each turn of a try: a place is Abe's live cell in its cells; the rest the port reads

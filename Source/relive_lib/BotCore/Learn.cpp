@@ -191,19 +191,6 @@ bool Runner::BarThisFloor(const Action& action, const View& view, Cell from, boo
     return false;
 }
 
-void Runner::TakeLearnedFrom(const Runner& from, bool sameWorld)
-{
-    mTurnedAway = from.mTurnedAway;
-    if (!sameWorld)
-    {
-        return;
-    }
-    mNevers = from.mNevers;
-    mSleeping = from.mSleeping;
-    mNevers.erase(std::remove_if(mNevers.begin(), mNevers.end(), [](const Never& never) { return never.mNearer >= 0; }), mNevers.end()); // (its places were the other Runner's)
-    mDearEdges = from.mDearEdges;
-}
-
 // Which kind of wish the tries broke: a Slig that did not know of him, or something the next action needs
 void Runner::NoteBrokenWishes(const Bot::Answer& answer)
 {

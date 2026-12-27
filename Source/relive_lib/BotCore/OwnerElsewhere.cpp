@@ -54,7 +54,7 @@ bool Owner::StandElsewhere(const View& view)
         {
             mPort.Log("[core] no plan from cell " + std::to_string(here) + ": back to cell " + std::to_string(back) + ", where he stood before");
             Begin(view, HoldsNobody(), mFind, false);
-            mRunner->BeginToStandIn(view, back);
+            mRunner->GoAndStandIn(back); // (with what is learned)
             mUsedUp.push_back(back);
             mElsewhere = true;
             mGivenUpIn = here;
@@ -69,6 +69,7 @@ bool Owner::StandElsewhere(const View& view)
 void Owner::TryEverythingAgain(const View& view, bool elsewhere)
 {
     mElsewhere = false;
+    mBegunIn != mPort.Frame() ? mRunner->ForgetNevers() : void(); // (they were said where he stood before)
     mExits = mWaysOut;
     if (Wanted(view).empty() || !elsewhere)
     {

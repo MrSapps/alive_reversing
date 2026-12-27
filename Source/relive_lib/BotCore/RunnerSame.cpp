@@ -189,4 +189,25 @@ void Runner::NoteChangedOnce(const Never& never, const Never::Stopper& stopper)
     }
 }
 
+// What the Runner before this one was told holds for the next goal too, in the same world
+void Runner::TakeLearnedFrom(const Runner& from, bool sameWorld, bool sameFrame)
+{
+    mTurnedAway = from.mTurnedAway;
+    // (the cells the game said no from: a frame later he may do it from there. Not those of a stop, whose places were the other Runner's, nor guesses)
+    std::copy_if(from.mBarred.begin(), from.mBarred.end(), std::back_inserter(mBarred), [sameFrame](const Bar& bar) { return sameFrame && !bar.mGuess && bar.mPlace.mKind != PlaceKind::eNearer; });
+    if (!sameWorld)
+    {
+        return;
+    }
+    mNevers = from.mNevers;
+    mSleeping = from.mSleeping;
+    const auto ofAStop = [&from](const Never& never) { // (its places were the other Runner's)
+        Place place;
+        const Action* action = from.WaitedFor(&never);
+        return never.mNearer >= 0 || (action && action->Destination(place) && place.mKind == PlaceKind::eNearer);
+    };
+    mNevers.erase(std::remove_if(mNevers.begin(), mNevers.end(), ofAStop), mNevers.end());
+    mDearEdges = from.mDearEdges;
+}
+
 } // namespace BotCore

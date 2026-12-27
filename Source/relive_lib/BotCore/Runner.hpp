@@ -43,9 +43,9 @@ public:
     ~Runner();
     // The goal, from now. `saves`: whether a Mudokon killed ends the plan (it is a failure whatever else happens)
     void Begin(const View& view, const Facts& goal);
-    void BeginToStandIn(const View& view, Cell cell); // the goal is to stand there
+    void GoAndStandIn(Cell cell); // the goal it has begun with is another: to stand there
     // The next goal of the same world goes on with what the last one learned: the nevers (each is over when its stopper has changed); who was turned away how often, in every world of the path
-    void TakeLearnedFrom(const Runner& from, bool sameWorld = true);
+    void TakeLearnedFrom(const Runner& from, bool sameWorld = true, bool sameFrame = false);
     // One game turn: what the core is doing now (bits stay 0: the Ask plays the line itself)
     Turn Step(const View& view);
     const Counts& Count() const { return mCount; }
@@ -71,6 +71,7 @@ public:
     // What a way back left owed (WayBack): nevers that only another screen of their creature ends, or its death
     void Owe(const std::vector<Never>& owed) { mNevers.insert(mNevers.end(), owed.begin(), owed.end()); }
     std::string InHand() const; // the action of the plan's step in hand (none: empty)
+    void ForgetNevers() { mNevers.clear(); mSleeping.clear(); mDearEdges.clear(); }
     void ForgetNoLines() { mNoLine.clear(); } // (what the game was asked about meanwhile gives some of them a line)
     const std::string& Why() const { return mWhy; }
     // The reason without the view of the world (the part that names what is missing)

@@ -89,6 +89,11 @@ public:
     {
         return mOnlyLooks;
     }
+    u32 Frame() const override
+    {
+        return mFrame;
+    }
+    u32 mFrame = 1;
     bool mOnlyLooks = false;
     std::function<std::unique_ptr<BotCore::View>()> mLook; // (the look-ahead's world, for the tests that need one)
     std::function<void(const Bot::Ask&, Bot::Answer&)> mRespond; // (the answer to an ask made from the ask itself)
@@ -1560,6 +1565,13 @@ TEST(BotCoreRunner, AFailFromOneCellOfAPlaceBarsThatCellAndTheGoTakesTheNextOne)
     EXPECT_EQ(view.CellsOf(place).size(), 2u);
     EXPECT_FALSE(view.AreTrue({inPlace}));
     EXPECT_EQ(port.mLineLens.back(), 2u); // the Go is asked, not the Hello again
+    // (the next goal of this same frame knows of that cell; of a later one it does not)
+    BotCore::Runner next(port, offers);
+    next.TakeLearnedFrom(runner, true, false);
+    EXPECT_TRUE(next.Barred().empty());
+    next.TakeLearnedFrom(runner, true, true);
+    ASSERT_EQ(next.Barred().size(), 1u);
+    EXPECT_EQ(next.Barred()[0].mCell, 10);
 }
 
 // Two lures of one hunter, each ending where the other begins, and neither changes it: each is of no use from where it ended AND from where it began, so
@@ -5296,7 +5308,8 @@ TEST(BotCoreRunner, AStopHeCanNotStayInOnHisFeetIsAskedAgainDucked)
         answer.mStops.push_back(stop);
         answer.mTried.push_back({0, false});
     };
-    runner.BeginToStandIn(view, map.NodeAt(500, 110, false));
+    runner.Begin(view, {});
+    runner.GoAndStandIn(map.NodeAt(500, 110, false));
     for (int i = 0; i < 6 && last.size() < 3; i++)
     {
         runner.Step(view);
@@ -7444,6 +7457,63 @@ TEST(BotCoreOwner, WhoSetsOffTheRocksIsRescuedLast)
     }
 }
 
+// Two ways out, each behind the same action that the game says no to. framesPass: the game goes on while he asks. How often that action was asked for the second way out
+static std::ptrdiff_t AskedAgainForTheSecondWayOut(bool framesPass)
+{
+    Bot::NavInput in;
+    in.mLines.push_back(Line(0, 100, 700, 100, 0));
+    for (const s32 x : {230, 480})
+    {
+        Bot::NavFeature way = Feature(Bot::FeatureKind::ePathExit, x, 40, x + 20, 104);
+        way.mDestPath = 20;
+        in.mFeatures.push_back(way);
+    }
+    Bot::NavGraph map;
+    map.Build(in);
+    EXPECT_EQ(map.Exits().size(), 2u);
+    TablePort port;
+    BotCore::Owner owner(port, [](const BotCore::View&, BotCore::Offers& o) {
+        o.Add<FakeAction>("Open", BotCore::Facts{}, BotCore::Facts{BotCore::SwitchIs(9, 1)}, 3u);
+        o.Add<FakeAction>("Out 0", BotCore::Facts{BotCore::SwitchIs(9, 1)}, BotCore::Facts{BotCore::Left(0)}, 5u);
+        o.Add<FakeAction>("Out 1", BotCore::Facts{BotCore::SwitchIs(9, 1)}, BotCore::Facts{BotCore::Left(1)}, 5u);
+    });
+    port.mRespond = [](const Bot::Ask& ask, Bot::Answer& answer) {
+        answer = Bot::Answer();
+        Bot::Answer::Stop dead;
+        dead.mKind = Bot::StopKind::eAbeDead;
+        dead.mPrim = 1;
+        answer.mStops.push_back(dead);
+        answer.mTried.push_back({ask.mStarts.mFirst, false});
+    };
+    BotCore::View view(map);
+    view.PretendAt(BotCore::Who::Abe(), 3);
+    owner.Enter(view, -1, 20, false, 0);
+    BotCore::Turn turn = BotCore::Turn::eAsking;
+    for (int i = 0; i < 400 && turn == BotCore::Turn::eAsking; i++)
+    {
+        turn = owner.Step(view);
+        port.mFrame += framesPass ? 1 : 0;
+    }
+    EXPECT_EQ(turn, BotCore::Turn::eStuck);
+    const auto second = std::find_if(port.mLogs.begin(), port.mLogs.end(), [](const std::string& line) { return line.find("that way out failed") != std::string::npos; });
+    EXPECT_NE(second, port.mLogs.end()) << AllOf(port);
+    const auto asks = [](const std::string& line) { return line.find("ask Open") != std::string::npos; };
+    EXPECT_GT(std::count_if(port.mLogs.begin(), second, asks), 0);
+    return std::count_if(second, port.mLogs.end(), asks);
+}
+
+// What the game has said no to in this frame it says no to for the next goal too: nothing is asked twice in one frame
+TEST(BotCoreOwner, TheSameFrameAsksNothingTwice)
+{
+    EXPECT_EQ(AskedAgainForTheSecondWayOut(false), 0);
+}
+
+// A frame later the world is another: it is asked again
+TEST(BotCoreOwner, AFrameLaterItIsAskedAgain)
+{
+    EXPECT_GT(AskedAgainForTheSecondWayOut(true), 0);
+}
+
 // Neither way out has a plan where he stands: he goes back to where he stood before, and there every way out is tried again, not the last one alone. The first of
 // them is open by then. With Mudokons left behind, those come first there
 class BotCoreFromAnotherPlace : public ::testing::TestWithParam<bool>
@@ -7501,6 +7571,7 @@ TEST_P(BotCoreFromAnotherPlace, EverythingIsTriedAgain)
     }
     ASSERT_TRUE(Logged(port, "back to cell 3")) << (port.mLogs.empty() ? std::string() : port.mLogs.back());
     passes = true;
+    port.mFrame++; // (he has walked there)
     const std::size_t before = port.mLogs.size();
     for (int i = 0; i < 6; i++)
     {
