@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Runner.hpp"
+#include "Rounds.hpp"
 #include "Script.hpp"
 #include <memory>
 #include <optional>
@@ -142,6 +143,7 @@ private:
     bool mLookedAside = false; // a goal of a held Slig came before the one in hand
     bool mSubGoal = false;  // the goal in hand is one of mWorth
     Fact mSubFact;
+    Rounds mRounds; // (the path's: a new goal does not forget them)
 };
 
 } // namespace BotCore

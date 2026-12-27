@@ -8,6 +8,7 @@
 #include "BotCore/HubDoors.hpp"
 #include "BotCore/Order.hpp"
 #include "BotCore/Route.hpp"
+#include "BotCore/Rounds.hpp"
 #include "BotCore/Owner.hpp"
 #include "Bot/World.hpp"
 #include "BotCore/Actions/PullLever.hpp"
@@ -3755,6 +3756,109 @@ TEST(BotCoreRunner, ASwitchAtHandWaitsForWhatChangesWhoEndsHimAfterIt)
     EXPECT_TRUE(Logged(port, "never: Pull"));
     EXPECT_TRUE(Logged(port, "plan: Feed > Pull"));
     EXPECT_FALSE(Logged(port, "STRANDED"));
+}
+
+// A round is the same whatever others do meanwhile, and another one as soon as he has done something that lasts
+TEST(BotCoreRounds, ARoundIsTheSameUntilHeHasDoneSomethingThatLasts)
+{
+    Bot::NavGraph map;
+    const BotCore::Facts goal = {BotCore::Left(0)};
+    const auto key = [&](const BotCore::Facts& also, BotCore::Cell cell = 5, const std::string& plan = "Go > Exit 0", const BotCore::Fact& wanted = BotCore::Left(0)) {
+        BotCore::View view(map);
+        view.PretendAt(BotCore::Who::Abe(), cell);
+        std::for_each(also.begin(), also.end(), [&view](const BotCore::Fact& fact) { view.SetTrue(fact); });
+        return BotCore::Rounds::KeyOf(view, {wanted}, plan);
+    };
+    const u64 round = key({});
+    EXPECT_EQ(key({BotCore::At(BotCore::Who::Slig(7), 9)}), round);
+    EXPECT_EQ(key({BotCore::Hunts(3), BotCore::PortalOpen(4), BotCore::BirdsAt(4)}), round);
+    EXPECT_EQ(key({BotCore::Thrown(BotCore::Throwing::eLies), BotCore::Thrown(BotCore::Throwing::eBusy)}), round);
+    EXPECT_EQ(key({BotCore::BeastBy()}), round);
+    const u64 others[] = {key({BotCore::SwitchIs(5, 1)}), key({BotCore::Dead(7)}), key({BotCore::Rescued(7)}), key({BotCore::Holds(7)}), key({BotCore::CarriesSoMany(2)}), key({}, 6), key({}, 5, "Exit 0"), key({}, 5, "Go > Exit 0", BotCore::Left(1))};
+    for (const u64 other : others)
+    {
+        EXPECT_NE(other, round);
+        EXPECT_EQ(std::count(std::begin(others), std::end(others), other), 1);
+    }
+    EXPECT_EQ(key({BotCore::Dead(7), BotCore::SwitchIs(5, 1)}), key({BotCore::SwitchIs(5, 1), BotCore::Dead(7)}));
+}
+
+TEST(BotCoreRounds, TheOwnerCountsALineThatIsPlayedAndNotOneThatIsOnlyAsked)
+{
+    for (const bool passes : {true, false})
+    {
+        Bot::NavGraph map;
+        TablePort port;
+        BotCore::Offers offers;
+        BotCore::Rounds rounds;
+        for (int again = 0; again < 3; again++) // (a new Runner for the same goal, as the Owner makes one)
+        {
+            BotCore::Runner runner(port, offers, [](const BotCore::View&, BotCore::Offers& o) { o.Add<FakeAction>("Go", BotCore::Facts{}, BotCore::Facts{BotCore::Rescued(7)}, 2u); });
+            runner.SetRounds(&rounds);
+            port.mRespond = [passes](const Bot::Ask& ask, Bot::Answer& answer) {
+                answer = Bot::Answer();
+                answer.mVerdict = passes ? Bot::Verdict::ePass : Bot::Verdict::eNoWay;
+                answer.mStart = ask.mStarts.mFirst;
+            };
+            BotCore::View view(map);
+            view.PretendAt(BotCore::Who::Abe(), 5);
+            runner.Begin(view, {BotCore::Rescued(7)});
+            const int before = port.mPuts;
+            for (int i = 0; i < 6 && port.mPuts == before; i++)
+            {
+                runner.Step(view);
+            }
+            view.PretendAt(BotCore::Who::Abe(), 9); // (he is where the line ends when its answer comes: the round is from where it began)
+            runner.Step(view);
+        }
+        EXPECT_EQ(Logged(port, "round 3 from cell 5 for Rescued(7)=1: Go"), passes) << port.Said();
+        EXPECT_EQ(Logged(port, "round 2"), passes) << port.Said();
+    }
+}
+
+// The same line from the same cell for the eighth time, and nothing has come of it: he does not begin it again, whichever Runner has the goal now. As soon as something that lasts is
+// another he does, and a look has no rounds.
+// (Eight: in Paramonia's path 8 a game that won rode the same lift up six times before it got out by another way, and ten rounds and more were left by a bound alone:
+// build-bot/nc/rounds_table.txt)
+TEST(BotCoreRounds, HeDoesNotGoTheSameRoundForEver)
+{
+    enum class Case { eNothingChanges, eASwitchTurns, eALook };
+    for (const Case now : {Case::eNothingChanges, Case::eASwitchTurns, Case::eALook})
+    {
+        Bot::NavGraph map;
+        TablePort port;
+        port.mOnlyLooks = now == Case::eALook;
+        BotCore::Offers offers;
+        BotCore::Rounds rounds;
+        s32 played = 0;
+        std::string why;
+        for (s32 goal = 0; goal < 20 && why.empty(); goal++)
+        {
+            BotCore::Runner runner(port, offers, [](const BotCore::View&, BotCore::Offers& o) { o.Add<FakeAction>("Go", BotCore::Facts{}, BotCore::Facts{BotCore::Rescued(7)}, 2u); });
+            runner.SetRounds(&rounds);
+            port.mRespond = [](const Bot::Ask& ask, Bot::Answer& answer) {
+                answer = Bot::Answer();
+                answer.mVerdict = Bot::Verdict::ePass;
+                answer.mStart = ask.mStarts.mFirst;
+            };
+            BotCore::View view(map);
+            view.PretendAt(BotCore::Who::Abe(), 5);
+            view.SetTrue(BotCore::SwitchIs(3, now == Case::eASwitchTurns ? goal : 0));
+            runner.Begin(view, {BotCore::Rescued(7)});
+            const int before = port.mPuts;
+            BotCore::Turn turn = BotCore::Turn::eAsking;
+            for (int i = 0; i < 6 && port.mPuts == before && turn == BotCore::Turn::eAsking; i++)
+            {
+                turn = runner.Step(view);
+            }
+            why = turn == BotCore::Turn::eStuck ? runner.WhyShort() : "";
+            played += port.mPuts != before ? 1 : 0;
+            view.PretendAt(BotCore::Who::Abe(), 9); // (the answer comes when the line has been played: he is where it ends then)
+            turn == BotCore::Turn::eAsking ? static_cast<void>(runner.Step(view)) : void();
+        }
+        EXPECT_EQ(played, now == Case::eNothingChanges ? 8 : 20) << port.Said();
+        EXPECT_EQ(why.find("to and fro") == 0, now == Case::eNothingChanges) << why;
+    }
 }
 
 // He takes a body over, does something with it, or lets it go

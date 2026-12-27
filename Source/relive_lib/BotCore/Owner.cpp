@@ -21,6 +21,7 @@ static std::vector<s32> ExitsTo(const Bot::NavGraph& map, s32 level, s32 path)
 void Owner::Enter(const View& view, s32 destLevel, s32 destPath, bool savesMudokons, u32 onlyMud)
 {
     mRunner = std::make_unique<Runner>(mPort, mOffers, mFind);
+    mRunner->SetRounds(&mRounds);
     mSaves = savesMudokons;
     mCameOnFoot = !view.IsTrue(InWell());
     if (onlyMud == 0)

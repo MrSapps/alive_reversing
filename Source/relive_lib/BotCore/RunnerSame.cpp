@@ -1,10 +1,48 @@
 #include "Hang.hpp"
+#include "Rounds.hpp"
 #include "Runner.hpp"
 #include <algorithm>
 
 // Two lines that press the same keys as far as the step the first one failed in fail alike: the game is the same game from the same world. So a way that begins as one
 // that has failed at these starts, and goes its own way only behind the spot, is not asked. Nothing is judged here: it is the answer the game has given already.
 namespace BotCore {
+
+static const std::size_t kRoundShown = 220; // packing: enough of the plan to know it by in the log
+// (halfway in what was measured in eleven whole games: what sorted itself out had at most 6 such rounds, what did not had 10 and more)
+static const s32 kRounds = 8; // search: a plan whose line was played so often from one cell with nothing changed that lasts goes to and fro
+
+// The round he is about to begin: what he does next, from where he stands. (The answer to a line comes when it has been played, and he is elsewhere then)
+void Runner::KeepTheRound(const View& view)
+{
+    std::string plan;
+    for (std::size_t i = mAt; mRounds && i < mPlan.mSteps.size(); i++)
+    {
+        plan += (plan.empty() ? "" : " > ") + mOffers.All()[static_cast<std::size_t>(mPlan.mSteps[i])]->Text();
+    }
+    mRound = mRounds && !mAsk.OnlyLooks() ? std::pair<u64, std::string>(Rounds::KeyOf(view, mGoal, plan), "from cell " + std::to_string(view.CellOf(Who::Abe())) + " for " + (mGoal.empty() ? "" : FactText(mGoal[0])) + ": " + plan.substr(0, kRoundShown)) : std::pair<u64, std::string>();
+}
+
+// He would begin the same round once more: he is stuck, by the door that has: the next way out or goal, and the way back when there is none
+bool Runner::GoesToAndFro(const View& view)
+{
+    KeepTheRound(view);
+    if (mRound.second.empty() || mRounds->TimesPlayed(mRound.first) < kRounds)
+    {
+        return false;
+    }
+    mWhyShort = mWhy = "to and fro: played " + std::to_string(kRounds) + " times and nothing that lasts has changed, " + mRound.second;
+    mHavePlan = false;
+    return true;
+}
+
+// Its line was played: the round is counted and said, from the second on
+void Runner::NoteTheRound()
+{
+    if (const s32 times = mRound.second.empty() ? 0 : mRounds->Played(mRound.first); times > 1)
+    {
+        mAsk.Log("[core] round " + std::to_string(times) + " " + mRound.second);
+    }
+}
 
 // It was tried there, and one of its stoppers was the end of it. A thing of the map that bars the way untried (a lift that is still on its way to him, a shut door) is no failure
 static bool WasTried(const Never& never)

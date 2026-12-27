@@ -52,6 +52,7 @@ void Owner::Begin(const View& view, const Fact& goal, const Runner::Finder& find
 {
     const std::unique_ptr<Runner> last = std::move(mRunner);
     mRunner = std::make_unique<Runner>(mPort, mOffers, find);
+    mRunner->SetRounds(&mRounds);
     mRunner->SetMindsMudokons(mSaves);
     mRunner->SetSpared(mScript.StillToTake(view));
     mRunner->Begin(view, {goal});

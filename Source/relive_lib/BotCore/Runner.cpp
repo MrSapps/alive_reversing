@@ -1,5 +1,6 @@
 #include "Runner.hpp"
 #include "WayOn.hpp"
+#include "Rounds.hpp"
 #include "Widen.hpp"
 #include "Explain.hpp"
 #include "SligBody.hpp"
@@ -12,7 +13,6 @@ namespace BotCore {
 
 // The starts a try may use: the span is the tail W (he stands unhurt, and no Mudokon dies, that long after the line)
 static const s32 kMaxReplans = 40; // search: replans from one spot before eStuck
-static const s32 kMaxSteps = 60;   // search: steps played for one goal: more is to and fro
 
 Runner::Runner(AskPort& ask, Offers& offers, Finder find) : mAsk(ask), mOffers(offers), mFind(std::move(find))
 {
@@ -121,6 +121,7 @@ void Runner::Absorb(const Bot::Answer& answer, const View& view)
             mProven = !answer.mThenAnswer ? "" : mFromStop.mAction ? mFromStop.mAction->Text() : mChainAction ? mChainAction->Text() : "";
             mProvenAt = answer.mThenAnswer ? answer.mThenAnswer->mStart : 0;
             mVerify = true;
+            NoteTheRound();
             break;
         case Bot::Verdict::eCantAsk:
             mCount.mCantAsk++;
@@ -188,7 +189,7 @@ Turn Runner::Step(const View& view)
     }
     if (!mHavePlan || mAt >= mPlan.mSteps.size())
     {
-        if (++mReplans > kMaxReplans || mCount.mSteps > kMaxSteps)
+        if (++mReplans > kMaxReplans)
         {
             mWhy = "replanned too often; the last plans: " + PlansText();
             return Turn::eStuck;
@@ -209,6 +210,10 @@ Turn Runner::Step(const View& view)
     {
         SkipStep(action);
         return Turn::eAsking;
+    }
+    if (GoesToAndFro(view))
+    {
+        return Turn::eStuck;
     }
     AskOrPlanAgain(view, action);
     return Turn::eAsking;
