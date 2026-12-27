@@ -2,6 +2,7 @@
 #include "Bot/World/MoveProbe.hpp"
 #include "Bot/World/MovesTable.hpp"
 #include "BotCore/View.hpp"
+#include "BotCore/Prices.hpp"
 #include "../AliveLibAE/FootSwitch.hpp"
 #include "ResourceManager.hpp"
 #include <algorithm>
@@ -271,6 +272,13 @@ TEST(BotMap, WhoWalksHopsOverTheGapThatWhoRunsJumps)
         EXPECT_EQ(std::count(kinds.begin(), kinds.end(), EdgeKind::eRunJump), byRun ? 1 : 0);
         EXPECT_EQ(std::count(kinds.begin(), kinds.end(), EdgeKind::eHop), byRun ? 0 : 1);
     }
+    // (where nothing was measured the map's own price of the jump stands, whoever goes)
+    NavGraph reckoned;
+    in.mMeasured = false;
+    reckoned.Build(in);
+    const auto jumps = std::find_if(reckoned.Edges().begin(), reckoned.Edges().end(), [](const NavEdge& e) { return e.mKind == EdgeKind::eRunJump; });
+    ASSERT_NE(jumps, reckoned.Edges().end());
+    EXPECT_EQ(BotCore::Prices::Of(reckoned, *jumps, false), jumps->mCost);
 }
 
 // A run-up of one cell carries him somewhere else than a full one: he may come running from farther off, so that is no way. One that ends where a full one does is

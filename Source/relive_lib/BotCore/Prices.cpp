@@ -14,8 +14,8 @@ s32 Prices::Of(const Bot::NavGraph& map, const Bot::NavEdge& edge, bool byRun)
 {
     const Bot::NavNode& from = map.Nodes()[static_cast<std::size_t>(edge.mFrom)];
     const s32 cells = std::abs(map.Nodes()[static_cast<std::size_t>(edge.mTo)].mX - from.mX) / Bot::NavGraph::GridStep(from.mHalf);
-    // (who walks or sneaks does so to be there later, or not to be heard)
-    const bool runs = !byRun && edge.mKind == Bot::EdgeKind::eRunJump && !from.mRide;
+    // (who walks or sneaks does so to be there later, or not to be heard. On a path that was not measured the map has few hops for him to take instead)
+    const bool runs = !byRun && map.Input().mMeasured && edge.mKind == Bot::EdgeKind::eRunJump && !from.mRide;
     if (!byRun || edge.mMeasured || edge.mCost >= kSpecialJump)
     {
         return edge.mCost + (runs ? kSpecialJump : 0);
