@@ -1,0 +1,14 @@
+# AO: a film that is just beginning when a save is loaded does not play in the loaded world.
+timeout 60
+start rupture_farms 15 1
+draw 0
+wait_until in_game
+wait_frames 30
+quicksave
+wait_frames 5
+fmv S1_LOGO
+quickload
+expect_objects eMovie 0
+wait_frames 10
+expect_objects eMovie 0
+quit

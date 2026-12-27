@@ -1,6 +1,7 @@
 #pragma once
 
 #include "../relive_lib/GameObjects/BaseGameObject.hpp"
+#include "../relive_lib/SaveStateBase.hpp"
 #include "../relive_lib/StoryRules.hpp"
 
 namespace AO {
@@ -16,6 +17,17 @@ enum class GameEnderControllerStates : s16
     eStep_5 = 5
 };
 
+struct GameEnderControllerSaveState final : public SaveStateBase
+{
+    GameEnderControllerSaveState()
+        : SaveStateBase(ReliveTypes::eGameEnderController, sizeof(*this))
+    { }
+    s32 mTimer;
+    s16 mEndingIndex;
+    s16 mStepIndex;
+    GameEnderControllerStates mState;
+};
+
 class GameEnderController final : public ::BaseGameObject
 {
 public:
@@ -25,6 +37,8 @@ public:
 
     virtual void VScreenChanged() override;
     virtual void VUpdate() override;
+    virtual void VGetSaveState(SerializedObjectData& pSaveBuffer) override;
+    static void CreateFromSaveState(SerializedObjectData& pBuffer, ResourceManager& resMan, BaseMap& map);
 
     // The switch that ends the game: whatever sets it, the controller plays the ending 50 frames on (VUpdate)
     static constexpr s32 kEndSwitchId = 70;

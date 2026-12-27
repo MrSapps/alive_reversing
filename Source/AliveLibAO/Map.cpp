@@ -421,7 +421,8 @@ void Map::ContinueLoadCamera()
         relive_new BackgroundMusic(mLoadedPaths[0]->GetLevelInfo().mBackgroundMusic, mResourceManager, *this);
 
         // TODO: Re-add function
-        for (s32 i = 0; i < 236; i++)
+        // (a load has put its own back already: what it makes now is made by those)
+        for (s32 i = 0; i < 236 && !mPendingSaveRestore; i++)
         {
             gSwitchStates.mData[i] = 0;
         }

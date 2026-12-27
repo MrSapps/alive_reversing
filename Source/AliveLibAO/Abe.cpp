@@ -2675,15 +2675,7 @@ void Abe::GetSaveState(AbeSaveState& pSaveState)
         pSaveState.mCollisionLineType = BaseAliveGameObjectCollisionLine->mLineType;
     }
 
-    pSaveState.mPlatformId = BaseAliveGameObject_PlatformId;
-    if (BaseAliveGameObject_PlatformId != Guid{})
-    {
-        auto pObj = sObjectIds.Find_Impl(BaseAliveGameObject_PlatformId);
-        if (pObj)
-        {
-            pSaveState.mPlatformId = pObj->mBaseGameObjectId;
-        }
-    }
+    pSaveState.mPlatformId = BaseGameObject::LinkToSave(BaseAliveGameObject_PlatformId);
 
     pSaveState.mIsAbeControlled = (this == sControlledCharacter);
 
@@ -2711,67 +2703,19 @@ void Abe::GetSaveState(AbeSaveState& pSaveState)
     pSaveState.mSavedRingTimer = field_150_saved_ring_timer;
     pSaveState.mSavedHaveShrykull = field_154_bSavedHaveShrykull;
 
-    pSaveState.mFadeId = mFadeId;
-    if (mFadeId != Guid{})
-    {
-        auto pObj = sObjectIds.Find_Impl(mFadeId);
-        if (pObj)
-        {
-            pSaveState.mFadeId = pObj->mBaseGameObjectId;
-        }
-    }
+    pSaveState.mFadeId = BaseGameObject::LinkToSave(mFadeId);
 
-    pSaveState.mSlappableOrPickupId = field_15C_pThrowable;
-    if (field_15C_pThrowable != Guid{})
-    {
-        auto pObj = sObjectIds.Find_Impl(field_15C_pThrowable);
-        if (pObj)
-        {
-            pSaveState.mSlappableOrPickupId = pObj->mBaseGameObjectId;
-        }
-    }
+    pSaveState.mSlappableOrPickupId = BaseGameObject::LinkToSave(field_15C_pThrowable);
 
-    pSaveState.mPullRingRopeId = mPullRingRope;
-    if (mPullRingRope != Guid{})
-    {
-        auto pObj = sObjectIds.Find_Impl(mPullRingRope);
-        if (pObj)
-        {
-            pSaveState.mPullRingRopeId = pObj->mBaseGameObjectId;
-        }
-    }
+    pSaveState.mPullRingRopeId = BaseGameObject::LinkToSave(mPullRingRope);
 
     pSaveState.mCircularFadeId = BaseGameObject::LinkToSave(mCircularFadeId);
 
-    pSaveState.mOrbWhirlWindId = mOrbWhirlWindId;
-    if (mOrbWhirlWindId != Guid{})
-    {
-        auto pObj = sObjectIds.Find_Impl(mOrbWhirlWindId);
-        if (pObj)
-        {
-            pSaveState.mOrbWhirlWindId = pObj->mBaseGameObjectId;
-        }
-    }
+    pSaveState.mOrbWhirlWindId = BaseGameObject::LinkToSave(mOrbWhirlWindId);
 
-    pSaveState.mPossessedObjectId = field_18C_pObjToPossess;
-    if (field_18C_pObjToPossess != Guid{})
-    {
-        auto pObj = sObjectIds.Find_Impl(field_18C_pObjToPossess);
-        if (pObj)
-        {
-            pSaveState.mPossessedObjectId = pObj->mBaseGameObjectId;
-        }
-    }
+    pSaveState.mPossessedObjectId = BaseGameObject::LinkToSave(field_18C_pObjToPossess);
 
-    pSaveState.mThrowableId = mThrowable;
-    if (mThrowable != Guid{})
-    {
-        auto pObj = sObjectIds.Find_Impl(mThrowable);
-        if (pObj)
-        {
-            pSaveState.mThrowableId = pObj->mBaseGameObjectId;
-        }
-    }
+    pSaveState.mThrowableId = BaseGameObject::LinkToSave(mThrowable);
 
     pSaveState.mRingPulseTimer = mRingPulseTimer;
     pSaveState.mHaveShrykull = mHaveShrykull;
@@ -6619,15 +6563,7 @@ void Abe::Motion_61_Respawn()
                 // checkpoint was saved with him visible, so he'd show for a frame where he stood
                 GetAnimation().SetRender(false);
 
-                if (field_19C_throwable_count)
-                {
-                    LoadRockTypes(mCurrentLevel, mCurrentPath);
-                    if (!gThrowableArray)
-                    {
-                        gThrowableArray = relive_new ThrowableArray(mResMan, mMap);
-                    }
-                    gThrowableArray->Add(field_19C_throwable_count);
-                }
+                // (what he had to throw is the checkpoint's own ThrowableArray, made with the others)
                 field_114_gnFrame = 1;
                 mCurrentMotion = eAbeMotions::Motion_61_Respawn;
             }

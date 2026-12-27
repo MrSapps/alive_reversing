@@ -316,6 +316,7 @@ private:
     s32 mSavePathsLevel = -1;
     s32 mSavePathsPath = -1;
     u32 mSavePathsDue = 0;
+    u32 mSavePathsLast = 0;
     // record_frames: its file, the type names it records and the lines so far
     std::string mFrameRecordPath;
     std::vector<std::string> mFrameRecordTypes;

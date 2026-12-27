@@ -207,4 +207,85 @@ bool Runner::AnotherWay(const Action& action, const View& view)
     return another;
 }
 
+// The other way has failed at every start too. The first one was asked at the first widths only, and what was his end there (a bomb that swings over it) may be gone
+// later: it has its later starts before the never. Once: nothing is dear after that
+bool Runner::TheFirstWayLater(const Action& action, const View& view, s32 from)
+{
+    const Lines before = action.Do(view);
+    for (DearEdge& dear : mDearEdges)
+    {
+        dear.mGoneRound = dear.mGoneRound || dear.mInForce;
+        dear.mInForce = false;
+    }
+    view.SetDearEdges(DearEdges());
+    if (SameLines(before, action.Do(view)))
+    {
+        return false;
+    }
+    mAsk.Log("[core] " + action.Text() + ": the other way fails at every start too: the first one again, with later starts");
+    mStage = from;
+    mVariant = 0;
+    mBadVariants.clear();
+    mAlike = true;
+    mAlikeLater = false;
+    mAlikeHits.clear();
+    mHits.clear();
+    mNearest.clear();
+    return true;
+}
+
+// He walks along a floor and one that hunts there is the end of him at every start: the map's way that is not over that one's floor comes before it is woken, drawn off
+// or gone nearer to (one that is after him follows him: that is another matter). What bars that way may be a thing an action changes (a well that leads elsewhere): then the never is about that
+bool Runner::RoundTheHuntersFloor(const Action& action, const View& view, const Bot::Answer& answer)
+{
+    Place place;
+    const Cell here = view.CellOf(Who::Abe());
+    if (action.WhoDoes().mKind != Who::Kind::eAbe || here < 0 || !action.Destination(place))
+    {
+        return false;
+    }
+    const Lines before = action.Do(view);
+    std::vector<DearEdge> held;
+    for (const Hunter& hunter : view.Hunters())
+    {
+        const auto stop = std::find_if(answer.mStops.begin(), answer.mStops.end(), [&hunter](const Bot::Answer::Stop& s) { return s.mByTlv == hunter.mGuid; });
+        const bool holds = hunter.mCell >= 0 && stop != answer.mStops.end() && !view.IsTrue(Hunts(hunter.mId));
+        for (std::size_t i = 0; holds && i < view.Map().Edges().size(); i++)
+        {
+            const Cell to = view.Map().Edges()[i].mTo;
+            if (view.StretchOf(to) == view.StretchOf(hunter.mCell) && view.ScreenOfCell(to) == view.ScreenOfCell(hunter.mCell))
+            {
+                held.push_back({});
+                held.back().mEdge = static_cast<s32>(i);
+                held.back().mStopper.mType = stop->mBy;
+                held.back().mStopper.mGuid = stop->mById;
+                held.back().mStopper.mTlv = stop->mByTlv;
+                held.back().mStopper.mObject = mAsk.StopperKey(stop->mBy, stop->mById, stop->mByTlv);
+                held.back().mStopper.mKey = KeyOf(held.back().mStopper);
+            }
+        }
+    }
+    if (held.empty())
+    {
+        return false;
+    }
+    std::vector<s32> dear = DearEdges();
+    std::transform(held.begin(), held.end(), std::back_inserter(dear), [](const DearEdge& edge) { return edge.mEdge; });
+    view.SetDearEdges(dear);
+    const bool open = !SameLines(before, action.Do(view));
+    const std::vector<s32> things = view.ThingsBefore(here, view.CellsOf(place));
+    view.SetDearEdges(DearEdges());
+    if (open)
+    {
+        mDearEdges.insert(mDearEdges.end(), held.begin(), held.end());
+        return AnotherWay(action, view);
+    }
+    if (things.empty() || !IsAboutThoseAlone(action, view, things))
+    {
+        return false;
+    }
+    mAsk.Log("[core] " + action.Text() + ": who hunts there holds that floor: first what bars the way round it");
+    return true;
+}
+
 } // namespace BotCore

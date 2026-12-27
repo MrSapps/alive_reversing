@@ -23,7 +23,7 @@ ThrowableArray::ThrowableArray(ResourceManager& resMan, BaseMap& map)
 
 ThrowableArray::~ThrowableArray()
 {
-    gThrowableArray = nullptr;
+    gThrowableArray = gThrowableArray == this ? nullptr : gThrowableArray;
 }
 
 void ThrowableArray::Remove(s16 count)

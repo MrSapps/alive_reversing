@@ -4,6 +4,7 @@
 #include "BitField.hpp"
 #include "logger.hpp"
 #include "data_conversion/relive_tlvs.hpp"
+#include <algorithm>
 #include <vector>
 
 static void WriteFlags(SerializedObjectData& pSaveBuffer, const relive::Path_TLV* pTlv, const BitField8<relive::TlvFlags>& flags)
@@ -15,35 +16,30 @@ static void WriteFlags(SerializedObjectData& pSaveBuffer, const relive::Path_TLV
 // The TLVs whose flags a save has, in the order it has them
 static std::vector<relive::Path_TLV*> TlvsOfASave(BaseMap& map)
 {
+    // The original's first; then, each behind all that were in a save before them, those found later: so an older save, which has fewer, still reads
+    static const std::vector<relive::QuiksaveAttribute> kInOrder[] = {
+        {relive::QuiksaveAttribute::eClearTlvFlags_1, relive::QuiksaveAttribute::eKeepTlvFlags_2},
+        {relive::QuiksaveAttribute::eKeepTlvFlagsLast_3},
+        {relive::QuiksaveAttribute::eKeepTlvFlagsAfterLast_4},
+        {relive::QuiksaveAttribute::eDoNothing_0},
+    };
     std::vector<relive::Path_TLV*> tlvs;
-    std::vector<relive::Path_TLV*> last;
-    std::vector<relive::Path_TLV*> afterLast;
-    for (auto& binaryPath : map.GetLoadedPaths())
+    for (const std::vector<relive::QuiksaveAttribute>& kinds : kInOrder)
     {
-        for (auto& cam : binaryPath->GetCameras())
+        for (auto& binaryPath : map.GetLoadedPaths())
         {
-            for (auto& pTlv : cam->mTlvs.mTlvs)
+            for (auto& cam : binaryPath->GetCameras())
             {
-                switch (pTlv->mAttribute)
+                for (auto& pTlv : cam->mTlvs.mTlvs)
                 {
-                    case relive::QuiksaveAttribute::eClearTlvFlags_1:
-                    case relive::QuiksaveAttribute::eKeepTlvFlags_2:
+                    if (std::find(kinds.begin(), kinds.end(), pTlv->mAttribute) != kinds.end())
+                    {
                         tlvs.push_back(pTlv.get());
-                        break;
-                    case relive::QuiksaveAttribute::eKeepTlvFlagsLast_3:
-                        last.push_back(pTlv.get());
-                        break;
-                    case relive::QuiksaveAttribute::eKeepTlvFlagsAfterLast_4:
-                        afterLast.push_back(pTlv.get());
-                        break;
-                    case relive::QuiksaveAttribute::eDoNothing_0:
-                        break;
+                    }
                 }
             }
         }
     }
-    tlvs.insert(tlvs.end(), last.begin(), last.end());
-    tlvs.insert(tlvs.end(), afterLast.begin(), afterLast.end());
     return tlvs;
 }
 

@@ -197,6 +197,10 @@ Turn Runner::Step(const View& view)
         {
             return Turn::eStuck;
         }
+        if (mPause && mPause(view))
+        {
+            return Turn::eAsking; // (what comes next is known only now)
+        }
     }
     const Action& action = *mOffers.All()[static_cast<std::size_t>(mPlan.mSteps[mAt])];
     const Facts changes = Observable(action.Changes()); // (none: it changes a creature, which nothing here can show)

@@ -246,7 +246,7 @@ void Runner::GiveUpWidth(const Action& action, const View& view, const Bot::Answ
     {
         return;
     }
-    if (mStage == kWidthsWithTheWishes && GiveUpTheWishes(action, view, false))
+    if (mStage == kWidthsWithTheWishes && (GiveUpTheWishes(action, view, false) || RoundTheHuntersFloor(action, view, answer)))
     {
         return;
     }
@@ -284,7 +284,7 @@ void Runner::GiveUpWidth(const Action& action, const View& view, const Bot::Answ
     {
         NoteTried(action);
     }
-    if (!early && (GiveUpTheWishes(action, view, true) || StopOnTheWay(action, view, answer) || LooksCloser()))
+    if (!early && (GiveUpTheWishes(action, view, true) || TheFirstWayLater(action, view, kWidthsBeforeTheLever) || StopOnTheWay(action, view, answer) || LooksCloser()))
     {
         return;
     }

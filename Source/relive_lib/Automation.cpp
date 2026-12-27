@@ -12,6 +12,8 @@
 #include "SoundDebug.hpp"
 #include "SpawnDump.hpp"
 #include "StateHash.hpp"
+#include "Bot/Checkpoint.hpp"
+#include "Bot/GameView.hpp"
 #include "SwitchStates.hpp"
 #include "Movie.hpp"
 #include "ResourceManager.hpp"
@@ -979,6 +981,12 @@ Automation::Result Automation::Update(BaseMap& map, bool betweenFrames)
         RecordFrames();
     }
 
+    // (before the bot's turn: the first line it plays on a path begins in this world)
+    if (!mSavePathsDir.empty() && betweenFrames && !mRestoring)
+    {
+        SavePathEntry(map);
+    }
+
     // The bot acts on what the last frame left, before the commands look at it (not on the go-round a restore_at makes: that is no frame, and a turn
     // there would use the next input a frame early)
     if (mBot && !mRestoring)
@@ -990,11 +998,6 @@ Automation::Result Automation::Update(BaseMap& map, bool betweenFrames)
         {
             SaveBotLog();
         }
-    }
-
-    if (!mSavePathsDir.empty() && betweenFrames && !mRestoring)
-    {
-        SavePathEntry(map);
     }
 
     if (!mClockStarted)
@@ -2810,10 +2813,24 @@ bool Automation::Start(const Command& command, BaseMap& map, bool betweenFrames)
     return true;
 }
 
-// save_paths: a save at each path's entry, <settle> frames in, written as <dir>/<level>_<path>_f<frame>.json. The game's own quicksave
-// is put back as it was (as the bot's checkpoints do), so a death still goes back to the game's own last save.
+// He stands, crouches, hangs or holds a rope (or sits still on what he rides): the next button is his
+static bool CanBeSteered(BaseMap& map)
+{
+    const Bot::AbeState abe = Bot::GameView::ReadAbe(map);
+    return abe.mValid && !abe.mTransition && (abe.mMove == Bot::Move::eIdle || abe.mMove == Bot::Move::eCrouch || abe.mMove == Bot::Move::eHang || abe.mMove == Bot::Move::eLiftIdle);
+}
+
+// save_paths: a save at each path's entry, written as <dir>/<level>_<path>_f<frame>.json: <settle> frames in, or while the bot plays in the first frame he can be
+// steered (it sets out then: later is in the middle of the path), and none when that has not come after <settle> frames. The game's own quicksave is put back as it
+// was (as the bot's checkpoints do), so a death still goes back to the game's own last save.
 void Automation::SavePathEntry(BaseMap& map)
 {
+    // (the world is a try's while the game is asked: a try that leaves the path has not left it)
+    if (mBot && mBot->OracleTrying())
+    {
+        return;
+    }
+    const bool plays = mBot && mBot->GetState() == IBotDriver::State::eRunning;
     if (!sControlledCharacter || map.mCurrentLevel == EReliveLevelIds::eMenu || map.mCamState != BaseMap::CamChangeStates::eInactive_0)
     {
         return;
@@ -2822,13 +2839,23 @@ void Automation::SavePathEntry(BaseMap& map)
     {
         mSavePathsLevel = static_cast<s32>(map.mCurrentLevel);
         mSavePathsPath = map.mCurrentPath;
-        mSavePathsDue = mFrames + mSavePathsSettle;
+        mSavePathsDue = mFrames + (plays ? 0 : mSavePathsSettle);
+        mSavePathsLast = mFrames + mSavePathsSettle;
     }
     if (mSavePathsDue == 0 || mFrames < mSavePathsDue)
     {
         return;
     }
+    if (plays && mFrames <= mSavePathsLast && (!Bot::Checkpoint::CanSave(map) || !CanBeSteered(map)))
+    {
+        return;
+    }
     mSavePathsDue = 0;
+    if (plays && mFrames > mSavePathsLast)
+    {
+        LOG_WARNING("[save_paths] %s %d: he could not be steered in the first %u frames: no save", LevelName(map.mCurrentLevel).c_str(), static_cast<s32>(map.mCurrentPath), mSavePathsSettle);
+        return;
+    }
     const std::string file = mSavePathsDir + "/" + LevelName(map.mCurrentLevel) + "_" + std::to_string(map.mCurrentPath) + "_f" + std::to_string(mFrames) + ".json";
     if (GetGameType() != GameType::eAe)
     {

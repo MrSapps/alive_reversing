@@ -1,5 +1,7 @@
 #include "stdafx_ao.h"
 #include "QuikSave.hpp"
+#include "GameEnderController.hpp"
+#include "../relive_lib/Movie.hpp"
 #include <optional>
 #include "Abe.hpp"
 #include "../relive_lib/GameObjects/BackgroundMusic.hpp"
@@ -170,7 +172,7 @@ void QuikSave::DoQuicksave(BaseMap& map)
                 break;
             }
 
-            if (!pObj->GetDead())
+            if (pObj->IsSaved())
             {
                 pObj->SaveState(gActiveQuicksaveData.mObjectsStateData);
             }
@@ -218,6 +220,7 @@ void QuikSave::LoadActive(BaseMap& map)
     }
     map.GetResourceManager().RequestLoadingWait(LoadingIcon::eNow);
 
+    Movie::EndAll();
     DestroyObjects();
     // The objects of the old world reset their TLVs as they went, which is not the live game's doing
     for (std::unique_ptr<BinaryPath>& pBinPath : map.GetLoadedPaths())
@@ -850,6 +853,10 @@ void QuikSave::RestoreBlyData(PendingObjectRestoreData& pSaveData, ResourceManag
                 Claw::CreateFromSaveState(pSaveData.mObjectsStateData, resMan, map);
                 break;
 
+            case ReliveTypes::eGameEnderController:
+                GameEnderController::CreateFromSaveState(pSaveData.mObjectsStateData, resMan, map);
+                break;
+
             default:
                 // Shouldn't happen given the comment above, but don't
                 // corrupt the rest of the stream if it ever does.
@@ -943,7 +950,7 @@ void QuikSave::SaveCheckpoint(BaseMap& map)
             break;
         }
 
-        if (!pObj->GetDead() && pObj != gAbe)
+        if (pObj->IsSaved() && pObj != gAbe)
         {
             pObj->SaveState(gActiveQuicksaveData.mRestartPathObjectData.mObjectsStateData);
         }

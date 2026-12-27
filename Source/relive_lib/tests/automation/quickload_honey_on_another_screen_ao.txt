@@ -1,0 +1,21 @@
+# AO: honey that he saw on another screen after the save is there again after the load. The load took it away and left its mark in the path's data, so
+# the screen had none for as long as the level stayed loaded.
+timeout 30
+start scrabania 4 2 2363 1270
+draw 0
+wait_until in_game
+invincible
+wait_frames 20
+quicksave
+wait_frames 1
+hold up 90
+wait_until camera scrabania 4 3
+wait_frames 5
+expect_objects eHoney 1
+quickload
+wait_frames 1
+hold up 90
+wait_until camera scrabania 4 3
+wait_frames 5
+expect_objects eHoney 1
+quit
