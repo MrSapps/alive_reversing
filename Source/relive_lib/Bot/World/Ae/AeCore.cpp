@@ -80,6 +80,13 @@ void AeSide::Probe(GameNote& note) const
             note.Add(" slog #,#", {x, y});
             note.AddIf(Hunts(*pObj), " hunts");
         }
+        if (pObj->Type() == ReliveTypes::eFleech)
+        {
+            const ::eFleechMotions motion = static_cast<::eFleechMotions>(pObj->VGetMotion(eMotionType::eCurrentMotion));
+            note.Add(" fleech #,#", {x, y});
+            note.AddIf(motion == ::eFleechMotions::Motion_0_Sleeping || motion == ::eFleechMotions::Motion_17_SleepingWithTongue, " sleeps");
+            note.AddIf(Hunts(*pObj), " hunts");
+        }
         if (pObj->Type() == ReliveTypes::eMudokon)
         {
             const ::Mudokon* pMud = static_cast<const ::Mudokon*>(pObj);
