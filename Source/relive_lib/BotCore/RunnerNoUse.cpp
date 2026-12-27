@@ -60,24 +60,4 @@ void Runner::LiftNoUse()
     }
 }
 
-// He ran a Scrab to the far side, or shut a gate on it, and it is on the same screen in the same mood: by its key nothing has changed, and what it stood in the way of would never be
-// asked again (Mudanchee's fourth vault: the gate was shut on it, and he had "no plan"). Only what it was done for, a later step of the plan, and once from each place: what else it
-// stood in the way of (a lure that failed three times) is as it was, and when that step fails again its never is one like any other
-void Runner::AskAgainPastWhoWasMoved(const Action& done, const View& view)
-{
-    if (!done.MovesItOff() || !mMovedOff.insert({done.Text(), view.CellOf(Who::Abe())}).second)
-    {
-        return;
-    }
-    const Facts changes = done.Changes();
-    const auto wanted = [this](const std::string& action) {
-        return std::any_of(mPlan.mSteps.begin() + static_cast<std::ptrdiff_t>(mAt), mPlan.mSteps.end(), [&](s32 step) { return mOffers.All()[static_cast<std::size_t>(step)]->Text() == action; });
-    };
-    mNevers.erase(std::remove_if(mNevers.begin(), mNevers.end(), [&](const Never& never) {
-        const bool over = wanted(never.mAction) && std::any_of(never.mStoppers.begin(), never.mStoppers.end(), [&changes](const Never::Stopper& stopper) { return std::find(changes.begin(), changes.end(), Changed(NumberOfGuid(stopper.mTlv))) != changes.end(); });
-        over ? mAsk.Log("[core] the never of " + never.mAction + " is over: who stood in its way was moved off") : void();
-        return over;
-    }), mNevers.end());
-}
-
 } // namespace BotCore
