@@ -1,4 +1,5 @@
 #include "Line.hpp"
+#include "Hang.hpp"
 #include "IntoWell.hpp"
 #include "../Bot/World/GameSide.hpp"
 #include <algorithm>
@@ -106,6 +107,13 @@ static Cell OutOfATeleporter(const Bot::NavGraph& map, Line& line, const Bot::Na
     return roll.mFrom;
 }
 
+// How he goes down into a roll that begins in that cell: out of a run up to runUp, or from a stand (-1), where down may be the way to climb down
+static void BeginsIn(const Bot::NavGraph& map, Step& roll, Cell from, Cell runUp)
+{
+    roll.mRunUp = runUp;
+    roll.mWalksIn = runUp < 0 && Hang::DownClimbsDown(map, from);
+}
+
 // The edges of one floor in a row are ONE move by the gait, as far as the last of them; the edges of another kind are taken as the map says
 Line WayLine(const Bot::NavGraph& map, const std::vector<s32>& edges, Bot::Gait gait)
 {
@@ -159,7 +167,7 @@ Line WayLine(const Bot::NavGraph& map, const std::vector<s32>& edges, Bot::Gait 
             line.back().mWalksOn = true;
         }
         line.push_back(Step::MoveTo(map.Edges()[static_cast<std::size_t>(last)].mTo, by));
-        line.back().mRunUp = edge.mKind == Bot::EdgeKind::eRoll ? runUp : -1;
+        edge.mKind == Bot::EdgeKind::eRoll ? BeginsIn(map, line.back(), edge.mFrom, runUp) : void();
         runUp = -1, line.back().mRunsOn = gait == Bot::Gait::eRun && by == Bot::Gait::eRoll && RunsOutInto(map, edges, i + 1, edge.mLeft);
         const bool goesOn = i + 1 < edges.size() && !map.Nodes()[static_cast<std::size_t>(map.Edges()[static_cast<std::size_t>(last)].mTo)].mLow;
         if (by == Bot::Gait::eRoll && !line.back().mRunsOn && (edge.mKind == Bot::EdgeKind::eWalk || goesOn))

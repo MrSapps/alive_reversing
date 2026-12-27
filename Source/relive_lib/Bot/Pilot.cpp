@@ -308,7 +308,7 @@ PilotStatus Pilot::StepRoll(const AbeState& abe, u32& bits)
             if (mPhase == 0)
             {
                 const u32 crouch = GetGameType() == GameType::eAo ? Btn::eFartOrRoll : Btn::eDown;
-                bits = mPrim.mWalkIn ? dirBit : crouch;
+                bits = mPrim.mWalkIn && crouch == Btn::eDown ? dirBit : crouch;
             }
             mPhase = 1 - mPhase;
             return PilotStatus::eRunning;

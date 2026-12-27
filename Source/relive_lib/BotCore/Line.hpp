@@ -59,6 +59,7 @@ struct Step final
     bool mRunsOn = false; // eEdge: he runs into it and out of it, with no stop on either side. eMoveTo by a roll: he comes up out of it at a run
     bool mWhereItEnds = false; // eMoveTo of a Slig: a run in towards the cell, over where it slides to a stand
     bool mEndsLow = false; // eMoveTo by a roll: he is crouched when it is done, also where he was there already
+    bool mWalksIn = false; // eMoveTo by a roll: where it begins down climbs down a ledge, so he walks at the low ceiling before him, which ducks him
     Cell mRunUp = -1;     // eMoveTo by a roll: he runs up to this cell and goes down into the roll there with no stop (-1: from a stand)
 
     std::function<Bot::LineStep(const LiveFact&)> mMade; // eByItsPilot

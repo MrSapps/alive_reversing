@@ -4,6 +4,7 @@
 #include "BotCore/Exoddus/AllOn.hpp"
 #include "BotCore/Exoddus/GoUnseen.hpp"
 #include "BotCore/Exoddus/Vanish.hpp"
+#include "BotCore/Hang.hpp"
 #include "BotCore/IntoWell.hpp"
 #include "BotCore/Runner.hpp"
 #include "Bot/Ask/LinePlayer.hpp"
@@ -235,6 +236,34 @@ TEST(BotCoreVault, ADropBehindATunnelIsOnlyRolledTo)
     EXPECT_TRUE(BotCore::Runner::OnlyRolledTo(tunnel, off));
     off.mLeft = true;
     EXPECT_FALSE(BotCore::Runner::OnlyRolledTo(tunnel, off)); // (from the other side he walks there)
+}
+
+// The mouth of a tunnel right at the top of a hoist: down climbs down there, so he walks at the low ceiling, which ducks him (Mudanchee 8, at 187,880)
+TEST(BotCoreVault, IntoATunnelFromTheTopOfAHoistHeWalks)
+{
+    const auto rolls = [](bool hoist) {
+        NavInput in = OneFloor();
+        in.mLines.push_back(Line(340, 230, 480, 230, 3)); // (a low ceiling)
+        NavFeature top = Feature(FeatureKind::eHoist, 312, 260, 336, 360);
+        top.mDir = 2;
+        if (hoist)
+        {
+            in.mFeatures = {top};
+        }
+        NavGraph map;
+        map.Build(in);
+        std::vector<s32> way;
+        EXPECT_TRUE(map.FindPath(map.NodeAt(324, 260, false), map.NodeAt(520, 260, false), nullptr, way));
+        const BotCore::Line line = BotCore::WayLine(map, way, Gait::eWalk);
+        const auto roll = std::find_if(line.begin(), line.end(), [](const BotCore::Step& step) { return step.mKind == BotCore::Step::Kind::eMoveTo && step.mGait == Gait::eRoll; });
+        EXPECT_NE(roll, line.end());
+        EXPECT_EQ(BotCore::Hang::DownClimbsDown(map, map.NodeAt(324, 260, false)), hoist);
+        const auto live = [](const BotCore::Fact&) { return std::function<bool()>([]() { return true; }); };
+        const std::vector<LineStep> steps = BotCore::ToAskLine(BotCore::Who::Abe(), line, map, live);
+        return std::any_of(steps.begin(), steps.end(), [](const LineStep& step) { return step.mPrim.mWalkIn; });
+    };
+    EXPECT_TRUE(rolls(true));
+    EXPECT_FALSE(rolls(false));
 }
 
 // A teleporter with a plate in it is a part of the way (he comes on to the plate), one with none is an action's (its lever)
@@ -583,14 +612,18 @@ TEST(BotCoreVault, WithAScrabOnItsFloorTheLockMayBeSlappedAndLeft)
         const BotCore::View view(world, HeStandsAt(map.Nodes()[6].mX), map);
         BotCore::Offers offers;
         BotCore::PullLever::Find(view, offers);
-        ASSERT_EQ(offers.All().size(), 1u);
-        const BotCore::Lines lines = offers.All()[0]->Do(view);
-        ASSERT_EQ(lines.size(), about ? 2u : 1u);
-        EXPECT_EQ(map.Nodes()[static_cast<std::size_t>(offers.All()[0]->EndCell(view, 0))].mY, 260); // (to stay comes first)
+        // (each has one line: with two the runner could not play it on with the way there)
+        ASSERT_EQ(offers.All().size(), about ? 2u : 1u);
+        const auto ends = [&](std::size_t at) { return map.Nodes()[static_cast<std::size_t>(offers.All()[at]->EndCell(view, 0))].mY; };
+        ASSERT_EQ(offers.All()[0]->Do(view).size(), 1u);
+        EXPECT_EQ(ends(0), 260);
         if (about)
         {
-            EXPECT_GT(lines[1].size(), lines[0].size());
-            EXPECT_EQ(map.Nodes()[static_cast<std::size_t>(offers.All()[0]->EndCell(view, 1))].mY, 160);
+            ASSERT_EQ(offers.All()[1]->Do(view).size(), 1u);
+            EXPECT_GT(offers.All()[1]->Do(view)[0].size(), offers.All()[0]->Do(view)[0].size());
+            EXPECT_GT(offers.All()[1]->Cost(map), offers.All()[0]->Cost(map));
+            EXPECT_NE(offers.All()[1]->Text(), offers.All()[0]->Text());
+            EXPECT_EQ(ends(1), 160);
         }
     }
 }

@@ -150,7 +150,7 @@ Lines PullLever::Pull(const View& view) const
             return SayTheCode({Step::Until(Talk(mLever.mId, Talking::eWantsHello)), Step::Press(Bot::Btn::eSpeak1)}, pulled);
         // (the spirit takes its time and needs nobody: he stays for it, or is on his way as soon as the lock is broken)
         case Lever::Kind::eSpirit:
-            return mLever.mBroken ? Lines{{Step::Until(CanVanish())}} : Slaps(view, faceLeft);
+            return mLever.mBroken ? Lines{{Step::Until(CanVanish())}} : Slap(view, faceLeft);
         case Lever::Kind::eStep: // (nobody pulls that: StepOn)
             return {};
         case Lever::Kind::eLever:
@@ -240,7 +240,7 @@ Lines PullLever::RingBells() const
 std::string PullLever::Text() const
 {
     static const char* const kNames[] = {"Pull lever#", "Pull ring#", "Read stone#", "Ring bells#", "Say the code to #", "Open lock#", "Ride the lift to stop#", "Sing to #", "Turn wheel#", "Slap lock#"}; // (as Lever::Kind)
-    return kNames[static_cast<std::size_t>(mLever.mKind)] + std::to_string(mLever.mId) + (mBlast ? " and blow up what goes" : "");
+    return kNames[static_cast<std::size_t>(mLever.mKind)] + std::to_string(mLever.mId) + (mBlast ? " and blow up what goes" : mLeaves ? " and be off" : "");
 }
 
 void PullLever::Find(const View& view, Offers& offers)
@@ -260,6 +260,7 @@ void PullLever::Find(const View& view, Offers& offers)
         if (lever.mKind != Lever::Kind::eLock && !isSet)
         {
             offers.Add<PullLever>(Who::Abe(), lever, setsGoing, blast);
+            FindSlapAndLeave(view, lever, offers);
         }
         for (const Sligger& slig : view.Sligs())
         {
