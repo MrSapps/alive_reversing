@@ -5151,49 +5151,6 @@ TEST(BotCoreRunner, WithTheWishGivenUpTheFirstWayIsAskedAgain)
     EXPECT_EQ(lines[again], lines[0]) << all;
 }
 
-// Something was ended on the path (a beast has killed what lay in his way): how often a creature was turned away before that counts no more
-TEST(BotCoreRunner, WhatEndsSomethingMakesTheTurningAwayBeforeItNotInVain)
-{
-    Bot::NavGraph map;
-    TablePort port;
-    port.mPassAt = 0;
-    BotCore::Offers offers;
-    const auto find = [](const BotCore::View&, BotCore::Offers& o) {
-        o.Add<TurnsItAway>();
-        o.Add<FakeAction>("Kill", BotCore::Facts{}, BotCore::Facts{BotCore::Dead(9)}, 5u);
-        o.Add<FakeAction>("Talk", BotCore::Facts{BotCore::Dead(9)}, BotCore::Facts{BotCore::Rescued(7)}, 5u);
-    };
-    BotCore::View view(map);
-    BotCore::Runner first(port, offers, find);
-    first.Begin(view, {BotCore::Changed(77)});
-    for (int i = 0; i < 100 && !Logged(port, "turned away 2 times"); i++)
-    {
-        first.Step(view);
-    }
-    ASSERT_TRUE(Logged(port, "turned away 2 times"));
-    BotCore::Runner kills(port, offers, find);
-    kills.TakeLearnedFrom(first);
-    kills.Begin(view, {BotCore::Rescued(7)});
-    for (int i = 0; i < 100 && kills.Count().mSteps == 0; i++)
-    {
-        kills.Step(view);
-        if (Logged(port, "ask Kill"))
-        {
-            view.SetTrue(BotCore::Dead(9));
-        }
-    }
-    ASSERT_EQ(kills.Count().mSteps, 1);
-    port.mLogs.clear();
-    BotCore::Runner next(port, offers, find);
-    next.TakeLearnedFrom(kills);
-    next.Begin(view, {BotCore::Changed(77)});
-    for (int i = 0; i < 100 && !Logged(port, "turned away"); i++)
-    {
-        next.Step(view);
-    }
-    EXPECT_TRUE(Logged(port, "turned away 1 times"));
-}
-
 // A hunter has him at every start while he crosses its floor to a place on that same floor: he is asked by the teleporter behind his back next, which comes out behind the hunter
 TEST(BotCoreRunner, AHunterOnTheFloorHeCrossesIsPassedByTheTeleporter)
 {

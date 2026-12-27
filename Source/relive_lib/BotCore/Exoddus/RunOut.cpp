@@ -39,7 +39,8 @@ void RunOut::Find(const View& view, Offers& offers)
         const Cell cell = map.Exits()[i].mNode;
         const auto line = [&map](Cell at) { return map.Nodes()[static_cast<std::size_t>(at)].mLine; };
         const bool hunted = cell >= 0 && std::any_of(view.Hunters().begin(), view.Hunters().end(), [&](const Hunter& hunter) { return hunter.mCell >= 0 && line(hunter.mCell) == line(cell); });
-        if (hunted && WayOut(map, static_cast<s32>(i)).mKind == Bot::FeatureKind::ePathExit && !view.IsGone(map.Exits()[i].mFeature))
+        // (it needs nothing, so it is for where he stands: with no way from there it would be a plan that is none)
+        if (hunted && WayOut(map, static_cast<s32>(i)).mKind == Bot::FeatureKind::ePathExit && !view.IsGone(map.Exits()[i].mFeature) && !RunOut(static_cast<s32>(i)).Do(view).empty())
         {
             offers.Add<RunOut>(static_cast<s32>(i));
         }

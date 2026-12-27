@@ -58,10 +58,6 @@ bool Runner::VerifyPassedLine(const View& view, Turn& turn)
         return false;
     }
     mCount.mSteps++;
-    if (done.EndsSomething())
-    {
-        mTurnedAway.clear(); // (it was not in vain: the path is another one now)
-    }
     if (const u32 away = done.TurnsAway())
     {
         const s32 times = ++mTurnedAway[away];

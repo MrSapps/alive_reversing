@@ -121,7 +121,6 @@ public:
     {
         return 0;
     }
-    bool EndsSomething() const; // somebody or something is dead after it
     // The place the line ends in, for what moves Abe: where he is when it is done
     virtual bool Destination(Place& /*place*/) const
     {

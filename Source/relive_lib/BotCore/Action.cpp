@@ -63,11 +63,13 @@
 
 namespace BotCore {
 
-// It makes something dead
-bool Action::EndsSomething() const
+// The action of that text makes something dead
+static bool EndsSomething(const std::vector<std::unique_ptr<Action>>& actions, const std::string& text)
 {
-    const Facts changes = Changes();
-    return std::any_of(changes.begin(), changes.end(), [](const Fact& f) { return KindOf(f) == FactKind::eDead && f.mValue != 0; });
+    return std::any_of(actions.begin(), actions.end(), [&text](const std::unique_ptr<Action>& other) {
+        const Facts changes = other->Changes();
+        return other->Text() == text && std::any_of(changes.begin(), changes.end(), [](const Fact& f) { return KindOf(f) == FactKind::eDead && f.mValue != 0; });
+    });
 }
 
 std::vector<Bot::Goap::Action> Offers::ForSearch(const View& view, const std::vector<Never>& nevers) const
@@ -94,7 +96,7 @@ std::vector<Bot::Goap::Action> Offers::ForSearch(const View& view, const std::ve
         a.mEffects = action->Changes();
         // (turned away that often and in his way again: once more only for what ends something, the ball that needs it fed first)
         const bool worn = times >= kTurnedAwayInVain;
-        const auto endsSomething = [this](const std::string& text) { return std::any_of(mActions.begin(), mActions.end(), [&text](const std::unique_ptr<Action>& other) { return other->Text() == text && other->EndsSomething(); }); };
+        const auto endsSomething = [this](const std::string& text) { return EndsSomething(mActions, text); };
         // (the need of what ends something is its own, the set's number and one: what is worn makes that one alone)
         const auto setOf = [&endsSomething](const Never& never) { return endsSomething(never.mAction) ? never.mStopperId + 1 : never.mStopperId; };
         if (worn)
