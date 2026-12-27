@@ -117,6 +117,13 @@ TlvIterator Path::TLV_Get_At(TlvIterator tlvIterator, FP xpos, FP ypos, FP width
     {
         const PathData* pPathData = mPathData;
 
+        // Left of the map or above it there is nothing. (A position of -1 means "whatever comes next" only to go on from a TLV: LiftPoint.
+        // Abe who fell past the left end of the map was given the first TLV of the screen beside him, a well far off, and went into it.)
+        if (!bContinue)
+        {
+            return TlvIterator::Invalid();
+        }
+
         const auto camX = xpos_converted / pPathData->mGridWidth;
         const auto camY = ypos_converted / pPathData->mGridHeight;
 
