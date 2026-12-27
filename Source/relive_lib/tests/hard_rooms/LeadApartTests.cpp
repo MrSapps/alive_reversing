@@ -119,3 +119,35 @@ TEST(BotCoreLeadApart, ItIsLedAlongItsOwnLedgeWhenHeChantsFromTheNext)
         EXPECT_EQ(std::any_of(beside.All().begin(), beside.All().end(), fromItsOwn), takes);
     }
 }
+
+// It is for a ledge he has no way on to. Where he can go to the Mudokon himself he leads it beside him, and what lies on that way is dealt with first: led from another floor it was
+// killed by a mine each time, and the ring that blows the mine up was not fetched (the way back through Rupture Farms, path 18, where two of three were lost to it)
+TEST(BotCoreLeadApart, WhereHeCanGoToItHimselfItIsNoOffer)
+{
+    for (const bool hoist : {true, false})
+    {
+        NavInput in;
+        in.mCamW = 1024;
+        in.mCamH = 480;
+        in.mLines.push_back(Line(250, 160, 610, 160, 0));
+        in.mLines.push_back(Line(250, 260, 610, 260, 0));
+        if (hoist)
+        {
+            in.mFeatures.push_back(Feature(FeatureKind::eHoist, 251, 160, 275, 260));
+        }
+        NavGraph map;
+        map.Build(in);
+        BotCore::View view(map);
+        view.Add(MudokonAt(7, map.NodeAt(575, 160, false)));
+        BotCore::Portal portal;
+        portal.mId = 9;
+        portal.mChantCells = {map.NodeAt(400, 160, false)};
+        portal.mFarChantCells = {map.NodeAt(375, 260, false)};
+        portal.mTakesFrom = portal.mChantCells;
+        view.Add(portal);
+        view.SetTrue(BotCore::At(BotCore::Who::Abe(), map.NodeAt(600, 260, false)));
+        view.NoteDrops();
+        view.Refresh();
+        EXPECT_EQ(OffersOf<BotCore::LeadApart>(view).All().empty(), hoist);
+    }
+}

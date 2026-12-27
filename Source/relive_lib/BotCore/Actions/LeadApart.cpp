@@ -58,8 +58,14 @@ std::string LeadApart::Text() const
 
 void LeadApart::Find(const View& view, Offers& offers)
 {
+    const Cell here = view.CellOf(Who::Abe());
     for (const Mudokon& mud : view.Mudokons())
     {
+        // (where he comes to it on its own floor he goes with it: from elsewhere he sees nothing of what lies on its way, and it walks into the mine)
+        if (here >= 0 && mud.mCell >= 0 && view.WalkFrames(here, mud.mCell) >= 0)
+        {
+            continue;
+        }
         for (const Portal& portal : view.Portals())
         {
             if (!mud.mAlive || mud.mRescuedNow || mud.mWalksOn || mud.mCell < 0 || portal.mFarChantCells.empty())
