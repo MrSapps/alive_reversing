@@ -83,6 +83,18 @@
 
 // clang-format off
 
+// A count that something is made or read by: one that is out of its range is a damaged file
+template <typename T>
+static inline void ReadCount(const nlohmann::json& j, const char* key, T& count, std::size_t max)
+{
+    const s64 value = j.at(key).get<s64>();
+    if (value < 0 || static_cast<std::size_t>(value) > max)
+    {
+        throw std::length_error(std::string(key) + " is " + std::to_string(value) + ", the most is " + std::to_string(max));
+    }
+    count = static_cast<T>(value);
+}
+
 NLOHMANN_JSON_SERIALIZE_ENUM(LevelIds, {
     {LevelIds::eNone, "none"},
     {LevelIds::eMenu_0, "menu"},
@@ -442,7 +454,7 @@ inline void from_json(const nlohmann::json& j, SparkSaveState& p)
     j.at("blue").get_to(p.mBlue);
     j.at("layer").get_to(p.mLayer);
     j.at("spark_count").get_to(p.mSparkCount);
-    j.at("spark_alloc_count").get_to(p.mSparkAllocCount);
+    ReadCount(j, "spark_alloc_count", p.mSparkAllocCount, 1024);
     j.at("timer").get_to(p.mTimer);
     j.at("spark_type").get_to(p.mSparkType);
     const nlohmann::json& sparks = j.at("sparks");
@@ -504,7 +516,7 @@ inline void from_json(const nlohmann::json& j, GibsSaveState& p)
     j.at("z").get_to(p.mZ);
     j.at("dz").get_to(p.mDz);
     j.at("alive_timer").get_to(p.mAliveTimer);
-    j.at("parts_used_count").get_to(p.mPartsUsedCount);
+    ReadCount(j, "parts_used_count", p.mPartsUsedCount, ALIVE_COUNTOF(p.mParts));
     const nlohmann::json& parts = j.at("parts");
     for (size_t i = 0; i < parts.size() && i < 7; i++)
     {
@@ -544,13 +556,13 @@ inline void to_json(nlohmann::json& j, const ParticleBurstSaveState& p)
 inline void from_json(const nlohmann::json& j, ParticleBurstSaveState& p)
 {
     j.at("type").get_to(p.mType);
-    j.at("requested_count").get_to(p.mRequestedCount);
+    ReadCount(j, "requested_count", p.mRequestedCount, 1024);
     j.at("burst_type").get_to(p.mBurstType);
     j.at("fine_scale").get_to(p.mFineScale);
     j.at("fadeout").get_to(p.mFadeout);
     j.at("scale").get_to(p.mScale);
     j.at("object").get_to(p.mObject);
-    j.at("particle_count").get_to(p.mParticleCount);
+    ReadCount(j, "particle_count", p.mParticleCount, p.mRequestedCount);
     j.at("alive_timer").get_to(p.mAliveTimer);
     const nlohmann::json& particles = j.at("particles");
     for (size_t i = 0; i < particles.size() && i < 40; i++)
@@ -592,13 +604,13 @@ inline void to_json(nlohmann::json& j, const BloodSaveState& p)
 inline void from_json(const nlohmann::json& j, BloodSaveState& p)
 {
     j.at("type").get_to(p.mType);
-    j.at("total_blood_count").get_to(p.mTotalBloodCount);
+    ReadCount(j, "total_blood_count", p.mTotalBloodCount, 1024);
     j.at("scale").get_to(p.mScale);
     j.at("object").get_to(p.mObject);
     j.at("blood_xpos").get_to(p.mBloodXPos);
     j.at("blood_ypos").get_to(p.mBloodYPos);
     j.at("rand_seed").get_to(p.mRandSeed);
-    j.at("current_blood_count").get_to(p.mCurrentBloodCount);
+    ReadCount(j, "current_blood_count", p.mCurrentBloodCount, p.mTotalBloodCount);
     j.at("update_calls").get_to(p.mUpdateCalls);
     j.at("ot_layer").get_to(p.mOtLayer);
     const nlohmann::json& drops = j.at("drops");
@@ -834,8 +846,8 @@ inline void from_json(const nlohmann::json& j, FallingItemSaveState& p)
     j.at("hit_drill_or_mine_car").get_to(p.mHitDrillOrMineCar);
     j.at("air_stream_snd_channels").get_to(p.mAirStreamSndChannels);
     j.at("created_gn_frame").get_to(p.mCreatedGnFrame);
-    p.mFromAnExplosionSet = j.value("from_an_explosion_set", false);
-    const std::string theme = j.value("theme", std::string());
+    j.at("from_an_explosion_set").get_to(p.mFromAnExplosionSet);
+    const std::string theme = j.at("theme").get<std::string>();
     std::strncpy(p.mTheme, theme.c_str(), sizeof(p.mTheme) - 1);
 }
 
@@ -1011,7 +1023,7 @@ inline void to_json(nlohmann::json& j, const RollingBallStopperSaveState& p)
     j = nlohmann::json{
         {"type", p.mType},
         {"state", p.mState},
-        {"wall_gone", p.mWallGone},
+        {"has_wall", p.mHasWall},
     };
 }
 
@@ -1019,7 +1031,7 @@ inline void from_json(const nlohmann::json& j, RollingBallStopperSaveState& p)
 {
     j.at("type").get_to(p.mType);
     j.at("state").get_to(p.mState);
-    p.mWallGone = j.value("wall_gone", !j.value("has_wall", true)); // (has_wall: the other way round, in the bot's worlds of 26 December)
+    j.at("has_wall").get_to(p.mHasWall);
 }
 
 inline void to_json(nlohmann::json& j, const SlogSpawnerSaveState& p)
@@ -1297,7 +1309,7 @@ inline void from_json(const nlohmann::json& j, DoorFlameSaveState& p)
             sparks.at(i).at("anim").get_to(p.mSparks[i].mAnim);
         }
     }
-    p.mHasGlow = j.contains("has_glow") && j.at("has_glow").get<bool>();
+    j.at("has_glow").get_to(p.mHasGlow);
     if (p.mHasGlow)
     {
         j.at("glow_x").get_to(p.mGlowXPos);
@@ -1984,7 +1996,7 @@ inline void from_json(const nlohmann::json& j, OrbWhirlWindSaveState& p)
     j.at("scale").get_to(p.mScale);
     j.at("particle_spawn_counter").get_to(p.mParticleSpawnCounter);
     j.at("state").get_to(p.mState);
-    j.at("particle_idx").get_to(p.mParticleIdx);
+    ReadCount(j, "particle_idx", p.mParticleIdx, ALIVE_COUNTOF(p.mParticles));
     j.at("is_mudokon_spirit").get_to(p.mIsMudokonSpirit);
     const nlohmann::json& particles = j.at("particles");
     for (s32 i = 0; i < 16 && i < static_cast<s32>(particles.size()); i++)
@@ -2991,9 +3003,7 @@ inline void to_json(nlohmann::json & j, const DrillSaveState& p)
         {"xyoff", p.mXYOff},
         {"toggle_start_state_saved", p.mToggleStartStateSaved},
         {"toggle_start_state_start_on", p.mToggleStartState_StartOn},
-        {"stroke_saved", p.mStrokeSaved},
         {"stroke_on_off_speed", p.mStrokeOnOffSpeed},
-        {"stroke_speed_raw", p.mStrokeSpeedRaw},
     };
 }
 
@@ -3006,9 +3016,7 @@ inline void from_json(const nlohmann::json& j, DrillSaveState& p)
     j.at("xyoff").get_to(p.mXYOff);
     p.mToggleStartStateSaved = j.value("toggle_start_state_saved", false);
     p.mToggleStartState_StartOn = j.value("toggle_start_state_start_on", false);
-    p.mStrokeSaved = j.value("stroke_saved", false);
-    p.mStrokeOnOffSpeed = j.value("stroke_on_off_speed", false);
-    p.mStrokeSpeedRaw = j.value("stroke_speed_raw", 0);
+    j.at("stroke_on_off_speed").get_to(p.mStrokeOnOffSpeed);
 }
 
 NLOHMANN_JSON_SERIALIZE_ENUM(FartStates, {
@@ -4323,7 +4331,7 @@ inline void from_json(const nlohmann::json& j, AbeSaveState& p)
     {
         j.at("anim").get_to(p.mAnim);
     }
-    const std::string film = j.value("film_name", std::string());
+    const std::string film = j.at("film_name").get<std::string>();
     std::strncpy(p.mFmvName, film.c_str(), sizeof(p.mFmvName) - 1);
 }
 inline void to_json(nlohmann::json& j, const LiftPointSaveState& p)
@@ -5550,10 +5558,10 @@ inline void from_json(const nlohmann::json& j, SlamDoorSaveState& p)
     {
         j.at("anim").get_to(p.mAnim);
     }
-    p.mStateSaved = j.value("state_saved", false);
-    p.mClosed = j.value("closed", false);
-    p.mLastFrame = j.value("last_frame", false);
-    p.mShutInPlay = j.value("shut_in_play", false);
+    j.at("state_saved").get_to(p.mStateSaved);
+    j.at("closed").get_to(p.mClosed);
+    j.at("last_frame").get_to(p.mLastFrame);
+    j.at("shut_in_play").get_to(p.mShutInPlay);
 }
 
 NLOHMANN_JSON_SERIALIZE_ENUM(eSligMotions, {
@@ -5755,7 +5763,7 @@ inline void from_json(const nlohmann::json& j, SligSaveState& p)
         j.at("prevent_depossession").get_to(p.mPreventDepossession);
         j.at("next_gamespeak_motion").get_to(p.mNextGameSpeakMotion);
         j.at("input_raw").get_to(p.mInput);
-        j.at("points_count").get_to(p.mPointsCount);
+        ReadCount(j, "points_count", p.mPointsCount, ALIVE_COUNTOF(p.mPointsX));
         const nlohmann::json& pointsX = j.at("points_x");
         const nlohmann::json& pointsY = j.at("points_y");
         for (s32 i = 0; i < 10 && i < static_cast<s32>(pointsX.size()); i++)
@@ -6170,6 +6178,10 @@ inline void to_json(nlohmann::json& j, const SwitchStates& p)
 
 inline void from_json(const nlohmann::json& j, SwitchStates& p)
 {
+    if (j.at("data").size() != sizeof(p.mData))
+    {
+        throw std::length_error("switch states: " + std::to_string(j.at("data").size()) + " of them");
+    }
     j.at("data").get_to(p.mData);
 }
 

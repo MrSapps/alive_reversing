@@ -1,0 +1,48 @@
+# The main menu's load list with files in the game's folder that are no save of Oddysee and this version (an empty one, one that is cut off, one from before
+# there was a version, one of Exoddus, one with nothing in it). Each is picked: the first ended the game, now each is refused.
+timeout 300
+start rupture_farms 15 1
+wait_frames 40
+# Quit to the main menu
+hold pause 2
+wait_frames 4
+hold up 1
+wait_frames 2
+hold confirm 1
+wait_frames 4
+hold confirm 1
+wait_frames 120
+# Load: Begin is what is selected first
+hold down 1
+wait_frames 10
+hold down 1
+wait_frames 10
+hold confirm 1
+wait_frames 120
+hold confirm 1
+wait_frames 6
+screenshot ${OUT}/main_menu.png
+wait_frames 2
+hold down 1
+wait_frames 20
+hold confirm 1
+wait_frames 6
+hold down 1
+wait_frames 20
+hold confirm 1
+wait_frames 6
+hold down 1
+wait_frames 20
+hold confirm 1
+wait_frames 6
+hold down 1
+wait_frames 20
+hold confirm 1
+wait_frames 6
+hold down 1
+wait_frames 20
+# Back to the menu's first page
+hold back 1
+wait_frames 120
+dump_state ${OUT}/state.json
+quit

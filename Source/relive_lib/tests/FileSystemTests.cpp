@@ -15,6 +15,11 @@
 #include <fstream>
 #include <algorithm>
 
+#if !_WIN32
+    #include <csignal>
+    #include <sys/resource.h>
+#endif
+
 namespace fs = std::filesystem;
 
 TEST(FileSystem, SaveThenLoadToStringRoundTrips)
@@ -41,6 +46,113 @@ TEST(FileSystem, SaveThenLoadToVecRoundTrips)
     ASSERT_TRUE(sut.Save(filePath.c_str(), data));
     EXPECT_EQ(sut.LoadToVec(filePath.c_str()), data);
 }
+
+TEST(FileSystem, SaveReplacesTheFileAndLeavesNothingBesideIt)
+{
+    ScratchDir dir;
+    FileSystem sut;
+
+    const std::string filePath = dir.SubPath("save.json");
+    ASSERT_TRUE(sut.Save(filePath.c_str(), std::vector<u8>(100, 'a')));
+    ASSERT_TRUE(sut.Save(filePath.c_str(), std::vector<u8>(50, 'b')));
+
+    EXPECT_EQ(sut.LoadToString(filePath.c_str()), std::string(50, 'b'));
+    EXPECT_EQ(std::distance(fs::directory_iterator(dir.Path()), fs::directory_iterator{}), 1);
+}
+
+TEST(FileSystem, SaveSaysWhenThePlaceCannotBeWritten)
+{
+    ScratchDir dir;
+    FileSystem sut;
+
+    EXPECT_FALSE(sut.Save(dir.SubPath("no_such_dir/save.json").c_str(), std::vector<u8>{1}));
+
+    fs::create_directory(dir.SubPath("a_directory.json"));
+    EXPECT_FALSE(sut.Save(dir.SubPath("a_directory.json").c_str(), std::vector<u8>{1}));
+    EXPECT_TRUE(fs::is_directory(dir.SubPath("a_directory.json")));
+}
+
+#if !_WIN32
+// A disk that is full: no file may get larger than this while it lives
+class FullDisk final
+{
+public:
+    explicit FullDisk(rlim_t maxFileSize)
+    {
+        mOldHandler = ::signal(SIGXFSZ, SIG_IGN);
+        ::getrlimit(RLIMIT_FSIZE, &mOldLimit);
+        rlimit limit = mOldLimit;
+        limit.rlim_cur = maxFileSize;
+        ::setrlimit(RLIMIT_FSIZE, &limit);
+    }
+
+    ~FullDisk()
+    {
+        ::setrlimit(RLIMIT_FSIZE, &mOldLimit);
+        ::signal(SIGXFSZ, mOldHandler);
+    }
+
+    FullDisk(const FullDisk&) = delete;
+    FullDisk& operator=(const FullDisk&) = delete;
+
+private:
+    rlimit mOldLimit = {};
+    void (*mOldHandler)(int) = nullptr;
+};
+
+TEST(FileSystem, SaveThatDoesNotFitKeepsTheOldFileAndSaysSo)
+{
+    ScratchDir dir;
+    FileSystem sut;
+
+    const std::string filePath = dir.SubPath("save.json");
+    const std::string old(5000, 'a');
+    ASSERT_TRUE(sut.Save(filePath.c_str(), std::vector<u8>(old.begin(), old.end())));
+
+    bool saved = true;
+    {
+        FullDisk disk(10000);
+        saved = sut.Save(filePath.c_str(), std::vector<u8>(1024 * 1024, 'b'));
+    }
+
+    EXPECT_FALSE(saved);
+    EXPECT_EQ(sut.LoadToString(filePath.c_str()), old);
+    EXPECT_EQ(std::distance(fs::directory_iterator(dir.Path()), fs::directory_iterator{}), 1);
+}
+
+TEST(FileSystem, SaveWritesThroughALinkAndToADevice)
+{
+    ScratchDir dir;
+    FileSystem sut;
+
+    const std::string filePath = dir.SubPath("relive.ini");
+    const std::string linkPath = dir.SubPath("link.ini");
+    ASSERT_TRUE(sut.Save(filePath.c_str(), std::vector<u8>{'a'}));
+    fs::create_symlink(filePath, linkPath);
+    ASSERT_TRUE(sut.Save(linkPath.c_str(), std::vector<u8>{'b'}));
+    EXPECT_TRUE(fs::is_symlink(linkPath));
+    EXPECT_EQ(sut.LoadToString(filePath.c_str()), "b");
+
+    EXPECT_TRUE(sut.Save("/dev/null", std::vector<u8>{'a'}));
+    // Small enough that only the close can fail
+    if (fs::exists("/dev/full"))
+    {
+        EXPECT_FALSE(sut.Save("/dev/full", std::vector<u8>{'a'}));
+    }
+}
+
+TEST(FileSystem, SaveLeavesAReadOnlyFileAlone)
+{
+    ScratchDir dir;
+    FileSystem sut;
+
+    const std::string filePath = dir.SubPath("relive.ini");
+    ASSERT_TRUE(sut.Save(filePath.c_str(), std::vector<u8>{'a'}));
+    fs::permissions(filePath, fs::perms::owner_read);
+    EXPECT_FALSE(sut.Save(filePath.c_str(), std::vector<u8>{'b'}));
+    EXPECT_EQ(sut.LoadToString(filePath.c_str()), "a");
+}
+#endif
 
 TEST(FileSystem, LoadToStringOfMissingFileReturnsEmpty)
 {

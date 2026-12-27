@@ -1,0 +1,17 @@
+# AE: a quick save keeps what the things of the OTHER paths of the level were left as. The Mines' level loader of path 1 stays "made" after it took Abe
+# to path 2; the save wrote it as never made (that is right only for the path he is in, whose things the load makes again), so the world after
+# a load was not the world that was saved.
+timeout 200
+start mines 1 35
+wait_until in_game
+wait_frames 30
+switch 109 1
+wait_frames 20
+hold confirm 2
+wait_frames 10
+hold confirm 2
+wait_until camera mines 2 16
+wait_frames 30
+restore_check 1
+expect_restore_checks
+quit

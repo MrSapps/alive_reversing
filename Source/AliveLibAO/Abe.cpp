@@ -712,31 +712,39 @@ void Abe::VPostRestoreFromTlv()
     }
     BaseAliveGameObjectCollisionLineType = 0;
 
-    // The bird portal he was in, and the stone he stands at (the TLV he is in). He is restored in place: what he had when the save was loaded is another world's
-    field_1A0_portal = nullptr;
+    // He is restored in place: the stone he had when the save was loaded is another world's, and its memory may be freed
     mHandStone = nullptr;
     mMovieStone = nullptr;
     mBellsongStone = nullptr;
+
+    // The bird portal he is jumping into or coming out of
+    field_1A0_portal = nullptr;
     if (mPortalLinkId.IsValid())
     {
         field_1A0_portal = dynamic_cast<IBirdPortal*>(sObjectIds.Find_Impl(mPortalLinkId));
         mPortalLinkId = Guid{};
     }
-    if (BaseAliveGameObjectPathTLV.GetTlv() && BaseAliveGameObjectPathTLV.GetTlv()->mTlvType == mHandStoneType)
+
+    // The stone he is using: the TLV he met last is the stone from the moment he looks for it until he is done with it
+    if (mCurrentMotion == eAbeMotions::Motion_88_HandstoneBegin)
     {
-        switch (mHandStoneType)
+        relive::Path_TLV* pStone = BaseAliveGameObjectPathTLV.GetTlv();
+        if (pStone && pStone->mTlvType == mHandStoneType)
         {
-            case ReliveTypes::eMovieHandStone:
-                mMovieStone = BaseAliveGameObjectPathTLV.GetTlv<relive::Path_MovieStone>();
-                break;
-            case ReliveTypes::eBellSongStone:
-                mBellsongStone = BaseAliveGameObjectPathTLV.GetTlv<relive::Path_BellsongStone>();
-                break;
-            case ReliveTypes::eHandStone:
-                mHandStone = BaseAliveGameObjectPathTLV.GetTlv<relive::Path_HandStone>();
-                break;
-            default:
-                break;
+            switch (mHandStoneType)
+            {
+                case ReliveTypes::eHandStone:
+                    mHandStone = static_cast<relive::Path_HandStone*>(pStone);
+                    break;
+                case ReliveTypes::eMovieHandStone:
+                    mMovieStone = static_cast<relive::Path_MovieStone*>(pStone);
+                    break;
+                case ReliveTypes::eBellSongStone:
+                    mBellsongStone = static_cast<relive::Path_BellsongStone*>(pStone);
+                    break;
+                default:
+                    break;
+            }
         }
     }
 }

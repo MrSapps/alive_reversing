@@ -1,8 +1,11 @@
-# AE: a quick load when nothing was quick saved does nothing (it used to end the game with a fatal error: "level none")
+# AE: a quick load when nothing was quick saved yet does nothing. It ended the game with a fatal error (it went to load level "none").
+# (Every start of a game quick saves, so the load is asked for in the menu, before one.)
 timeout 300
-start mines 1 1
-wait_frames 30
+wait_frames 60
 quickload
+wait_frames 30
+start mines 1 6
+wait_until in_game
 wait_frames 30
 expect_objects eAbe 1
 quit

@@ -138,7 +138,7 @@ enum Brain_5_WaitToSpawn
 void Glukkon::CreateFromSaveState(SerializedObjectData& pSaveBuffer, ResourceManager& resMan, BaseMap& map)
 {
     const auto pSaveState = pSaveBuffer.ReadTmpPtr<GlukkonSaveState>();
-    auto pTlv = map.TLV_From_Offset_Lvl_Cam(pSaveState->mTlvId).GetTlv<relive::Path_Glukkon>();
+    auto pTlv = map.TlvOfAnyLoadedPath(pSaveState->mTlvId).GetTlv<relive::Path_Glukkon>();
 
     auto pGlukkon = relive_new Glukkon(pTlv, pSaveState->mTlvId, resMan, map);
     if (pGlukkon)

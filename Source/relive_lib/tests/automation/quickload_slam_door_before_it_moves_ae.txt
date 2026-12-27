@@ -1,0 +1,20 @@
+# AE: a quick save made after a slam door's switch has changed and before the door has. The save did not say what the door was doing: after the load it had
+# already followed the switch, without its picture. First a door that opens (and is gone then), then one that shuts.
+timeout 200
+start mines 1 6
+wait_until in_game
+wait_frames 40
+expect_objects eSlamDoor 1
+switch 100 1
+restore_check 20
+wait_frames 60
+expect_objects eSlamDoor 0
+start brewery 1 7 400 972
+wait_until in_game
+wait_frames 30
+switch 157 1
+wait_frames 40
+switch 157 0
+restore_check 20
+expect_restore_checks
+quit

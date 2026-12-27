@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Font.hpp"
+#include "../relive_lib/data_conversion/SaveFile.hpp"
 #include "../relive_lib/MenuFmv.hpp"
 #include "../relive_lib/GameObjects/BaseAnimatedWithPhysicsGameObject.hpp"
 #include "Input.hpp"
@@ -441,6 +442,8 @@ public:
     // Abe's animations have been pended for a new game, see LoadNewGame_Update_4D0920
     bool mAbeAnimsPended = false;
     bool mLoadingSave = false;
+    // Why the save he picked wasn't loaded, shown until the next key
+    SaveFile::Problem mLoadProblem = SaveFile::Problem::eNone;
     bool mGameSpeakPlaying = false;
     bool mChantSeqPlaying = false;
     bool mCheatLevelSelectLoading = false;

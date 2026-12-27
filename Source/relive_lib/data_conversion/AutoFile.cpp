@@ -127,17 +127,19 @@ long AutoFILE::FileSize()
     return fileSize;
 }
 
-void AutoFILE::Close()
+bool AutoFILE::Close()
 {
+    bool closed = true;
     if (mFile)
     {
         if (mIsWriter)
         {
-            ::fflush(mFile);
+            closed = ::fflush(mFile) == 0;
         }
-        ::fclose(mFile);
+        closed = ::fclose(mFile) == 0 && closed;
         mFile = nullptr;
     }
+    return closed;
 }
 
 void AutoFILE::Flush()

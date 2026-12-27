@@ -1,0 +1,19 @@
+# AE: the laughing gas rolls after a quick load as it did after the save. Its random number was not in the save: with no gas on the screen that was
+# saved, the gas of the next screen began from wherever the number had got to before the load.
+timeout 200
+start barracks 3 9 800 980
+wait_until in_game
+wait_frames 30
+switch 125 1
+quicksave
+hold left 60
+wait_until camera barracks 3 10
+wait_frames 60
+expect_objects eLaughingGas 1
+hash_mark in_the_gas
+quickload
+hold left 60
+wait_until camera barracks 3 10
+wait_frames 60
+expect_hash in_the_gas
+quit

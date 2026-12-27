@@ -364,10 +364,13 @@ TlvIterator BaseMap::TLV_From_Offset_Lvl_Cam(const Guid& tlvId)
 
 TlvIterator BaseMap::TlvOfAnyLoadedPath(const Guid& tlvId)
 {
-    TlvIterator found = GetPath().TLV_From_Offset_Lvl_Cam(tlvId);
+    TlvIterator found = TLV_From_Offset_Lvl_Cam(tlvId);
     for (std::size_t i = 0; !found.GetTlv() && i < mLoadedPaths.size(); i++)
     {
-        found = mLoadedPaths[i]->TlvById(tlvId);
+        if (mLoadedPaths[i])
+        {
+            found = mLoadedPaths[i]->TlvById(tlvId);
+        }
     }
     return found;
 }

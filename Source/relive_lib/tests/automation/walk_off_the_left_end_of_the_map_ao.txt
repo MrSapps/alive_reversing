@@ -1,0 +1,11 @@
+# AO: Abe walks off the floor at the left end of the map (Paramonia's temple, the escape, path 9) and falls beside it. He was given the first object of the
+# screen next to him, a well 800 pixels below, went into it, and the game crashed: there is no well where he was.
+timeout 120
+start paramonia_temple_escape 9 11 240 219
+wait_until in_game
+draw 0
+wait_frames 30
+hold left 40
+wait_frames 150
+expect_controlled eAbe
+quit

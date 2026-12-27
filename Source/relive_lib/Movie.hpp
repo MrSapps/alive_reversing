@@ -22,15 +22,12 @@ public:
     ~Movie();
 
     static s32 gMovieRefCount;
-private:
-    void Init();
-    void Finish();
-
-public:
     // A load: what plays or is about to belongs to the world that is left
     static void EndAll();
 
 private:
+    void Init();
+    void Finish();
 
     std::string mName;
     FileSystem& mFs;

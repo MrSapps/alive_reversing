@@ -1,0 +1,20 @@
+# Exoddus: Abe's orbs fly to a Slig he takes over, and it dies and is gone before they get there. An orb read the Slig's memory after it was freed, and
+# so did a quick save made then.
+timeout 200
+invincible
+start barracks 1 9 2112 860
+wait_until in_game
+wait_frames 30
+switch 159 1
+wait_frames 40
+hold chant 105
+expect_controlled eAbe
+take_damage eFlyingSlig eElectrocute
+wait_frames 3
+expect_objects eFlyingSlig 0
+quicksave
+wait_frames 30
+quickload
+wait_frames 30
+expect_controlled eAbe
+quit

@@ -98,10 +98,45 @@ enum PauseMenuPages
     eQuit_3 = 3
 };
 
+// What the save page is doing (field_12C)
+enum SaveStates : s16
+{
+    eTypingName_0 = 0,
+    eDoSave_4 = 4,
+    eSaved_5 = 5,
+    eSaveFailed_6 = 6,
+    // There is a file of that name: is it to be written over?
+    eConfirmOverwrite_8 = 8,
+};
+
+void PauseMenu::TypeSaveName()
+{
+    const char_type cursor[2] = {18, 0};
+    strcat(&saveNameBuffer_5080C6.characters[2], cursor);
+#if ORIGINAL_PS1_BEHAVIOR // OG Change - Allow for exiting save menu using controller
+    ::Input().SetSaveMenuOpen(true); // Sets saveMenuOpen bool to true, instead of disabling input
+#else
+    Input_DisableInput();
+#endif
+}
+
+void PauseMenu::BackToSaveName()
+{
+    SfxPlayMono(relive::SoundEffects::IngameTransition, 90);
+    field_12C = SaveStates::eTypingName_0;
+    TypeSaveName();
+}
+
 void PauseMenu::VUpdate()
 {
-    // TODO: AO::QuikSave only saves/restores TLV bly flags so far, not
-    // per-object or world-position state - see AliveLibAO/QuikSave.cpp.
+    if (mMap.mCamState != BaseMap::CamChangeStates::eInactive_0)
+    {
+        // In the frame a door has asked for its screen the world is half way: he is at the new door already, by his state, and the camera is still the
+        // old one. The same after a death, with everything gone. A save of that is in no place at all: loading it ended the game. The change is made at
+        // the end of this frame, so the keys wait until the next.
+        return;
+    }
+
     if (gQuicksave_SaveNextFrame)
     {
         gQuicksave_SaveNextFrame = false;
@@ -235,7 +270,7 @@ ModalState PauseMenu::VModalUpdate()
                     case Page1Selectables::eSaveOption_1:
                     {
                         field_126_page = PauseMenuPages::eSave_1;
-                        field_12C = 0;
+                        field_12C = SaveStates::eTypingName_0;
                         field_134 = 1;
                         SfxPlayMono(relive::SoundEffects::IngameTransition, 90);
                         // A mod level is saved under its own name (the table is the original game's levels)
@@ -267,13 +302,7 @@ ModalState PauseMenu::VModalUpdate()
                             strncat(&saveNameBuffer_5080C6.characters[2], curPathIdNumBuf, 19u);
                         }
 
-                        const char_type aux[2] = {18, 0};
-                        strncat(&saveNameBuffer_5080C6.characters[2], aux, 19u);
-#if ORIGINAL_PS1_BEHAVIOR // OG Change - Allow for exiting save menu using controller
-                        ::Input().SetSaveMenuOpen(true); // Sets saveMenuOpen bool to true, instead of disabling input
-#else
-                        Input_DisableInput();
-#endif
+                        TypeSaveName();
                         break;
                     }
                     case Page1Selectables::eControlsOption_2:
@@ -303,23 +332,56 @@ ModalState PauseMenu::VModalUpdate()
         {
             if (field_12C)
             {
-                if (field_12C == 4)
+                if (field_12C == SaveStates::eDoSave_4)
                 {
                     if (field_134)
                     {
                         field_134 = 0;
                     }
+                    else if (!mOverwriteSave && GetResMan().mFs.FileExists((std::string(&saveNameBuffer_5080C6.characters[2]) + ".json").c_str()))
+                    {
+                        field_12C = SaveStates::eConfirmOverwrite_8;
+                    }
                     else
                     {
-                        SaveGame::SaveToFile(&saveNameBuffer_5080C6.characters[2]);
-                        field_12C = 5;
+                        mOverwriteSave = false;
+                        if (SaveGame::SaveToFile(&saveNameBuffer_5080C6.characters[2]))
+                        {
+                            field_12C = SaveStates::eSaved_5;
+                        }
+                        else
+                        {
+                            LOG_ERROR("The game could not be saved to %s.json", &saveNameBuffer_5080C6.characters[2]);
+                            SfxPlayMono(relive::SoundEffects::ElectricZap, 0);
+                            field_12C = SaveStates::eSaveFailed_6;
+                        }
                     }
                 }
-                else if (field_12C == 5)
+                else if (field_12C == SaveStates::eSaved_5)
                 {
                     field_11C = 0;
                     SFX_Play_Pitch(relive::SoundEffects::PossessEffect, 40, 2400);
                     SND_Restart(mMap);
+                }
+                else if (field_12C == SaveStates::eConfirmOverwrite_8)
+                {
+                    if (Input().IsAnyPressed(InputCommands::eUnPause_OrConfirm))
+                    {
+                        SFX_Play_Pitch(relive::SoundEffects::PossessEffect, 40, 2400);
+                        mOverwriteSave = true;
+                        field_12C = SaveStates::eDoSave_4;
+                    }
+                    else if (Input().IsAnyPressed(InputCommands::eBack))
+                    {
+                        BackToSaveName();
+                    }
+                }
+                else if (field_12C == SaveStates::eSaveFailed_6)
+                {
+                    if (Input().IsAnyPressed(InputCommands::eUnPause_OrConfirm | InputCommands::eBack))
+                    {
+                        BackToSaveName();
+                    }
                 }
                 break;
             }
@@ -367,7 +429,7 @@ ModalState PauseMenu::VModalUpdate()
                     }
                     SfxPlayMono(relive::SoundEffects::IngameTransition, 90);
                     saveNameBuffer_5080C6.characters[string_len_no_nullterminator + 1] = 0;
-                    field_12C = 4;
+                    field_12C = SaveStates::eDoSave_4;
                     field_134 = 1;
                     Input_Reset();
                     break;
@@ -505,6 +567,16 @@ PauseMenu::PauseEntry saveEntries_4CDED0[4] = {
     {184, 120, "DUMMY_TEXT", 128u, 16u, 255u, '\x01'},
     {184, 180, "enter   save", 160u, 160u, 160u, '\x01'},
     {184, 205, "esc   cancel", 160u, 160u, 160u, '\x01'},
+    {0, 0, nullptr, 0u, 0u, 0u, '\0'}};
+
+static PauseMenu::PauseEntry sOverwriteSaveEntries[2] = {
+    {184, 180, "enter overwrite  esc cancel", 160u, 160u, 160u, '\x01'},
+    {0, 0, nullptr, 0u, 0u, 0u, '\0'}};
+
+static PauseMenu::PauseEntry sSaveFailedEntries[4] = {
+    {184, 100, "The game was NOT saved.", 160u, 160u, 160u, '\x01'},
+    {184, 125, "Is the disk full?", 160u, 160u, 160u, '\x01'},
+    {184, 180, "esc   back", 160u, 160u, 160u, '\x01'},
     {0, 0, nullptr, 0u, 0u, 0u, '\0'}};
 
 PauseMenu::PauseEntry controlsPageOne_4CDF00[17] = {
@@ -704,7 +776,16 @@ void PauseMenu::VRender(OrderingTable& ot)
         }
         case PauseMenuPages::eSave_1:
         {
-            DrawEntries(ot, &saveEntries_4CDED0[0], -1);
+            PauseEntry* entries = &saveEntries_4CDED0[0];
+            if (field_12C == SaveStates::eConfirmOverwrite_8)
+            {
+                entries = &sOverwriteSaveEntries[0];
+            }
+            else if (field_12C == SaveStates::eSaveFailed_6)
+            {
+                entries = &sSaveFailedEntries[0];
+            }
+            DrawEntries(ot, entries, -1);
             break;
         }
         case PauseMenuPages::eControls_2:

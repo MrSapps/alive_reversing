@@ -2,13 +2,33 @@
 
 #include "../relive_lib/QuikSaveTypes.hpp"
 #include "../relive_lib/SwitchStates.hpp"
+#include "../relive_lib/data_conversion/SaveFile.hpp"
 #include "Abe.hpp"
+#include <memory>
 
 class BaseMap;
 class ResourceManager;
 class SerializedObjectData;
 
 namespace AO {
+
+struct SaveData;
+
+// What a death goes back to
+struct RestartPoint
+{
+    // The "continue at last checkpoint" snapshot Abe takes when he passes a
+    // continue point TLV. Abe's own state is restored synchronously via
+    // mRestartPathAbeState (RestoreCheckpoint needs gAbe's fields updated
+    // immediately, mid-respawn-motion, rather than deferred like everything
+    // else - see RestoreCheckpoint). Every other live object gets the same
+    // generic per-object snapshot/restore as the quicksave slot above, via
+    // mRestartPathObjectData.
+    QuicksaveWorldInfoBase mRestartPathWorldInfo;
+    AbeSaveState mRestartPathAbeState;
+    SwitchStates mRestartPathSwitchStates;
+    PendingObjectRestoreData mRestartPathObjectData;
+};
 
 // AO's quicksave format, sharing PendingObjectRestoreData (TLV bly flags,
 // via relive::QuiksaveAttribute) and QuicksaveWorldInfoBase (player position
@@ -26,24 +46,17 @@ namespace AO {
 // enemy/NPC types don't implement it yet, so they keep whatever state
 // their own VUpdate() naturally gives them on reload (freshly spawned from
 // their TLV) - same as any AE object type that doesn't implement it either.
-struct Quicksave final : PendingObjectRestoreData
+struct Quicksave final : PendingObjectRestoreData, RestartPoint
 {
     // The manual/F5 quicksave: world info + switches + (via PendingObjectRestoreData)
     // TLV bly flags and per-object state.
     QuicksaveWorldInfoBase mWorldInfo;
     SwitchStates mSwitchStates;
 
-    // The "continue at last checkpoint" snapshot Abe takes when he passes a
-    // continue point TLV. Abe's own state is restored synchronously via
-    // mRestartPathAbeState (RestoreCheckpoint needs gAbe's fields updated
-    // immediately, mid-respawn-motion, rather than deferred like everything
-    // else - see RestoreCheckpoint). Every other live object gets the same
-    // generic per-object snapshot/restore as the quicksave slot above, via
-    // mRestartPathObjectData.
-    QuicksaveWorldInfoBase mRestartPathWorldInfo;
-    AbeSaveState mRestartPathAbeState;
-    SwitchStates mRestartPathSwitchStates;
-    PendingObjectRestoreData mRestartPathObjectData;
+    // The checkpoint there was when the quick save was made, which a load puts back: the one above goes on with the game that is played. With it
+    // the save the pause menu writes (gSaveBuffer), which is of the same continue point; a world out of a file has none.
+    std::shared_ptr<const RestartPoint> mRestartPointOfSave;
+    std::shared_ptr<const SaveData> mMenuSaveOfSave;
 };
 
 class QuikSave final
@@ -51,6 +64,8 @@ class QuikSave final
 public:
     static void DoQuicksave(BaseMap& map);
     static void LoadActive(BaseMap& map);
+    // A file save_world wrote, made the active one, which is as it was if there is a problem with the text
+    static SaveFile::Problem ActivateText(const std::string& text, SaveFile::Unversioned unversioned);
     // Keeps the active quicksave, and puts it back after a later one has replaced it
     static void StashActive();
     static void UnstashActive();

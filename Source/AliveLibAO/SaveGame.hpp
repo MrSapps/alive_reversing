@@ -12,8 +12,10 @@
 #include "Elum.hpp"
 
 class BaseMap;
+class ResourceManager;
 
 #include "../relive_lib/PathInfoTypes.hpp"
+#include "../relive_lib/data_conversion/SaveFile.hpp"
 
 namespace AO {
 
@@ -95,15 +97,22 @@ public:
     // What touching a continue point saves: the game's own save (gSaveBuffer, which the pause menu's save writes out)
     // and the checkpoint a death goes back to (QuikSave::SaveCheckpoint)
     static void SaveCheckpoint(BaseMap& map);
-    static s16 LoadFromFile(const char_type* name, BaseMap& map);
+    // A save file's text as a save; it is as it was if there is a problem with the text
+    static SaveFile::Problem ReadText(const std::string& text, SaveFile::Unversioned unversioned, SaveData& data);
+    // Whether a file can be loaded, before the menu is left for it
+    static SaveFile::Problem CheckFile(const std::string& name, ResourceManager& resMan);
+    static s16 LoadFromFile(const std::string& name, BaseMap& map);
     static bool SaveToFile(const char_type* name);
     // The same as the file functions, with the json in a string (the automation's save_game and load_game)
-    static s16 LoadFromJson(const std::string& jsonStr, BaseMap& map);
+    static s16 LoadFromJson(const std::string& jsonStr, SaveFile::Unversioned unversioned, BaseMap& map);
     static std::string SaveToJson(BaseMap& map);
 
     static s16 GetPathId(s16 pathToFind, s16* outFoundPathRow = nullptr);
 };
 
 extern const s8 word_4BC670[6][8];
+
+// The save of the last continue point, which the pause menu's Save writes to a file
+extern SaveData gSaveBuffer;
 
 } // namespace AO

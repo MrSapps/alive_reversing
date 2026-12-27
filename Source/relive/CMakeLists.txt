@@ -104,7 +104,7 @@ add_test(NAME automation_old_save_ao_world
         -P ${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/run_old_save.cmake)
 
 # Faults of the save that were mended: each script says at its top what went wrong, and fails if it does again
-foreach(scenario quickload_wall_of_a_ball_stopper_ao quicksave_before_the_ending_ao quickload_mudokon_waits_for_his_password_ao respawn_with_throwables_ao bird_portal_closed_before_it_opened_ao quickload_film_that_just_begins_ao quickload_honey_on_another_screen_ao quickload_claw_and_its_detectors_ao)
+foreach(scenario quicksave_before_the_ending_ao)
     add_test(NAME automation_${scenario}
         COMMAND ${CMAKE_COMMAND}
             -DRELIVE=$<TARGET_FILE:relive> -DDATA_DIR=${RELIVE_AO_DATA_DIR} -DGAME_ARGS=-AO
@@ -305,14 +305,6 @@ add_test(NAME bot_goto_ae
         -DSCRIPT=${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/bot_goto_ae.txt
         -P ${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/run_automation.cmake)
 
-# AE: a bird portal that is told to close before it has opened does not crash, and Abe stops his chant
-add_test(NAME automation_bird_portal_closed_before_it_opened_ae
-    COMMAND ${CMAKE_COMMAND}
-        -DRELIVE=$<TARGET_FILE:relive> -DDATA_DIR=${RELIVE_AE_DATA_DIR}
-        -DSCRIPT=${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/bird_portal_closed_before_it_opened_ae.txt
-        "-DEXPECT_PATTERN=Bird portal told to close" -DEXPECT_COUNT=1
-        -P ${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/run_automation.cmake)
-
 # ...in AO too, which needs its own data: set RELIVE_AO_DATA_DIR, otherwise the test passes without running
 set(RELIVE_AO_DATA_DIR "$ENV{RELIVE_AO_DATA_DIR}" CACHE PATH "AO game data directory for the automation tests")
 add_test(NAME bot_goto_ao
@@ -330,14 +322,14 @@ add_test(NAME automation_ao_restart_after_start
 
 # Abe keeps the type of what he carries (DATA_DRIVEN.md, "The throwable Abe carries"): carried across a path of another type and thrown as it was, no pick up of another
 # type, the pick up of his own, the pick up of what lies when he carries none, and a quicksave that keeps the type
-foreach(scenario throwable_carry_across_paths_ae throwable_refuse_other_type_ae throwable_recollect_own_type_ae throwable_pick_up_when_empty_ae throwable_quickload_ae quickload_nothing_saved_ae quickload_from_another_level_ae quickload_torch_glow_ae quickload_paramite_web_ae quickload_door_lock_opens_ae quickload_animation_order_ae quickload_spirit_under_way_ae quickload_slam_door_open_ae quickload_slam_door_shut_ae quickload_taking_over_a_spawned_slig_ae quickload_slow_drill_ae quickload_scrab_spins_ae)
+foreach(scenario throwable_carry_across_paths_ae throwable_refuse_other_type_ae throwable_recollect_own_type_ae throwable_pick_up_when_empty_ae throwable_quickload_ae quickload_animation_order_ae quickload_spirit_under_way_ae quickload_slam_door_open_ae quickload_slow_drill_ae)
     add_test(NAME automation_${scenario}
         COMMAND ${CMAKE_COMMAND}
             -DRELIVE=$<TARGET_FILE:relive> -DDATA_DIR=${RELIVE_AE_DATA_DIR}
             -DSCRIPT=${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/${scenario}.txt
             -P ${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/run_automation.cmake)
 endforeach()
-foreach(scenario throwable_across_paths_ao throwable_refuse_other_type_ao throwable_recollect_own_type_ao throwable_pick_up_when_empty_ao throwable_quickload_ao quickload_nothing_saved_ao quickload_from_another_level_ao)
+foreach(scenario throwable_across_paths_ao throwable_refuse_other_type_ao throwable_recollect_own_type_ao throwable_pick_up_when_empty_ao throwable_quickload_ao)
     add_test(NAME automation_${scenario}
         COMMAND ${CMAKE_COMMAND}
             -DRELIVE=$<TARGET_FILE:relive> -DDATA_DIR=${RELIVE_AO_DATA_DIR} -DGAME_ARGS=-AO
@@ -345,23 +337,21 @@ foreach(scenario throwable_across_paths_ao throwable_refuse_other_type_ao throwa
             -P ${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/run_automation.cmake)
 endforeach()
 
-# A world saved by another run of the game, where Abe's object had another id (OLD_ID: his in a new game, as each game's file writes it)
-add_test(NAME automation_world_of_another_run_ae
-    COMMAND ${CMAKE_COMMAND}
-        -DRELIVE=$<TARGET_FILE:relive> -DDATA_DIR=${RELIVE_AE_DATA_DIR}
-        -DSCRIPT_SAVE=${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/world_on_a_plate_save_ae.txt
-        -DSCRIPT_LOAD=${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/world_on_a_plate_load_ae.txt
-        -DOLD_ID=FFFFFFFF-0000001C-0000001D-0000001E -DNEW_ID=FFFFFFFF-0F00001C-0F00001D-0F00001E
-        -DWORK_DIR=${CMAKE_BINARY_DIR}/world_of_another_run_ae
-        -P ${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/run_world_of_another_run.cmake)
-add_test(NAME automation_world_of_another_run_ao
-    COMMAND ${CMAKE_COMMAND}
-        -DRELIVE=$<TARGET_FILE:relive> -DDATA_DIR=${RELIVE_AO_DATA_DIR} -DGAME_ARGS=-AO
-        -DSCRIPT_SAVE=${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/world_on_a_plate_save_ao.txt
-        -DSCRIPT_LOAD=${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/world_on_a_plate_load_ao.txt
-        -DOLD_ID=ffffffff1c0000001d0000001e000000 -DNEW_ID=ffffffff1c00000f1d00000f1e00000f
-        -DWORK_DIR=${CMAKE_BINARY_DIR}/world_of_another_run_ao
-        -P ${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/run_world_of_another_run.cmake)
+# Faults of the game that were mended: each script says at its top what went wrong, and fails if it does again
+foreach(scenario quickload_nothing_saved_ao quickload_from_another_level_ao bird_portal_closed_before_it_opened_ao bullet_shooter_gone_ao quickload_meat_on_the_ground_ao quickload_in_bird_portal_jump_ao quickload_background_glukkon_ao quickload_bird_portal_into_another_level_ao)
+    add_test(NAME automation_${scenario}
+        COMMAND ${CMAKE_COMMAND}
+            -DRELIVE=$<TARGET_FILE:relive> -DDATA_DIR=${RELIVE_AO_DATA_DIR} -DGAME_ARGS=-AO
+            -DSCRIPT=${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/${scenario}.txt
+            -P ${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/run_automation.cmake)
+endforeach()
+foreach(scenario quickload_from_another_level_ae bullet_shooter_gone_ae quickload_laughing_gas_ae quicksave_other_path_tlv_flags_ae)
+    add_test(NAME automation_${scenario}
+        COMMAND ${CMAKE_COMMAND}
+            -DRELIVE=$<TARGET_FILE:relive> -DDATA_DIR=${RELIVE_AE_DATA_DIR}
+            -DSCRIPT=${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/${scenario}.txt
+            -P ${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/run_automation.cmake)
+endforeach()
 
 # ...and playing a path to its exit, dying on the way, going back and carrying on: the buttons it ends up with
 # replay to the same world with no bot and no death
@@ -405,18 +395,388 @@ add_test(NAME automation_ao_oracle_ask
         -DSCRIPT=${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/ao_oracle_ask.txt
         -P ${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/run_automation.cmake)
 
-# AO: a restore in the middle of a bird portal rescue (a Mudokon running into the open portal) is the world that was saved: restore_at, every 5th frame
+# AO: a restore in the middle of a bird portal rescue (a Mudokon running into the open portal) is the world that was saved, every 5th frame of it
 add_test(NAME automation_ao_restore_portal_rescue
     COMMAND ${CMAKE_COMMAND}
         -DRELIVE=$<TARGET_FILE:relive> -DDATA_DIR=${RELIVE_AO_DATA_DIR} -DGAME_ARGS=-AO
         -DSCRIPT=${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/ao_restore_portal_rescue.txt
-        -DSAVE=${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/old_saves/ao_rupture_farms_18_rescue.json
-        -DWORK_DIR=${CMAKE_BINARY_DIR}/ao_restore_portal_rescue
-        -P ${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/run_old_save.cmake)
+        "-DEXPECT_PATTERN=\\[restore_check\\] [a-z_0-9 ]*: OK" -DEXPECT_COUNT=40
+        -P ${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/run_automation.cmake)
 
 # AO: a death after a checkpoint taken riding Elum gives Abe the controls back
 add_test(NAME automation_ao_death_after_riding_checkpoint
     COMMAND ${CMAKE_COMMAND}
         -DRELIVE=$<TARGET_FILE:relive> -DDATA_DIR=${RELIVE_AO_DATA_DIR} -DGAME_ARGS=-AO
         -DSCRIPT=${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/ao_death_after_riding_checkpoint.txt
+        -P ${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/run_automation.cmake)
+
+# The menus' own way to save files: a save that can't be written is not called saved, the menu stays and says so
+add_test(NAME automation_save_menu_cannot_write_ae
+    COMMAND ${CMAKE_COMMAND}
+        -DRELIVE=$<TARGET_FILE:relive> -DDATA_DIR=${RELIVE_AE_DATA_DIR}
+        -DSCRIPT=${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/save_menu_cannot_write_ae.txt
+        -DSAVE_DIRS=MIP01C04.json -DEXPECT_MODAL=ePauseMenu
+        -DWORK_DIR=${CMAKE_BINARY_DIR}/save_menu_cannot_write_ae
+        -P ${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/run_save_files.cmake)
+add_test(NAME automation_save_menu_cannot_write_ao
+    COMMAND ${CMAKE_COMMAND}
+        -DRELIVE=$<TARGET_FILE:relive> -DDATA_DIR=${RELIVE_AO_DATA_DIR} -DGAME_ARGS=-AO
+        -DSCRIPT=${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/save_menu_cannot_write_ao.txt
+        "-DSAVE_DIRS=RuptureFarms p15.json" -DEXPECT_MODAL=ePauseMenu
+        -DWORK_DIR=${CMAKE_BINARY_DIR}/save_menu_cannot_write_ao
+        -P ${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/run_save_files.cmake)
+
+# ...and to load them: any *.json in the game's folder is in the list, and one that is no save of this game and version is refused with a message
+set(BAD_SAVES
+    ${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/bad_saves/a_empty.json>a_empty.json
+    ${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/bad_saves/b_cut_off.json>b_cut_off.json
+    ${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/bad_saves/c_no_version.json>c_no_version.json
+    ${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/bad_saves/d_exoddus.json>d_exoddus.json
+    ${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/bad_saves/e_oddysee.json>e_oddysee.json)
+add_test(NAME automation_load_menus_refuse_bad_saves_ae
+    COMMAND ${CMAKE_COMMAND}
+        -DRELIVE=$<TARGET_FILE:relive> -DDATA_DIR=${RELIVE_AE_DATA_DIR}
+        -DSCRIPT=${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/load_menus_refuse_bad_saves_ae.txt
+        "-DSAVES=${BAD_SAVES}" -DEXPECT_MODAL=ePauseMenu
+        "-DEXPECT_PATTERN=Save file: it is" -DEXPECT_COUNT=10
+        -DWORK_DIR=${CMAKE_BINARY_DIR}/load_menus_refuse_bad_saves_ae
+        -P ${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/run_save_files.cmake)
+add_test(NAME automation_load_menu_refuses_bad_saves_ao
+    COMMAND ${CMAKE_COMMAND}
+        -DRELIVE=$<TARGET_FILE:relive> -DDATA_DIR=${RELIVE_AO_DATA_DIR} -DGAME_ARGS=-AO
+        -DSCRIPT=${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/load_menu_refuses_bad_saves_ao.txt
+        "-DSAVES=${BAD_SAVES}" "-DEXPECT_CAMERA=menu 1 1"
+        "-DEXPECT_PATTERN=Save file: it is" -DEXPECT_COUNT=5
+        -DWORK_DIR=${CMAKE_BINARY_DIR}/load_menu_refuses_bad_saves_ao
+        -P ${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/run_save_files.cmake)
+
+# The save the pause menu makes under the name it offers is the one the load menu loads
+add_test(NAME automation_save_long_name_ao
+    COMMAND ${CMAKE_COMMAND}
+        -DRELIVE=$<TARGET_FILE:relive> -DDATA_DIR=${RELIVE_AO_DATA_DIR} -DGAME_ARGS=-AO
+        -DSCRIPT=${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/save_long_name_ao.txt
+        "-DREMOVE=Scrabanian Temple 10.json" "-DEXPECT_FILES=Scrabanian Temple 10.json" "-DEXPECT_CAMERA=scrabania_temple 10 1"
+        -DWORK_DIR=${CMAKE_BINARY_DIR}/save_long_name_ao
+        -P ${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/run_save_files.cmake)
+add_test(NAME automation_save_and_load_menus_ae
+    COMMAND ${CMAKE_COMMAND}
+        -DRELIVE=$<TARGET_FILE:relive> -DDATA_DIR=${RELIVE_AE_DATA_DIR}
+        -DSCRIPT=${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/save_and_load_menus_ae.txt
+        -DREMOVE=MIP01C04.json -DEXPECT_FILES=MIP01C04.json "-DEXPECT_CAMERA=mines 1 4"
+        -DWORK_DIR=${CMAKE_BINARY_DIR}/save_and_load_menus_ae
+        -P ${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/run_save_files.cmake)
+
+# AO: a quick load brings back the checkpoint that was there when the quick save was made
+add_test(NAME automation_quickload_keeps_its_checkpoint_ao
+    COMMAND ${CMAKE_COMMAND}
+        -DRELIVE=$<TARGET_FILE:relive> -DDATA_DIR=${RELIVE_AO_DATA_DIR} -DGAME_ARGS=-AO
+        -DSCRIPT=${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/quickload_keeps_its_checkpoint_ao.txt
+        -P ${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/run_automation.cmake)
+
+# AO: the pause menu asks before it writes over a save (Exoddus always did). No is answered: the file is the one that was put there, 0 bytes
+add_test(NAME automation_save_menu_asks_before_overwriting_ao
+    COMMAND ${CMAKE_COMMAND}
+        -DRELIVE=$<TARGET_FILE:relive> -DDATA_DIR=${RELIVE_AO_DATA_DIR} -DGAME_ARGS=-AO
+        -DSCRIPT=${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/save_menu_asks_before_overwriting_ao.txt
+        "-DSAVES=${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/bad_saves/a_empty.json>RuptureFarms p15.json"
+        "-DREMOVE=RuptureFarms p15.json" "-DEXPECT_EMPTY=RuptureFarms p15.json" -DEXPECT_MODAL=ePauseMenu
+        -DWORK_DIR=${CMAKE_BINARY_DIR}/save_menu_asks_before_overwriting_ao
+        -P ${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/run_save_files.cmake)
+
+# The quick save key in the frame a door asks for its screen: the save can be loaded
+add_test(NAME automation_quicksave_key_in_a_door_ae
+    COMMAND ${CMAKE_COMMAND}
+        -DRELIVE=$<TARGET_FILE:relive> -DDATA_DIR=${RELIVE_AE_DATA_DIR}
+        -DSCRIPT=${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/quicksave_key_in_a_door_ae.txt
+        -P ${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/run_automation.cmake)
+
+# The quick save key in the frame a door asks for its screen: the save can be loaded
+add_test(NAME automation_quicksave_key_in_a_door_ao
+    COMMAND ${CMAKE_COMMAND}
+        -DRELIVE=$<TARGET_FILE:relive> -DDATA_DIR=${RELIVE_AO_DATA_DIR} -DGAME_ARGS=-AO
+        -DSCRIPT=${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/quicksave_key_in_a_door_ao.txt
+        -P ${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/run_automation.cmake)
+
+# AO: a quick save made after the last lever still comes to the ending
+add_test(NAME automation_quickload_before_the_ending_ao
+    COMMAND ${CMAKE_COMMAND}
+        -DRELIVE=$<TARGET_FILE:relive> -DDATA_DIR=${RELIVE_AO_DATA_DIR} -DGAME_ARGS=-AO
+        -DSCRIPT=${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/quickload_before_the_ending_ao.txt
+        -P ${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/run_automation.cmake)
+
+# AE: a quick load while Abe takes over a Slig that came out of a spawner keeps the Slig
+add_test(NAME automation_quickload_taking_over_a_spawned_slig_ae
+    COMMAND ${CMAKE_COMMAND}
+        -DRELIVE=$<TARGET_FILE:relive> -DDATA_DIR=${RELIVE_AE_DATA_DIR}
+        -DSCRIPT=${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/quickload_taking_over_a_spawned_slig_ae.txt
+        -P ${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/run_automation.cmake)
+
+# AE: a spawner's own Slig is still the right one after a quick load
+add_test(NAME automation_quickload_second_slig_of_a_spawner_ae
+    COMMAND ${CMAKE_COMMAND}
+        -DRELIVE=$<TARGET_FILE:relive> -DDATA_DIR=${RELIVE_AE_DATA_DIR}
+        -DSCRIPT=${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/quickload_second_slig_of_a_spawner_ae.txt
+        "-DEXPECT_PATTERN=\\[restore_check\\] [a-z_0-9 ]*: OK" -DEXPECT_COUNT=1
+        -P ${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/run_automation.cmake)
+
+# A world saved by another run of the game, where Abe's object had another id (OLD: his in a new game, as each game's file writes it)
+add_test(NAME automation_world_of_another_run_ae
+    COMMAND ${CMAKE_COMMAND}
+        -DRELIVE=$<TARGET_FILE:relive> -DDATA_DIR=${RELIVE_AE_DATA_DIR}
+        -DSCRIPT_SAVE=${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/world_on_a_plate_save_ae.txt
+        -DSCRIPT_LOAD=${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/world_on_a_plate_load_ae.txt
+        -DOLD=FFFFFFFF-0000001C-0000001D-0000001E -DNEW=FFFFFFFF-0F00001C-0F00001D-0F00001E
+        -DWORK_DIR=${CMAKE_BINARY_DIR}/world_of_another_run_ae
+        -P ${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/run_world_of_another_run.cmake)
+add_test(NAME automation_world_of_another_run_ao
+    COMMAND ${CMAKE_COMMAND}
+        -DRELIVE=$<TARGET_FILE:relive> -DDATA_DIR=${RELIVE_AO_DATA_DIR} -DGAME_ARGS=-AO
+        -DSCRIPT_SAVE=${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/world_on_a_plate_save_ao.txt
+        -DSCRIPT_LOAD=${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/world_on_a_plate_load_ao.txt
+        -DOLD=ffffffff1c0000001d0000001e000000 -DNEW=ffffffff1c00000f1d00000f1e00000f
+        -DWORK_DIR=${CMAKE_BINARY_DIR}/world_of_another_run_ao
+        -P ${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/run_world_of_another_run.cmake)
+
+# AO: a quick save made at a hand stone is still at that stone after a load from another level
+add_test(NAME automation_quickload_at_hand_stone_ao
+    COMMAND ${CMAKE_COMMAND}
+        -DRELIVE=$<TARGET_FILE:relive> -DDATA_DIR=${RELIVE_AO_DATA_DIR} -DGAME_ARGS=-AO
+        -DSCRIPT=${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/quickload_at_hand_stone_ao.txt
+        -P ${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/run_automation.cmake)
+
+# AO: a load brings back what was destroyed after the save together with all that belongs to it: a claw and its motion detectors...
+add_test(NAME automation_quickload_claw_and_its_detectors_ao
+    COMMAND ${CMAKE_COMMAND}
+        -DRELIVE=$<TARGET_FILE:relive> -DDATA_DIR=${RELIVE_AO_DATA_DIR} -DGAME_ARGS=-AO
+        -DSCRIPT=${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/quickload_claw_and_its_detectors_ao.txt
+        -P ${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/run_automation.cmake)
+
+# ...honey that was only seen after the save...
+add_test(NAME automation_quickload_honey_on_another_screen_ao
+    COMMAND ${CMAKE_COMMAND}
+        -DRELIVE=$<TARGET_FILE:relive> -DDATA_DIR=${RELIVE_AO_DATA_DIR} -DGAME_ARGS=-AO
+        -DSCRIPT=${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/quickload_honey_on_another_screen_ao.txt
+        -P ${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/run_automation.cmake)
+
+# ...and a rolling ball that was let go after it
+add_test(NAME automation_quickload_rolling_ball_not_let_go_ao
+    COMMAND ${CMAKE_COMMAND}
+        -DRELIVE=$<TARGET_FILE:relive> -DDATA_DIR=${RELIVE_AO_DATA_DIR} -DGAME_ARGS=-AO
+        -DSCRIPT=${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/quickload_rolling_ball_not_let_go_ao.txt
+        -P ${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/run_automation.cmake)
+
+# AO: the wall of a ball's stopper that has let go is not there again after a load
+add_test(NAME automation_quickload_wall_of_a_ball_stopper_ao
+    COMMAND ${CMAKE_COMMAND}
+        -DRELIVE=$<TARGET_FILE:relive> -DDATA_DIR=${RELIVE_AO_DATA_DIR} -DGAME_ARGS=-AO
+        -DSCRIPT=${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/quickload_wall_of_a_ball_stopper_ao.txt
+        -P ${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/run_automation.cmake)
+
+# AO: a lever finds the lift it has sent to another floor after a quick load and after a load of a saved game
+add_test(NAME automation_quickload_lift_called_down_ao
+    COMMAND ${CMAKE_COMMAND}
+        -DRELIVE=$<TARGET_FILE:relive> -DDATA_DIR=${RELIVE_AO_DATA_DIR} -DGAME_ARGS=-AO
+        -DSCRIPT=${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/quickload_lift_called_down_ao.txt
+        -P ${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/run_automation.cmake)
+
+# AE: the killed Mudokons of each area are known after a quick load from another level
+add_test(NAME automation_quickload_killed_in_the_area_ae
+    COMMAND ${CMAKE_COMMAND}
+        -DRELIVE=$<TARGET_FILE:relive> -DDATA_DIR=${RELIVE_AE_DATA_DIR}
+        -DSCRIPT=${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/quickload_killed_in_the_area_ae.txt
+        -P ${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/run_automation.cmake)
+
+# AO: who falls beside the map finds no well there
+add_test(NAME automation_walk_off_the_left_end_of_the_map_ao
+    COMMAND ${CMAKE_COMMAND}
+        -DRELIVE=$<TARGET_FILE:relive> -DDATA_DIR=${RELIVE_AO_DATA_DIR} -DGAME_ARGS=-AO
+        -DSCRIPT=${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/walk_off_the_left_end_of_the_map_ao.txt
+        -P ${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/run_automation.cmake)
+
+# AE: a quick load does nothing while nothing is quick saved
+add_test(NAME automation_quickload_nothing_saved_ae
+    COMMAND ${CMAKE_COMMAND}
+        -DRELIVE=$<TARGET_FILE:relive> -DDATA_DIR=${RELIVE_AE_DATA_DIR}
+        -DSCRIPT=${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/quickload_nothing_saved_ae.txt
+        -P ${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/run_automation.cmake)
+
+# AE: the rocks an explosion set has made are there after a quick load
+add_test(NAME automation_quickload_rocks_of_an_explosion_set_ae
+    COMMAND ${CMAKE_COMMAND}
+        -DRELIVE=$<TARGET_FILE:relive> -DDATA_DIR=${RELIVE_AE_DATA_DIR}
+        -DSCRIPT=${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/quickload_rocks_of_an_explosion_set_ae.txt
+        "-DEXPECT_PATTERN=\\[restore_check\\] [a-z_0-9 ]*: OK" -DEXPECT_COUNT=3
+        -P ${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/run_automation.cmake)
+
+# AE: a load from another path keeps the height Abe was saved at
+add_test(NAME automation_quickload_keeps_abes_height_ae
+    COMMAND ${CMAKE_COMMAND}
+        -DRELIVE=$<TARGET_FILE:relive> -DDATA_DIR=${RELIVE_AE_DATA_DIR}
+        -DSCRIPT=${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/quickload_keeps_abes_height_ae.txt
+        -P ${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/run_automation.cmake)
+
+# AE: a creature that has come along from another path of the level is made again by a load
+add_test(NAME automation_slig_from_another_path_ae
+    COMMAND ${CMAKE_COMMAND}
+        -DRELIVE=$<TARGET_FILE:relive> -DDATA_DIR=${RELIVE_AE_DATA_DIR}
+        -DSCRIPT_SAVE=${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/slig_from_another_path_save_ae.txt
+        -DSCRIPT_LOAD=${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/slig_from_another_path_load_ae.txt
+        "-DOLD=\"tlv_info\":{\"guid\":\"{0B06097C-" "-DNEW=\"tlv_info\":{\"guid\":\"{04060F10-"
+        -DWORK_DIR=${CMAKE_BINARY_DIR}/slig_from_another_path_ae
+        -P ${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/run_world_of_another_run.cmake)
+
+# AO: a bell's ripple is part of a quick save
+add_test(NAME automation_quickload_bell_ripple_ao
+    COMMAND ${CMAKE_COMMAND}
+        -DRELIVE=$<TARGET_FILE:relive> -DDATA_DIR=${RELIVE_AO_DATA_DIR} -DGAME_ARGS=-AO
+        -DSCRIPT=${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/quickload_bell_ripple_ao.txt
+        -P ${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/run_automation.cmake)
+
+# AE: a drill that is slowed is still slow after a quick load
+add_test(NAME automation_quickload_slowed_drill_ae
+    COMMAND ${CMAKE_COMMAND}
+        -DRELIVE=$<TARGET_FILE:relive> -DDATA_DIR=${RELIVE_AE_DATA_DIR}
+        -DSCRIPT=${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/quickload_slowed_drill_ae.txt
+        "-DEXPECT_PATTERN=\\[restore_check\\] [a-z_0-9 ]*: OK" -DEXPECT_COUNT=1
+        -P ${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/run_automation.cmake)
+
+# AE: a slam door whose switch has changed and that has not moved yet still moves after a quick load
+add_test(NAME automation_quickload_slam_door_before_it_moves_ae
+    COMMAND ${CMAKE_COMMAND}
+        -DRELIVE=$<TARGET_FILE:relive> -DDATA_DIR=${RELIVE_AE_DATA_DIR}
+        -DSCRIPT=${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/quickload_slam_door_before_it_moves_ae.txt
+        "-DEXPECT_PATTERN=\\[restore_check\\] [a-z_0-9 ]*: OK" -DEXPECT_COUNT=2
+        -P ${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/run_automation.cmake)
+
+# AE: ...and one that has shut in play has the walls it made then
+add_test(NAME automation_quickload_slam_door_shut_ae
+    COMMAND ${CMAKE_COMMAND}
+        -DRELIVE=$<TARGET_FILE:relive> -DDATA_DIR=${RELIVE_AE_DATA_DIR}
+        -DSCRIPT=${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/quickload_slam_door_shut_ae.txt
+        -P ${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/run_automation.cmake)
+
+# AE: a quick save while a grenade is in the air whose thrower is gone
+add_test(NAME automation_quicksave_grenade_thrower_gone_ae
+    COMMAND ${CMAKE_COMMAND}
+        -DRELIVE=$<TARGET_FILE:relive> -DDATA_DIR=${RELIVE_AE_DATA_DIR}
+        -DSCRIPT=${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/quicksave_grenade_thrower_gone_ae.txt
+        -P ${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/run_automation.cmake)
+
+# AE: a naked Slig that puts on its trousers goes on with it after a quick load
+add_test(NAME automation_quickload_slig_putting_on_trousers_ae
+    COMMAND ${CMAKE_COMMAND}
+        -DRELIVE=$<TARGET_FILE:relive> -DDATA_DIR=${RELIVE_AE_DATA_DIR}
+        -DSCRIPT=${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/quickload_slig_putting_on_trousers_ae.txt
+        "-DEXPECT_PATTERN=\\[restore_check\\] [a-z_0-9 ]*: OK" -DEXPECT_COUNT=3
+        -P ${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/run_automation.cmake)
+
+# AE: a bird portal that is told to close before it has opened does not crash, and Abe stops his chant
+add_test(NAME automation_bird_portal_closed_before_it_opened_ae
+    COMMAND ${CMAKE_COMMAND}
+        -DRELIVE=$<TARGET_FILE:relive> -DDATA_DIR=${RELIVE_AE_DATA_DIR}
+        -DSCRIPT=${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/bird_portal_closed_before_it_opened_ae.txt
+        "-DEXPECT_PATTERN=Bird portal told to close" -DEXPECT_COUNT=1
+        -P ${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/run_automation.cmake)
+
+# AO: what Abe has to throw is there once after a death
+add_test(NAME automation_respawn_with_throwables_ao
+    COMMAND ${CMAKE_COMMAND}
+        -DRELIVE=$<TARGET_FILE:relive> -DDATA_DIR=${RELIVE_AO_DATA_DIR} -DGAME_ARGS=-AO
+        -DSCRIPT=${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/respawn_with_throwables_ao.txt
+        -P ${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/run_automation.cmake)
+
+# AO: a Mudokon that waits for his password knows it after a quick load
+add_test(NAME automation_quickload_mudokon_waits_for_his_password_ao
+    COMMAND ${CMAKE_COMMAND}
+        -DRELIVE=$<TARGET_FILE:relive> -DDATA_DIR=${RELIVE_AO_DATA_DIR} -DGAME_ARGS=-AO
+        -DSCRIPT=${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/quickload_mudokon_waits_for_his_password_ao.txt
+        -P ${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/run_automation.cmake)
+
+# AO: a film that is just beginning when a save is loaded does not play in the loaded world
+add_test(NAME automation_quickload_film_that_just_begins_ao
+    COMMAND ${CMAKE_COMMAND}
+        -DRELIVE=$<TARGET_FILE:relive> -DDATA_DIR=${RELIVE_AO_DATA_DIR} -DGAME_ARGS=-AO
+        -DSCRIPT=${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/quickload_film_that_just_begins_ao.txt
+        -P ${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/run_automation.cmake)
+
+# AO: a dead creature that a Scrab is still after is saved, and is dead again after the load
+add_test(NAME automation_quickload_scrab_whose_prey_has_died_ao
+    COMMAND ${CMAKE_COMMAND}
+        -DRELIVE=$<TARGET_FILE:relive> -DDATA_DIR=${RELIVE_AO_DATA_DIR} -DGAME_ARGS=-AO
+        -DSCRIPT=${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/quickload_scrab_whose_prey_has_died_ao.txt
+        -P ${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/run_automation.cmake)
+
+# AE: the orbs of a chant on their way to a Slig that dies: neither they nor a quick save read its freed memory
+add_test(NAME automation_orb_whose_target_is_gone_ae
+    COMMAND ${CMAKE_COMMAND}
+        -DRELIVE=$<TARGET_FILE:relive> -DDATA_DIR=${RELIVE_AE_DATA_DIR}
+        -DSCRIPT=${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/orb_whose_target_is_gone_ae.txt
+        -P ${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/run_automation.cmake)
+
+# AE: a creature whose floor is not found after a load does not crash the game
+add_test(NAME automation_mudokon_without_floor_ae
+    COMMAND ${CMAKE_COMMAND}
+        -DRELIVE=$<TARGET_FILE:relive> -DDATA_DIR=${RELIVE_AE_DATA_DIR}
+        -DSCRIPT_SAVE=${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/mudokon_without_floor_save_ae.txt
+        -DSCRIPT_LOAD=${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/mudokon_without_floor_load_ae.txt
+        "-DOLD=\"ypos\":{\"fp_value\":132382720}" "-DNEW=\"ypos\":{\"fp_value\":127991808}"
+        -DWORK_DIR=${CMAKE_BINARY_DIR}/mudokon_without_floor_ae
+        -P ${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/run_world_of_another_run.cmake)
+
+add_test(NAME automation_glukkon_without_floor_ae
+    COMMAND ${CMAKE_COMMAND}
+        -DRELIVE=$<TARGET_FILE:relive> -DDATA_DIR=${RELIVE_AE_DATA_DIR}
+        -DSCRIPT_SAVE=${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/glukkon_without_floor_save_ae.txt
+        -DSCRIPT_LOAD=${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/glukkon_without_floor_load_ae.txt
+        "-DOLD=\"ypos\":{\"fp_value\":23642112}" "-DNEW=\"ypos\":{\"fp_value\":19251200}"
+        -DWORK_DIR=${CMAKE_BINARY_DIR}/glukkon_without_floor_ae
+        -P ${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/run_world_of_another_run.cmake)
+
+# AE: a film that was about to begin is shown when the save is loaded in another run of the game
+add_test(NAME automation_film_about_to_begin_ae
+    COMMAND ${CMAKE_COMMAND}
+        -DRELIVE=$<TARGET_FILE:relive> -DDATA_DIR=${RELIVE_AE_DATA_DIR}
+        -DSCRIPT_SAVE=${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/film_about_to_begin_save_ae.txt
+        -DSCRIPT_LOAD=${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/film_about_to_begin_load_ae.txt
+        -DWORK_DIR=${CMAKE_BINARY_DIR}/film_about_to_begin_ae
+        -P ${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/run_world_of_another_run.cmake)
+
+# AE: the glow of a torch, the lock of a door that is just opening and the web of a Paramite are after a load as they were
+add_test(NAME automation_quickload_torch_glow_ae
+    COMMAND ${CMAKE_COMMAND}
+        -DRELIVE=$<TARGET_FILE:relive> -DDATA_DIR=${RELIVE_AE_DATA_DIR}
+        -DSCRIPT=${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/quickload_torch_glow_ae.txt
+        -P ${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/run_automation.cmake)
+
+add_test(NAME automation_quickload_door_lock_opens_ae
+    COMMAND ${CMAKE_COMMAND}
+        -DRELIVE=$<TARGET_FILE:relive> -DDATA_DIR=${RELIVE_AE_DATA_DIR}
+        -DSCRIPT=${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/quickload_door_lock_opens_ae.txt
+        -P ${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/run_automation.cmake)
+
+add_test(NAME automation_quickload_paramite_web_ae
+    COMMAND ${CMAKE_COMMAND}
+        -DRELIVE=$<TARGET_FILE:relive> -DDATA_DIR=${RELIVE_AE_DATA_DIR}
+        -DSCRIPT=${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/quickload_paramite_web_ae.txt
+        -P ${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/run_automation.cmake)
+
+# AE: a Scrab that spins and is saved while it does is the same after a load
+add_test(NAME automation_quickload_scrab_spins_ae
+    COMMAND ${CMAKE_COMMAND}
+        -DRELIVE=$<TARGET_FILE:relive> -DDATA_DIR=${RELIVE_AE_DATA_DIR}
+        -DSCRIPT=${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/quickload_scrab_spins_ae.txt
+        -P ${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/run_automation.cmake)
+
+# AO: a Slig he has taken over dies in the frame it leaves the screen (its way there is played, no script command hurts it)
+add_test(NAME automation_slig_dies_as_it_leaves_the_screen_ao
+    COMMAND ${CMAKE_COMMAND}
+        -DRELIVE=$<TARGET_FILE:relive> -DDATA_DIR=${RELIVE_AO_DATA_DIR} -DGAME_ARGS=-AO
+        -DSCRIPT=${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/slig_dies_as_it_leaves_the_screen_ao.txt
+        -P ${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/run_automation.cmake)
+
+# AE: the same, with a shock of the script's
+add_test(NAME automation_slig_dies_as_it_leaves_the_screen_ae
+    COMMAND ${CMAKE_COMMAND}
+        -DRELIVE=$<TARGET_FILE:relive> -DDATA_DIR=${RELIVE_AE_DATA_DIR}
+        -DSCRIPT=${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/slig_dies_as_it_leaves_the_screen_ae.txt
         -P ${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/run_automation.cmake)

@@ -14,6 +14,7 @@
 #include "../AliveLibAO/Abe.hpp"
 #include "../AliveLibAO/PauseMenu.hpp"
 #include "../AliveLibAO/QuikSave.hpp"
+#include "../AliveLibAO/SaveGame.hpp"
 
 bool NewGame::PendAbe(ResourceManager& resMan)
 {
@@ -155,7 +156,8 @@ void NewGame::Finish(BaseMap& map, const Where& where)
         pAbe->mContinuePointTopLeft.y = FP_GetExponent(pAbe->mYPos - pAbe->GetSpriteScale() * FP_FromInteger(30));
         pAbe->mContinuePointBottomRight = pAbe->mContinuePointTopLeft;
         pAbe->mAbeRespawnFlipX = pAbe->GetAnimation().GetFlipX();
-        AO::QuikSave::SaveCheckpoint(map);
+        // (with the save the pause menu writes, which a continue point makes as well)
+        AO::SaveGame::SaveCheckpoint(map);
         AO::QuikSave::StashStart();
     }
 }
