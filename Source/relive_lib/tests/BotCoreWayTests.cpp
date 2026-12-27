@@ -3685,6 +3685,20 @@ TEST_F(BotCoreWays, TheHeldSligRidesALiftByItsRope)
 
 // The film is the game that was kept: a way back cuts it at the frame of the world he is put back to, the turns of a frame that stands (a camera changes) all go with
 // it, and a movie's turns before that world stay
+// One who jumps or falls stands on no cell: that is no screen, and not whatever lies before the map's cells in memory
+TEST(BotCoreScreens, WhoStandsOnNoCellIsOnNoScreen)
+{
+    Bot::NavInput in;
+    in.mCamW = 1024;
+    in.mCamH = 480;
+    in.mLines.push_back(Line(0, 100, 700, 100, 0));
+    Bot::NavGraph map;
+    map.Build(in);
+    const BotCore::View view(map);
+    EXPECT_EQ(view.ScreenOfCell(-1), -1);
+    EXPECT_NE(view.ScreenOfCell(0), -1);
+}
+
 TEST(BotCoreFilm, AWayBackCutsTheFilmAtTheFrameOfItsWorld)
 {
     BotCore::Film film;

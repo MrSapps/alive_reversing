@@ -100,7 +100,7 @@ public:
     s32 StretchOf(Cell cell) const { return cell < 0 || mStretches.empty() ? 0 : mStretches[static_cast<std::size_t>(cell)]; }
     // The same for what hunts him, for kennels and for himself: a low ceiling ends no floor for them
     s32 FloorOf(Cell cell) const { return cell < 0 || mFloors.empty() ? 0 : mFloors[static_cast<std::size_t>(cell)]; }
-    s32 ScreenOfCell(Cell cell) const { return mMap.CameraOf(mMap.Nodes()[static_cast<std::size_t>(cell)].mX, mMap.Nodes()[static_cast<std::size_t>(cell)].mY); } // the screen a cell is on
+    s32 ScreenOfCell(Cell cell) const { return cell < 0 ? -1 : mMap.CameraOf(mMap.Nodes()[static_cast<std::size_t>(cell)].mX, mMap.Nodes()[static_cast<std::size_t>(cell)].mY); } // the screen a cell is on (-1: who is in the air is on none)
     s32 RescuedCount() const { return mRescued; }
     s32 KilledCount() const { return mKilled; }
     s32 Path() const { return mPath; }
