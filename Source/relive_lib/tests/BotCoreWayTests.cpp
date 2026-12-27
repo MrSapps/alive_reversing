@@ -184,6 +184,41 @@ TEST_F(BotCoreWays, APortalItsSwitchHasNotMadeIsWhatBarsTheWay)
     EXPECT_TRUE(made.ThingsBefore(from, {to}).empty());
 }
 
+// A mine in the cell his portal lets him out at has a switch of its own, which says nothing of the portal: it is there, no switch makes it, and the way through it is asked of the game
+// (Paramonia's temple 2)
+TEST_F(BotCoreWays, AMineWhereAPortalLetsHimOutIsNotThePortalsSwitch)
+{
+    NavInput in = WithAbesPortal();
+    NavGraph plain;
+    plain.Build(in);
+    const auto through = std::find_if(plain.Edges().begin(), plain.Edges().end(), [](const NavEdge& edge) { return edge.mKind == EdgeKind::ePortal; });
+    ASSERT_NE(through, plain.Edges().end());
+    const s32 out = X(plain, through->mTo);
+    NavFeature mine = Feature(FeatureKind::eHazard, out - 12, 240, out + 12, 262);
+    mine.mSwitch = World::HazardSwitch(2000);
+    in.mFeatures.push_back(mine);
+    NavGraph map;
+    map.Build(in);
+    World world;
+    Entity there = MakeEntity(EntityKind::eMine, 2000, out - 12, 240, out + 12, 262);
+    there.mSwitch = mine.mSwitch;
+    world.mEntities.push_back(there);
+    const BotCore::View view(world, AbeState(), map);
+    s32 waits = 0;
+    for (const NavEdge& edge : map.Edges())
+    {
+        s32 switchId = 0;
+        s32 value = 0;
+        if (edge.mKind == EdgeKind::ePortal && map.Condition(edge, &switchId, &value))
+        {
+            waits++;
+            EXPECT_EQ(switchId, mine.mSwitch);
+            EXPECT_FALSE(view.PortalIsNotThere(edge));
+        }
+    }
+    EXPECT_GT(waits, 0); // (the way through it does wait for that switch)
+}
+
 // He hops out of his portal past the end of a floor that ends before the flight does, down to the one under it (the Stockyards' path 4)
 TEST_F(BotCoreWays, OutOfHisPortalHeGoesPastAFloorThatEndsBeforeTheHopDoes)
 {

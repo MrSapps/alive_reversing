@@ -6960,6 +6960,49 @@ TEST(BotCoreRunner, TheLastStoneIsThrownOnlyWhereNothingElseGetsThere)
     }
 }
 
+// From where he was nothing got there without his last stone, so he set out to throw it. Where he throws it from another way is on offer, a dearer one that does without: it may only lead back
+// (Rupture Farms' path 13: to and fro eight times, and stuck). He throws. One who has not set out for it takes the other way and keeps the stone
+TEST(BotCoreRunner, WhoHasSetOutToThrowHisLastStoneThrowsIt)
+{
+    for (const bool setsOut : {true, false})
+    {
+        Bot::NavGraph map;
+        TablePort port;
+        BotCore::Offers offers;
+        const BotCore::Fact carries = BotCore::Thrown(BotCore::Throwing::eCarries);
+        const BotCore::Fact there = BotCore::SwitchIs(5, 1);
+        BotCore::Runner runner(port, offers, [&](const BotCore::View& now, BotCore::Offers& o) {
+            o.Add<FakeAction>("To the ledge", BotCore::Facts{}, BotCore::Facts{there}, 2u);
+            o.Add<FakeThrow>("Throw", true, BotCore::Facts{carries, there}, BotCore::Facts{BotCore::Rescued(7), BotCore::Fact{carries.mKey, 0}}, 5u);
+            if (now.IsTrue(there))
+            {
+                o.Add<FakeAction>("The long way", BotCore::Facts{}, BotCore::Facts{BotCore::SwitchIs(6, 1)}, 3u);
+                o.Add<FakeAction>("Out", BotCore::Facts{BotCore::SwitchIs(6, 1)}, BotCore::Facts{BotCore::Rescued(7)}, 4u);
+            }
+        });
+        BotCore::View view(map);
+        view.PretendAt(BotCore::Who::Abe(), 5);
+        view.SetTrue(carries);
+        setsOut ? void() : view.SetTrue(there);
+        std::vector<std::size_t> played; // the lines that passed, by their length
+        port.mRespond = [&](const Bot::Ask& ask, Bot::Answer& answer) {
+            answer = Bot::Answer();
+            answer.mStart = ask.mStarts.mFirst;
+            answer.mVerdict = Bot::Verdict::ePass;
+            played.push_back(ask.mLine.size());
+            view.SetTrue(ask.mLine.size() == 2 ? there : ask.mLine.size() == 3 ? BotCore::SwitchIs(6, 1) : BotCore::Rescued(7));
+        };
+        runner.Begin(view, {BotCore::Rescued(7)});
+        BotCore::Turn turn = BotCore::Turn::eAsking;
+        for (int i = 0; i < 100 && turn == BotCore::Turn::eAsking; i++)
+        {
+            turn = runner.Step(view);
+        }
+        EXPECT_EQ(turn, BotCore::Turn::eDone) << setsOut << port.Said();
+        EXPECT_EQ(played, setsOut ? (std::vector<std::size_t>{2u, 5u}) : (std::vector<std::size_t>{3u, 4u})) << setsOut << port.Said();
+    }
+}
+
 // All plans cost the same: the Mudokon that is nearest by the map's way is gone for first, wherever it stands in the list
 TEST(BotCoreOwner, OfTheMudokonsTheNearestIsGoneForFirst)
 {
