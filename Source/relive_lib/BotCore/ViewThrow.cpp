@@ -250,7 +250,7 @@ void View::NoteThrowing(const Bot::World& world, const Bot::AbeState& abe)
     {
         if (IsOrb(e) ? !OrbGone(world, abe, e) : (CanBeBlownUp(e) || e.mKind == Bot::EntityKind::eHoneySack) && !e.mGone)
         {
-            mTargets.push_back({e.mId, NumberOfGuid(e.mGuid), e.CentreX(), e.mY2, e.mHalf, false, ThrowFacts::HasObject(e.mGuid), IsOrb(e), false, HoneyUnder(world, e), e.mKind == Bot::EntityKind::eHoneySack});
+            mTargets.push_back({e.mId, NumberOfGuid(e.mGuid), e.CentreX(), e.mY2, e.mHalf, false, ThrowFacts::HasObject(e.mGuid), IsOrb(e), false, HoneyUnder(world, e), !mBeast.mHoneys.empty(), e.mKind == Bot::EntityKind::eHoneySack});
         }
     }
     for (const Sligger& slig : mSligs)

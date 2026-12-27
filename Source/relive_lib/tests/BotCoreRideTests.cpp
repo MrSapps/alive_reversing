@@ -420,7 +420,8 @@ TEST(BotCoreRide, BeesAreBroughtToTheBeastThatEats)
     ASSERT_EQ(offers.All().size(), 1u);
     EXPECT_EQ(offers.All()[0]->Changes(), BotCore::Facts{BotCore::Changed(BotCore::NumberOfGuid(honey.mGuid))});
     ASSERT_FALSE(lines.empty());
-    EXPECT_EQ(lines[0].back().mFact, BotCore::BeastFreed());
+    EXPECT_EQ(lines[0].back().mFact, BotCore::NoBees());
+    EXPECT_EQ(lines[0][lines[0].size() - 2].mFact, BotCore::BeastFreed());
     EXPECT_TRUE(std::any_of(lines[0].begin(), lines[0].end(), [&map](const BotCore::Step& step) { return step.mKind == BotCore::Step::Kind::eMoveTo && std::abs(map.Nodes()[static_cast<std::size_t>(step.mCell)].mX - 500) < 25; }));
     // (it does not eat yet: he takes it there first)
     world.mMount.mEating = false;

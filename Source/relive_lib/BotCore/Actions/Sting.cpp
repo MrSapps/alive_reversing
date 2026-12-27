@@ -39,7 +39,7 @@ Lines Sting::Do(const View& view) const
         for (Line line : way.empty() ? Lines() : PullLever(Who::Abe(), mLever).Do(view))
         {
             line.insert(line.end(), way.begin(), way.end());
-            line.push_back(Step::Until(BeastFreed()));
+            line.insert(line.end(), {Step::Until(BeastFreed()), Step::Until(NoBees())});
             lines.push_back(line);
         }
     }
@@ -69,14 +69,17 @@ Lines Bait::Do(const View& view) const
 
 void Sting::Find(const View& view, Offers& offers)
 {
+    const std::vector<Beast::Honey>& honeys = view.TheBeast().mHoneys;
+    bool bees = std::any_of(view.Targets().begin(), view.Targets().end(), [](const Target& target) { return target.mFalls; });
     for (const Lever& lever : view.Levers())
     {
-        if (lever.mBees && !view.TheBeast().mHoneys.empty())
+        if (lever.mBees && !honeys.empty())
         {
-            offers.Add<Sting>(lever, view.TheBeast().mHoneys);
-            !view.IsTrue(BeastEats()) ? offers.Add<Bait>(view.TheBeast().mHoneys.front()) : void();
+            offers.Add<Sting>(lever, honeys);
+            bees = true;
         }
     }
+    bees && !honeys.empty() && !view.IsTrue(BeastEats()) ? offers.Add<Bait>(honeys.front()) : void();
 }
 
 } // namespace BotCore

@@ -796,6 +796,7 @@ struct World final
     };
     // He has the ring's power (AO: a ring Mudokon gave it): a chant blows up the bombs on his screen
     bool mRing = false;
+    bool mBeesAfterHim = false; // a swarm chases him now (its own state and target)
     // Abe has the power to go invisible (from a slap lock) and has not used it yet; he is invisible now (Fleeches
     // and the rest take no notice of him: it lasts a few hundred frames); he has had the power in this path
     bool mInvisCharge = false;

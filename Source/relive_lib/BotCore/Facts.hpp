@@ -69,6 +69,7 @@ enum class His : u8
     eUnseen,    // he is unseen now: no creature minds him, those that were after him lose him
     eBrew,  // he has a brew in him: his fart is one he can steer (Exoddus)
     eHeals, // his next chant heals the sick on his screen (a ring gave him that)
+    eNoBees, // no swarm of bees is after him (any more)
     eKennelsSpent, // (of the path) every Slog kennel that is set going has let out all it has, and no Slog that is awake is about
 };
 // The facts of the beast he rides, which share a kind
@@ -183,6 +184,7 @@ inline Fact Unseen() { return OfHim(His::eUnseen); }
 inline Fact HasBrew(bool yes = true) { return OfHim(His::eBrew, yes); }
 inline Fact Heals(bool yes = true) { return OfHim(His::eHeals, yes); }
 inline Fact KennelsSpent() { return OfHim(His::eKennelsSpent); } // no more Slogs come
+inline Fact NoBees() { return OfHim(His::eNoBees); } // no bees are after him: they have let go of him, or took another
 inline Fact InWell() { return OfHim(His::eInWell); } // a well has him
 Fact Talk(u32 id, Talking how);         // how far the talk with it is
 Fact InBells(bool yes = true);           // he has taken over the bells of a lock: the pad rings them (Holds of an id no Slig has)

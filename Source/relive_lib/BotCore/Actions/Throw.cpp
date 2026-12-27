@@ -6,6 +6,7 @@ namespace BotCore {
 
 static const std::size_t kCellsTried = 7;              // search: cells of his floor a throw is asked from, the nearest first
 static const std::size_t kEveryOther = 2;              // search: every other one of them
+static const s32 kFallsWithin = 160;                    // search: turns after the throw a sack that was hit is down in (one that hangs still then was not hit)
 static const s32 kBurns[] = {0, 24, 48, 59, 66, 72, 78}; // search: turns a grenade is held before it is let go of (it ticks every 16; with the last ones it blows up in the air near him)
 
 // (rolled: not those, but the cells he can stand in that a roll along his floor takes him to from a cell too low to stand in: there he can only throw
@@ -71,6 +72,13 @@ std::vector<Cell> Throw::CrawledTo(const View& view, Cell here, s32 towardsX, st
     return cells;
 }
 
+Facts Throw::Needs() const
+{
+    Facts needs = {In(Who::Abe(), {PlaceKind::eThrowFrom, mTarget.mId}), Thrown(Throwing::eCarries)};
+    mTarget.mFalls && mTarget.mForBeast ? needs.push_back(BeastEats()) : void();
+    return needs;
+}
+
 Facts Throw::Changes() const
 {
     // (that it eats is the end of the line: it is at the meat then, wherever that lies, and he is nothing to it for a while)
@@ -99,6 +107,37 @@ static std::vector<std::pair<Cell, bool>> ThrownFrom(const std::vector<Cell>& ce
         }
     }
     return from;
+}
+
+// Out of the way of the bees of a sack: the nearest and the furthest cell on foot to each side that is on another screen than it
+static std::vector<Cell> AwayFrom(const View& view, Cell from, const Target& target)
+{
+    const std::vector<Bot::NavNode>& nodes = view.Map().Nodes();
+    std::vector<bool> comes(nodes.size(), false);
+    std::vector<Cell> open = {from};
+    std::vector<Cell> away = {-1, -1, -1, -1};
+    comes[static_cast<std::size_t>(from)] = true;
+    while (!open.empty())
+    {
+        const Cell at = open.back();
+        open.pop_back();
+        const Bot::NavNode& node = nodes[static_cast<std::size_t>(at)];
+        const std::size_t side = node.mX < target.mX ? 0 : 2;
+        const bool there = view.Map().CameraOf(node.mX, node.mY) != view.Map().CameraOf(target.mX, target.mY);
+        const auto off = [&](Cell cell) { return std::abs(nodes[static_cast<std::size_t>(cell)].mX - target.mX); };
+        away[side] = there && (away[side] < 0 || off(at) < off(away[side])) ? at : away[side];
+        away[side + 1] = there && (away[side + 1] < 0 || off(at) > off(away[side + 1])) ? at : away[side + 1];
+        for (const Bot::NavEdge& edge : view.Map().Edges())
+        {
+            if (edge.mFrom == at && edge.mKind == Bot::EdgeKind::eWalk && !comes[static_cast<std::size_t>(edge.mTo)])
+            {
+                comes[static_cast<std::size_t>(edge.mTo)] = true;
+                open.push_back(edge.mTo);
+            }
+        }
+    }
+    away.erase(std::remove(away.begin(), away.end(), -1), away.end());
+    return away;
 }
 
 Lines Throw::Do(const View& view) const
@@ -146,8 +185,14 @@ void Throw::AddFrom(const View& view, const std::vector<Cell>& cells, Lines& lin
                 Line line = before;
                 line.insert(line.end(), {Step::Hold(Bot::Btn::eThrow, 1 + burn), Step::HoldUntil(Bot::Btn::eThrow | aim, Thrown(Throwing::eLetsGo)), Step::Until(mTarget.mEats ? Eats(mTarget.mId) : Thrown(Throwing::eBusy, false))});
                 line.insert(line.end(), after.begin(), after.end());
-                mTarget.mFalls ? line.push_back(Step::Until(Dead(mTarget.mId))) : void();
+                mTarget.mFalls ? line.insert(line.end(), {Step::Until(Dead(mTarget.mId), kFallsWithin), Step::Until(NoBees())}) : line.end();
                 lines.push_back(line);
+                // (its bees are after him, and he outruns them: off at once, the sack falls by itself)
+                for (const Cell away : mTarget.mFalls ? AwayFrom(view, cell, mTarget) : std::vector<Cell>())
+                {
+                    lines.push_back(line);
+                    lines.back().insert(lines.back().end() - 2, Step::MoveTo(away, Bot::Gait::eRun)); // (before the two waits: that it lies, and that they have let go of him)
+                }
             };
             if (!node.mLow)
             {
