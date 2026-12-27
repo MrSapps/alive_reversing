@@ -954,6 +954,7 @@ SET(relive_lib_src
     BotCore/Actions/DropOn.cpp
     BotCore/Exoddus/DropMud.cpp
     BotCore/Actions/RunIn.cpp
+    BotCore/Actions/Sting.cpp
     BotCore/Actions/BeShrykull.cpp
     BotCore/Actions/Defuse.cpp
     BotCore/Actions/RingBlast.cpp

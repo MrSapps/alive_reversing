@@ -75,6 +75,7 @@ Facts Throw::Changes() const
 {
     // (that it eats is the end of the line: it is at the meat then, wherever that lies, and he is nothing to it for a while)
     Facts changes = mTarget.mEats ? Facts{Changed(mTarget.mStopKey)} : Facts{Dead(mTarget.mId), Changed(mTarget.mStopKey)};
+    mTarget.mFrees != 0 ? changes.push_back(Changed(mTarget.mFrees)) : void();
     if (mLast)
     {
         changes.push_back(Thrown(Throwing::eCarries, false));

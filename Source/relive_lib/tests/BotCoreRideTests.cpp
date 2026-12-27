@@ -1,5 +1,6 @@
 #include "BotTestsShared.hpp"
 #include "BotCore/Actions/Go.hpp"
+#include "BotCore/Actions/Sting.hpp"
 #include "BotCore/Line.hpp"
 #include "BotCore/Owner.hpp"
 #include "BotCore/Ride.hpp"
@@ -328,6 +329,52 @@ TEST(BotCoreRide, HeLeavesAPathOnTheBeast)
         ASSERT_GE(walked, 0);
         EXPECT_FALSE(map.Nodes()[static_cast<std::size_t>(walked)].mRide);
     }
+}
+
+// It eats honey: a lever that lets bees out is pulled, and he runs to it with them, until it stands and listens
+TEST(BotCoreRide, BeesAreBroughtToTheBeastThatEats)
+{
+    NavInput in = FloorsWithABeast();
+    in.mLines.erase(in.mLines.begin());
+    NavGraph map;
+    map.Build(in);
+    Entity nest;
+    nest.mKind = EntityKind::eBeeNest;
+    nest.mId = 12002;
+    nest.mSwitch = 33;
+    Entity lever;
+    lever.mKind = EntityKind::eLever;
+    lever.mId = 12004;
+    lever.mSwitch = 33;
+    lever.mX1 = 290;
+    lever.mX2 = 310;
+    lever.mY1 = 220;
+    lever.mY2 = 260;
+    Entity honey;
+    honey.mKind = EntityKind::eHoney;
+    honey.mId = 3005;
+    honey.mGuid = Guid::FromTlvId(Guid::FromString("{41-0-0-0}"));
+    World world;
+    world.mEntities = {nest, lever, honey};
+    world.mMount = BeastAt(500, 260);
+    world.mMount.mEating = true;
+    const auto stings = [&](BotCore::Offers& offers) {
+        const BotCore::View view(world, AbeAt(300, 260), map);
+        BotCore::Sting::Find(view, offers);
+        return offers.All().empty() ? BotCore::Lines() : offers.All()[0]->Do(view);
+    };
+    BotCore::Offers offers;
+    const BotCore::Lines lines = stings(offers);
+    ASSERT_EQ(offers.All().size(), 1u);
+    EXPECT_EQ(offers.All()[0]->Changes(), BotCore::Facts{BotCore::Changed(BotCore::NumberOfGuid(honey.mGuid))});
+    ASSERT_FALSE(lines.empty());
+    EXPECT_EQ(lines[0].back().mFact, BotCore::BeastBy());
+    EXPECT_TRUE(std::any_of(lines[0].begin(), lines[0].end(), [&map](const BotCore::Step& step) { return step.mKind == BotCore::Step::Kind::eMoveTo && std::abs(map.Nodes()[static_cast<std::size_t>(step.mCell)].mX - 500) < 25; }));
+    // (stung it goes to no honey any more)
+    world.mMount.mStung = true;
+    BotCore::Offers none;
+    stings(none);
+    EXPECT_TRUE(none.All().empty());
 }
 
 // Two running jumps the map has as one are one run: the second take-off goes into the jump's keys

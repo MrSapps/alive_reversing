@@ -100,6 +100,11 @@ void GameView::ReadAoHoneySacks(Reading& reading)
             }
         }
     }
+    // (the honey under it goes with it)
+    for (Entity& honey : world.mEntities)
+    {
+        honey.mGone = honey.mGone || (honey.mKind == EntityKind::eHoney && std::any_of(world.mEntities.begin(), world.mEntities.end(), [&honey](const Entity& sack) { return sack.mKind == EntityKind::eHoneySack && sack.mGone && sack.mCamera == honey.mCamera; }));
+    }
 }
 
 // AO: where each swarm of bees that chases Abe is.
@@ -142,6 +147,7 @@ void GameView::ReadAoElum(Reading& reading)
         // (Abe::TryMountElum: stood still, not after honey, not fighting off bees)
         world.mMount.mMotion = static_cast<s32>(pElum->mCurrentMotion);
         world.mMount.mIdle = pElum->mCurrentMotion == AO::eElumMotions::Motion_1_Idle;
+        world.mMount.mStung = pElum->mStungByBees;
         world.mMount.mEating = pElum->mBrainIdx == AO::Elum::kHoneyBrain && !pElum->mStrugglingWithBees;
     }
 }

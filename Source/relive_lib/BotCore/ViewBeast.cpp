@@ -75,6 +75,10 @@ void View::NoteBeast(const Bot::World& world, const Bot::AbeState& abe)
     Put(BeastCame().mKey, HasCome(world, abe, mMap) ? 1 : 0);
     for (const Bot::Entity& e : world.mEntities)
     {
+        if (e.mKind == Bot::EntityKind::eHoney && !e.mGone && world.mMount.mLive && world.mMount.mPath == mMap.Input().mPath && !world.mMount.mStung)
+        {
+            mBeast.mHoneys.push_back(NumberOfGuid(e.mGuid));
+        }
         if (e.mKind == Bot::EntityKind::eMountBell && !world.mMount.mLive)
         {
             mBeast.mBells.push_back({e.mGuid, e.mSwitch});

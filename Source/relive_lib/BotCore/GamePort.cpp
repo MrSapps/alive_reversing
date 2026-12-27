@@ -155,6 +155,12 @@ u64 GamePort::StopperKey(ReliveTypes type, const Guid& id, const Guid& tlv)
     {
         return lift;
     }
+    if (type == ReliveTypes::eHoney)
+    {
+        Read();
+        const std::vector<Bot::Entity>& sweets = mWorld->mEntities;
+        return std::any_of(sweets.begin(), sweets.end(), [&tlv](const Bot::Entity& e) { return e.mGuid == tlv && e.mGone; }) ? kGoneForGood : mWorld->mMount.mStung ? 3 : 2; // packing: whether the beast still goes to it (above kGoneForGood)
+    }
     static const u64 kHunterFactor = 1009; // packing: more than three times the screens of any path
     const u64 object = Bot::AskDesk::StopperKey(type, id);
     const u64 key = object != 0 && RunsAbout(type) ? object * kHunterFactor + HunterKey(id) : object;

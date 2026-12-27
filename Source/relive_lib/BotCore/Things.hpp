@@ -59,6 +59,7 @@ struct Lever final
     };
     Kind mKind = Kind::eLever;
     bool mBell = false; // it rings the bell that brings the beast he rides
+    bool mBees = false; // it lets the bees of a nest out, and they are after him
     s32 mRide = -1; // (a rope) the map's edge of that ride
     bool mGivesRing = false; // (a singer) it gives him the ring's power
     bool mHidesHim = false;  // (a lock with a spirit) it gives him what makes him unseen: as it is slapped, and once it is broken each time he is on its screen without it

@@ -31,6 +31,7 @@
 #include "Exoddus/Order.hpp"
 #include "Exoddus/NakedButton.hpp"
 #include "Actions/RunIn.hpp"
+#include "Actions/Sting.hpp"
 #include "Actions/Defuse.hpp"
 #include "Actions/RingBlast.hpp"
 #include "Actions/BeShrykull.hpp"
@@ -139,6 +140,7 @@ void FindAll(const View& view, Offers& offers)
     DropMud::Find(view, offers);
     WalkIn::Find(view, offers);
     RunIn::Find(view, offers);
+    Sting::Find(view, offers);
     Defuse::Find(view, offers);
     RingBlast::Find(view, offers);
     Bring::Find(view, offers);

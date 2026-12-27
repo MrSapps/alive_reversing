@@ -540,14 +540,18 @@ TEST(BotCoreThrow, ASackOfHoneyIsThrownAtUntilItIsDown)
     honey.mId = 4003;
     honey.mGuid = Guid::FromTlvId(Guid::FromString("{40-0-0-0}"));
     Bot::World world;
-    world.mEntities = {machine, honey};
-    world.mTlvs = {&machineTlv, &machineTlv};
+    Bot::Entity drips = honey; // (what it drips on, and what the beast eats)
+    drips.mKind = Bot::EntityKind::eHoney;
+    drips.mId = 4004;
+    drips.mGuid = Guid::FromTlvId(Guid::FromString("{41-0-0-0}"));
+    world.mEntities = {machine, honey, drips};
+    world.mTlvs = {&machineTlv, &machineTlv, &machineTlv};
     const BotCore::View view(world, abe, map);
     ASSERT_EQ(view.Targets().size(), 1u);
     EXPECT_TRUE(view.Targets()[0].mFalls);
     const BotCore::Throw at(view.Targets()[0], true);
     const BotCore::Facts changes = at.Changes();
-    EXPECT_NE(std::find(changes.begin(), changes.end(), BotCore::Changed(BotCore::NumberOfGuid(honey.mGuid))), changes.end()); // (what the never of the ride names)
+    EXPECT_NE(std::find(changes.begin(), changes.end(), BotCore::Changed(BotCore::NumberOfGuid(drips.mGuid))), changes.end()); // (what the never of the ride names)
     EXPECT_EQ(at.Text(), "Throw at honey sack#4003");
     EXPECT_FALSE(BotCore::View::Live(world, abe, map, BotCore::Dead(4003)));
     world.mEntities[1].mGone = true; // (it lies)

@@ -41,6 +41,7 @@ struct Target final
     bool mLive = true; // the game has an object of it now: what it has none of (its screen not loaded) no throw hits
     bool mHere = false; // it is made anew with its screen (an orb): thrown at from there only, where he stays
     bool mEats = false; // a Paramite: what is thrown is meat for it
+    u32 mFrees = 0;      // (a honey sack) the honey under it, the number of its Guid
     bool mFalls = false; // a honey sack: hit it falls, and its bees drive off a beast that eats there
 };
 // What a chant with the ring's power does away with, and the screen it is on (NavGraph::CameraOf)

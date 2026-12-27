@@ -25,6 +25,8 @@ struct Beast final
         s32 mSwitch = 0;
     };
     std::vector<Bell> mBells;
+    // The honey of the path that holds it (the numbers of its Guids): none while it has been driven from it by bees and goes to none
+    std::vector<u32> mHoneys;
     // What a way may do with it: get on where it is, get on anywhere (is the beast all that is lacking?), nothing ridden at all (a way on his own feet), or what a Slig he holds does (it walks, drops off
     // a floor's end and rides a lift; it neither hops nor climbs)
     enum class Way : u8
