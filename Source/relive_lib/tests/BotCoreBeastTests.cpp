@@ -387,6 +387,17 @@ TEST(BotCoreBeast, AScrabIsSetOnTheFleechesOfItsFloor)
     BotCore::SetItOn::Find(BotCore::View(after, abe, map), left);
     ASSERT_EQ(left.All().size(), 1u);
     EXPECT_EQ(left.All()[0]->Text(), "Have hunter#7 kill #9");
+    // (a Paramite is set on the Fleeches too, but not on another Paramite: its bite does that one nothing)
+    World paramites = world;
+    paramites.mEntities[0].mKind = EntityKind::eParamite;
+    BotCore::Offers theirs;
+    BotCore::SetItOn::Find(BotCore::View(paramites, abe, map), theirs);
+    EXPECT_EQ(theirs.All().size(), 1u);
+    paramites.mEntities[1].mKind = EntityKind::eParamite;
+    paramites.mEntities[2].mKind = EntityKind::eParamite;
+    BotCore::Offers nobody;
+    BotCore::SetItOn::Find(BotCore::View(paramites, abe, map), nobody);
+    EXPECT_TRUE(nobody.All().empty());
     world.mBeastsAreTaken = false;
     BotCore::Offers none;
     BotCore::SetItOn::Find(BotCore::View(world, abe, map), none);
