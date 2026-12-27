@@ -371,37 +371,40 @@ void BaseAnimatedWithPhysicsGameObject::VOnThrowableHit(BaseGameObject* /*pFrom*
 
 PSX_RECT BaseAnimatedWithPhysicsGameObject::VGetBoundingRect()
 {
-    const PerFrameInfo* pAnimFrameHeader = GetAnimation().Get_FrameHeader(-1);
+    return BoundingRectAt(*GetAnimation().Get_FrameHeader(-1), mXPos, mYPos, GetSpriteScale(), GetAnimation().GetFlipX(), GetAnimation().GetFlipY());
+}
 
+PSX_RECT BaseAnimatedWithPhysicsGameObject::BoundingRectAt(const PerFrameInfo& frame, FP x, FP y, FP spriteScale, bool flipX, bool flipY)
+{
     PSX_RECT rect = {};
 
     // TODO: don't narrow the types
-    rect.x = static_cast<s16>(pAnimFrameHeader->mBoundMin.x);
-    rect.y = static_cast<s16>(pAnimFrameHeader->mBoundMin.y);
-    rect.w = static_cast<s16>(pAnimFrameHeader->mBoundMax.x);
-    rect.h = static_cast<s16>(pAnimFrameHeader->mBoundMax.y);
+    rect.x = static_cast<s16>(frame.mBoundMin.x);
+    rect.y = static_cast<s16>(frame.mBoundMin.y);
+    rect.w = static_cast<s16>(frame.mBoundMax.x);
+    rect.h = static_cast<s16>(frame.mBoundMax.y);
 
-    if (GetAnimation().GetFlipX())
+    if (flipX)
     {
         std::swap(rect.x, rect.w);
         rect.x = -rect.x;
         rect.w = -rect.w;
     }
 
-    if (GetAnimation().GetFlipY())
+    if (flipY)
     {
         std::swap(rect.y, rect.h);
         rect.y = -rect.y;
         rect.h = -rect.h;
     }
 
-    rect.x = FP_GetExponent((FP_FromInteger(rect.x) * GetSpriteScale()));
-    rect.y = FP_GetExponent((FP_FromInteger(rect.y) * GetSpriteScale()));
-    rect.w = FP_GetExponent((FP_FromInteger(rect.w) * GetSpriteScale()));
-    rect.h = FP_GetExponent((FP_FromInteger(rect.h) * GetSpriteScale()));
+    rect.x = FP_GetExponent((FP_FromInteger(rect.x) * spriteScale));
+    rect.y = FP_GetExponent((FP_FromInteger(rect.y) * spriteScale));
+    rect.w = FP_GetExponent((FP_FromInteger(rect.w) * spriteScale));
+    rect.h = FP_GetExponent((FP_FromInteger(rect.h) * spriteScale));
 
-    const s16 xpos = FP_GetExponent(mXPos);
-    const s16 ypos = FP_GetExponent(mYPos);
+    const s16 xpos = FP_GetExponent(x);
+    const s16 ypos = FP_GetExponent(y);
 
     rect.x += xpos;
     rect.y += ypos;

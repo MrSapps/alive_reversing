@@ -42,7 +42,14 @@ public:
     virtual void VScreenChanged() override;
     virtual void VUpdate() override;
 
+    // Whether who is at that x, with that box, stands on a plate with that box (both games)
+    static bool IsOn(const PSX_RECT& plate, s32 x, const PSX_RECT& his);
+    // The box that one of the level's plates is stood on in while it waits, whether it has been made yet or not
+    static PSX_RECT PlateOf(const relive::Path_FootSwitch& tlv, ResourceManager& resMan);
+
 private:
+    static FP_Point PlaceOf(const relive::Path_FootSwitch& tlv);
+    static PSX_RECT StoodOnIn(PSX_RECT box);
     BaseAliveGameObject* WhoIsStoodOnMe();
 
 private:

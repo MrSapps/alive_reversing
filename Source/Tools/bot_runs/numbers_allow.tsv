@@ -57,8 +57,8 @@ Bot/World/Enemies/Slog.cpp	4	0
 Bot/World/Enemies/SlogMarks.cpp	35	16
 Bot/World/GameSide.hpp	2	0
 Bot/World/GameViewHelpers.hpp	3	0
-Bot/World/Map.cpp	45	6
-Bot/World/MapEdges.cpp	129	17
+Bot/World/Map.cpp	44	5
+Bot/World/MapEdges.cpp	128	15
 Bot/World/MapRide.cpp	43	0
 Bot/World/MapRunJumps.cpp	47	3
 Bot/World/MoveProbe.cpp	8	0

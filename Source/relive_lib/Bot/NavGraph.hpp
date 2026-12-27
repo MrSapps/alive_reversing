@@ -470,6 +470,7 @@ public:
     // Whether an edge can only be taken while a switch has a value (through a slam door, an electric wall, a door
     // that starts shut): which switch, and the value that lets Abe through
     bool Condition(const NavEdge& edge, s32* switchId, s32* openValue) const;
+    bool OnPlate(const NavFeature& plate, s32 x, const NavNode& floor) const;
 
 
     // The floor a point over it would land on: line index or -1, with the y there
