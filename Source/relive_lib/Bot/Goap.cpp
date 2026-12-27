@@ -54,10 +54,18 @@ bool State::operator<(const State& rhs) const
 
 std::vector<bool> Planner::Relevant(const std::vector<Fact>& goal, const std::vector<Action>& actions)
 {
-    std::set<u32> keys;
+    // (what makes a fact another than is wanted is no help: to go anywhere ends his being where he is, and by that alone everything that moves him or anyone else
+    // was looked at for every goal. Of something counted any change may be)
+    std::set<std::pair<u32, s32>> wanted;
+    std::set<u32> counted;
+    for (const Action& action : actions)
+    {
+        action.mSpend.mKey ? (void)counted.insert(action.mSpend.mKey) : void();
+    }
+    const auto want = [&wanted, &counted](u32 key, s32 value) { wanted.insert({key, counted.count(key) ? 0 : value}); };
     for (const Fact& f : goal)
     {
-        keys.insert(f.mKey);
+        want(f.mKey, f.mValue);
     }
     std::vector<bool> relevant(actions.size(), false);
     bool grew = true;
@@ -78,17 +86,17 @@ std::vector<bool> Planner::Relevant(const std::vector<Fact>& goal, const std::ve
             }
             for (const Fact& e : changes)
             {
-                if (keys.count(e.mKey))
+                if (wanted.count({e.mKey, counted.count(e.mKey) ? 0 : e.mValue}))
                 {
                     relevant[i] = true;
                     grew = true;
                     for (const Fact& p : actions[i].mPre)
                     {
-                        keys.insert(p.mKey);
+                        want(p.mKey, p.mValue);
                     }
                     if (actions[i].mSpend.mKey)
                     {
-                        keys.insert(actions[i].mSpend.mKey);
+                        want(actions[i].mSpend.mKey, 0);
                     }
                     break;
                 }
