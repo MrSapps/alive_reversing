@@ -78,6 +78,7 @@ private:
         std::size_t mOwedThen = 0; // and how many debts there were
     };
     std::string DropTheDebtsSince(const Passage& door);
+    static std::vector<Never::Stopper> SaidBeyond(const Passage& passage, const std::vector<Never::Stopper>& stoppedBy);
     // The last line that was played
     struct Line final
     {

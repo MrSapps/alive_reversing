@@ -177,7 +177,14 @@ void Runner::CheckBudget(const Bot::Answer& answer, const View& view)
     }
     // (it is this action that is given up, not the goal: the plan goes on without it)
     mOverBudget = true;
+    OnlyTheWallCounts(action, view, mStoppers);
     SayNever(action, answer, false);
+}
+
+// The action of the plan he is at
+std::string Runner::InHand() const
+{
+    return mHavePlan && mAt < mPlan.mSteps.size() ? mOffers.All()[static_cast<std::size_t>(mPlan.mSteps[mAt])]->Text() : std::string();
 }
 
 } // namespace BotCore

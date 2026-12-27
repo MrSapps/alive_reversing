@@ -49,6 +49,8 @@ public:
     virtual void Probe(Bot::GameNote& note) = 0;
     // A switch of the path as it is now (the value its levers set), read from the game
     virtual s32 SwitchValue(s32 switchId) = 0;
+    // The frame the game is in
+    virtual u32 Frame() const { return 0; }
     // A line for the log
     virtual void Log(const std::string& text) = 0;
 };

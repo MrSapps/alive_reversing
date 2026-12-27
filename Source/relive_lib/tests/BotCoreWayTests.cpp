@@ -185,6 +185,41 @@ TEST_F(BotCoreWays, APortalItsSwitchHasNotMadeIsWhatBarsTheWay)
     EXPECT_TRUE(made.ThingsBefore(from, {to}).empty());
 }
 
+// A mine in the cell his portal lets him out at has a switch of its own, which says nothing of the portal: it is there, no switch makes it, and the way through it is asked of the game
+// (Paramonia's temple 2)
+TEST_F(BotCoreWays, AMineWhereAPortalLetsHimOutIsNotThePortalsSwitch)
+{
+    NavInput in = WithAbesPortal();
+    NavGraph plain;
+    plain.Build(in);
+    const auto through = std::find_if(plain.Edges().begin(), plain.Edges().end(), [](const NavEdge& edge) { return edge.mKind == EdgeKind::ePortal; });
+    ASSERT_NE(through, plain.Edges().end());
+    const s32 out = X(plain, through->mTo);
+    NavFeature mine = Feature(FeatureKind::eHazard, out - 12, 240, out + 12, 262);
+    mine.mSwitch = World::HazardSwitch(2000);
+    in.mFeatures.push_back(mine);
+    NavGraph map;
+    map.Build(in);
+    World world;
+    Entity there = MakeEntity(EntityKind::eMine, 2000, out - 12, 240, out + 12, 262);
+    there.mSwitch = mine.mSwitch;
+    world.mEntities.push_back(there);
+    const BotCore::View view(world, AbeState(), map);
+    s32 waits = 0;
+    for (const NavEdge& edge : map.Edges())
+    {
+        s32 switchId = 0;
+        s32 value = 0;
+        if (edge.mKind == EdgeKind::ePortal && map.Condition(edge, &switchId, &value))
+        {
+            waits++;
+            EXPECT_EQ(switchId, mine.mSwitch);
+            EXPECT_FALSE(view.PortalIsNotThere(edge));
+        }
+    }
+    EXPECT_GT(waits, 0); // (the way through it does wait for that switch)
+}
+
 // He hops out of his portal past the end of a floor that ends before the flight does, down to the one under it (the Stockyards' path 4)
 TEST_F(BotCoreWays, OutOfHisPortalHeGoesPastAFloorThatEndsBeforeTheHopDoes)
 {
@@ -2890,6 +2925,7 @@ TEST_F(BotCoreWays, ADoorIsGoneBackToOnceMoreWhenAPassageHasBeenShutSince)
     BotCore::Never::Stopper slig;
     slig.mType = ReliveTypes::eSlig;
     slig.mGuid = slig.mTlv = Guid::NewGuid();
+    slig.mSaid = 1000; // (later than any world here)
     std::string what;
     // (he comes in, goes a step and through the portal; each time he is put back, that world is a door)
     const auto goesThrough = [&]() {
@@ -2939,6 +2975,42 @@ TEST_F(BotCoreWays, ADoorIsGoneBackToOnceMoreWhenAPassageHasBeenShutSince)
     EXPECT_EQ(doors().size(), 1u);
 }
 
+// Who had stopped him before he went through did not stop him beyond it: only who did is owed, and with nobody else the passage is shut (Rupture Farms' path 13: a Slig on the way he did
+// not go was owed for the way he went, and with one thing left to throw he could not do away with both)
+TEST_F(BotCoreWays, WhoStoppedHimBeforeThePassageIsNotOwedForIt)
+{
+    NavGraph map;
+    map.Build(WithAbesPortal());
+    const BotCore::Cell near = map.NodeAt(400, 260, false);
+    const BotCore::Cell to = map.NodeAt(1424, 260, false);
+    const BotCore::View view(map);
+    const auto by = [](u32 said) {
+        BotCore::Never::Stopper slig;
+        slig.mType = ReliveTypes::eSlig;
+        slig.mGuid = slig.mTlv = Guid::NewGuid();
+        slig.mSaid = said;
+        return slig;
+    };
+    const auto world = []() {
+        Bot::Checkpoint kept;
+        kept.mFrame = 10;
+        return kept;
+    };
+    const BotCore::Never::Stopper before = by(10);
+    const BotCore::Never::Stopper beyond = by(11);
+    BotCore::WayBack back;
+    std::string what;
+    back.Note(view, near, to, "Go through", world);
+    ASSERT_TRUE(back.Choose(map, {before, beyond}, what));
+    const std::vector<BotCore::Never> owed = back.Owed(view);
+    ASSERT_EQ(owed.size(), 1u) << what;
+    EXPECT_EQ(owed[0].mStoppers[0].mTlv, beyond.mTlv);
+    back.Note(view, near, to, "Go through", world);
+    ASSERT_TRUE(back.Choose(map, {before}, what));
+    EXPECT_NE(what.find("which is shut now"), std::string::npos) << what;
+    EXPECT_EQ(back.Owed(view).size(), 1u);
+}
+
 // What is owed there is what was owed when that door was kept: a debt made later, beyond the portal that is shut now, falls, and one from before stays (the Stockyards' path 3: a Slig that
 // was in his way only beyond the portal had to be on another screen before it too, and the lure that had passed from that world did no more)
 TEST_F(BotCoreWays, GoneBackToADoorOnceMoreOnlyWhatWasOwedThenIsOwed)
@@ -2955,6 +3027,7 @@ TEST_F(BotCoreWays, GoneBackToADoorOnceMoreOnlyWhatWasOwedThenIsOwed)
         BotCore::Never::Stopper slig;
         slig.mType = ReliveTypes::eSlig;
         slig.mGuid = slig.mTlv = Guid::NewGuid();
+        slig.mSaid = 1000; // (later than any world here)
         return slig;
     };
     const auto world = []() { return Bot::Checkpoint(); };
@@ -3143,6 +3216,7 @@ TEST_F(BotCoreWays, WhatEndsHimBeyondTheDoorIsOwedByTheFirstActionAfterIt)
     BotCore::Never::Stopper stopper;
     stopper.mTlv = paramite;
     stopper.mHurts = 1;
+    stopper.mSaid = 1000; // (later than any world here)
     for (s32 time = 0; time < 3; time++)
     {
         back.Begin(Bot::Checkpoint());

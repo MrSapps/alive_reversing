@@ -867,6 +867,7 @@ SET(relive_lib_src
     BotCore/Exoddus/AllOn.cpp
     BotCore/Exoddus/Vanish.cpp
     BotCore/Exoddus/GoUnseen.cpp
+    BotCore/Exoddus/RunOut.cpp
     BotCore/Exoddus/BeastErrand.cpp
     BotCore/Exoddus/PutAway.cpp
     BotCore/Exoddus/SetItOn.cpp

@@ -21,11 +21,6 @@ bool Runner::NeverIsOver(const Never& never, const View& view) const
     return (never.mWaited.mKey != 0 && view.IsTrue(never.mWaited)) || std::any_of(never.mStoppers.begin(), never.mStoppers.end(), [&](const Never::Stopper& stopper) { return stopper.mScreen >= 0 ? OwedIsDone(never, stopper, view) : HasChanged(stopper, view); });
 }
 
-std::string Runner::InHand() const
-{
-    return mHavePlan && mAt < mPlan.mSteps.size() ? mOffers.All()[static_cast<std::size_t>(mPlan.mSteps[mAt])]->Text() : std::string();
-}
-
 // What it changes for all to see is wanted by nothing: not by the goal, nor by a later step of the plan (a lever is pulled for the lift it calls, not for its switch)
 bool Runner::OnlyForWhatItMoves(const Facts& seen) const
 {
@@ -64,9 +59,17 @@ void Runner::NoteOfNoUse(const Action& done, const View& view)
     }
 }
 
+// A step of the plan from this one on takes the last he has: he has set out for that because nothing else got there. What he could do instead from where he has come to
+// may only lead him back to where he could do nothing else
+static bool HasSetOutForTheLast(const Bot::Goap::Plan& plan, const Offers& offers, std::size_t from)
+{
+    return std::any_of(plan.mSteps.begin() + static_cast<std::ptrdiff_t>(std::min(from, plan.mSteps.size())), plan.mSteps.end(), [&offers](s32 step) { return offers.All()[static_cast<std::size_t>(step)]->SpendsTheLast(); });
+}
+
 // The goal, from the game as it is: the search; a never whose stopper has changed is let go first
 void Runner::Replan(const View& view)
 {
+    const bool spends = HasSetOutForTheLast(mPlan, mOffers, mAt);
     std::vector<Never> kept;
     for (Never& never : mNevers)
     {
@@ -84,6 +87,7 @@ void Runner::Replan(const View& view)
             if (stopper.mScreen < 0 && KeyOf(stopper) != stopper.mKey)
             {
                 mAsk.Log("[core] the never of " + never.mAction + " is over: " + stopper.mTlv.ToString() + " has changed");
+                NoteChangedOnce(never, stopper);
             }
         }
         NeverIsOver(never, view) ? NeverSleeps(never) : kept.push_back(never);
@@ -92,14 +96,14 @@ void Runner::Replan(const View& view)
     mNevers = kept;
     mBarred.erase(std::remove_if(mBarred.begin(), mBarred.end(), [this](const Bar& bar) { return std::any_of(bar.mStoppers.begin(), bar.mStoppers.end(), [this](const Never::Stopper& s) { return IsGone(s); }); }), mBarred.end());
     GiveWhatIsLearned(view);
-    MakePlan(view, false);
+    MakePlan(view, spends);
     // An early never is a guess that an action which changes a stopper helps; when it leaves no plan (that action is on the way to the very thing
     // that changes it) it is let go and its action goes on at the next width, not from the start
     const std::vector<Never> guessed = mNevers;
     if (!mPlan.mFound && LiftEarlyNevers())
     {
         GiveWhatIsLearned(view);
-        MakePlan(view, false);
+        MakePlan(view, spends);
         mNevers = mPlan.mFound ? mNevers : guessed; // (it was not they that left no plan: they hold for whoever plans next, a goal beside this one)
     }
     // (nothing gets there without it, at any start: now the last stone may go)

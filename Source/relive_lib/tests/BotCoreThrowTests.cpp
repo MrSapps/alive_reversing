@@ -1,5 +1,6 @@
 #include "BotTestsShared.hpp"
 #include "BotCore/Actions/KnockDown.hpp"
+#include "BotCore/Actions/PullLever.hpp"
 #include "BotCore/Action.hpp"
 #include "BotCore/Actions/Go.hpp"
 #include "BotCore/Actions/TakeThrowable.hpp"
@@ -10,6 +11,7 @@
 #include "BotCore/View.hpp"
 #include "BotCore/ViewPlaces.hpp"
 #include "Bot/AbeState.hpp"
+#include "Bot/GameView.hpp"
 #include "Bot/World.hpp"
 #include "data_conversion/relive_tlvs.hpp"
 #include "Collisions.hpp"
@@ -362,6 +364,77 @@ TEST(BotCoreLever, WhatATimerTurnsHangsOnTheLeverThatStartsIt)
     EXPECT_NE(std::find(hangs.begin(), hangs.end(), BotCore::NumberOfGuid(wall.mGuid)), hangs.end());
     EXPECT_EQ(std::find(hangs.begin(), hangs.end(), BotCore::NumberOfGuid(other.mGuid)), hangs.end());
     EXPECT_EQ(BotCore::HangingOn(world, map, 5), BotCore::HangingOn(world, map, 7));
+}
+
+// A saw that goes by itself takes its pace from its switch (the Rupture Farms' path 15): the lever changes it, and what it stopped is asked again once it is pulled
+TEST(BotCoreView, ASawThatGoesByItselfHangsOnTheLeverThatChangesItsPace)
+{
+    using Saw = relive::Path_MeatSaw;
+    Saw saw;
+    saw.mSwitchId = 39;
+    saw.mType = Saw::Type::eAutomatic;
+    EXPECT_EQ(Bot::GameView::SwitchOfSawThatGoes(saw), 39);
+    saw.mType = Saw::Type::eAutomaticPersistOffscreen; // (this one never asks for it)
+    EXPECT_EQ(Bot::GameView::SwitchOfSawThatGoes(saw), 0);
+    saw.mType = Saw::Type::eAutomatic;
+    saw.mSwitchId = 1; // (a constant of the game)
+    EXPECT_EQ(Bot::GameView::SwitchOfSawThatGoes(saw), 0);
+
+    Bot::NavInput in = Floor();
+    Bot::NavFeature sweep;
+    sweep.mKind = Bot::FeatureKind::eSweep;
+    sweep.mGuid = Guid::NewGuid();
+    sweep.mSwitch = 39;
+    in.mFeatures.push_back(sweep);
+    Bot::NavGraph map;
+    map.Build(in);
+    const u32 thing = BotCore::NumberOfGuid(sweep.mGuid);
+    BotCore::Lever lever;
+    lever.mId = 9;
+    lever.mSwitch = 39;
+    const Bot::World world;
+    lever.mHangs = BotCore::HangingOn(world, map, 39);
+    ASSERT_EQ(lever.mHangs, std::vector<u32>{thing});
+    const BotCore::Facts changes = BotCore::PullLever(BotCore::Who::Abe(), lever, {}, false).Changes();
+    EXPECT_NE(std::find(changes.begin(), changes.end(), BotCore::Changed(thing)), changes.end());
+    const Bot::AbeState abe;
+    const BotCore::View view(world, abe, map);
+    EXPECT_EQ(view.SwitchOfThing(thing), 39);
+}
+
+// A saw on switch 14, a lever that turns 14, and one that turns 12, which a timer hands on to 14: whichever is noted last, the saw is told by 14
+TEST(BotCoreView, AThingIsToldByItsOwnSwitchWhenALeverTurnsIt)
+{
+    Bot::NavInput in = Floor();
+    Bot::NavFeature saw;
+    saw.mKind = Bot::FeatureKind::eSweep;
+    saw.mGuid = Guid::NewGuid();
+    saw.mSwitch = 14;
+    in.mFeatures.push_back(saw);
+    Bot::NavGraph map;
+    map.Build(in);
+    Bot::Entity timer;
+    timer.mKind = Bot::EntityKind::eSwitchLogic;
+    timer.mHoldOnly = true;
+    timer.mInputs[0] = 12;
+    timer.mSwitch = 14;
+    Bot::Entity own;
+    own.mKind = Bot::EntityKind::eLever;
+    own.mId = 1;
+    own.mGuid = Guid::NewGuid();
+    own.mSwitch = 14;
+    Bot::Entity other = own;
+    other.mId = 2;
+    other.mGuid = Guid::NewGuid();
+    other.mSwitch = 12;
+    const Bot::AbeState abe;
+    Bot::World world;
+    world.mEntities = {timer, own, other};
+    EXPECT_EQ(BotCore::View(world, abe, map).SwitchOfThing(BotCore::NumberOfGuid(saw.mGuid)), 14);
+    world.mEntities = {timer, other, own};
+    EXPECT_EQ(BotCore::View(world, abe, map).SwitchOfThing(BotCore::NumberOfGuid(saw.mGuid)), 14);
+    world.mEntities = {timer, other}; // (no lever turns 14 itself: as before, by the lever's)
+    EXPECT_EQ(BotCore::View(world, abe, map).SwitchOfThing(BotCore::NumberOfGuid(saw.mGuid)), 12);
 }
 
 // Two bombs side by side: the cell the first lies in is nowhere to stand while it blinks; once it is off, it is a stand to turn the second off from

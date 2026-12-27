@@ -25,6 +25,7 @@ void Runner::Begin(const View& view, const Facts& goal)
     mKilledAtBegin = view.KilledCount();
     mGoal = goal;
     mHavePlan = false;
+    mPlan.mSteps.clear();
     mNevers.clear();
     mTicket = 0;
     mVerify = false;

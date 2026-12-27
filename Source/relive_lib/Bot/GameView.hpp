@@ -9,6 +9,7 @@
 namespace relive
 {
 struct Path_SlogSpawner;
+struct Path_MeatSaw;
 }
 class BaseMap;
 class ResourceManager;
@@ -48,6 +49,8 @@ public:
     // What the nav graph is built from: a path's floors and walls and the TLVs that change where Abe can go.
     // level and pathId are the path's own, to tell a door within it from one that leaves it.
     static NavInput BuildNavInput(BinaryPath& path, s32 level, s32 pathId);
+    // The switch that changes how a saw goes that goes by itself (its speed, how long it rests), 0 when none does
+    static s32 SwitchOfSawThatGoes(const relive::Path_MeatSaw& saw);
     // The same for the path the game is in (saves: for a run that saves Mudokons, NavInput::mSaves)
     static NavInput BuildNavInput(BaseMap& map, bool saves = false);
     static void GiveThePlatesTheirOwnBoxes(NavInput& in, BinaryPath& path, ResourceManager& resMan);

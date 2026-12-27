@@ -170,7 +170,7 @@ private:
     Facts StillToCome() const;
     void NoteNearest(const Bot::Answer& answer);
     bool LooksCloser();
-    bool AfterACloserLook(const Action& action, const Bot::Answer& answer);
+    bool AfterACloserLook(const Action& action, const View& view, const Bot::Answer& answer);
     Bot::Starts CloseStarts() const;
     bool StandsTillItEnds(const Action& action, const Bot::Answer& answer);
     void NoteOfNoUse(const Action& done, const View& view);
@@ -200,7 +200,7 @@ private:
     u64 KeyOf(const Never::Stopper& stopper) const { return KeyOf(mAsk, stopper); }
     std::string KindsText() const;
     std::vector<u32> NewChangeableStoppers(const Action& action) const;
-    void NoteTried(const Action& action);
+    void NoteTried(const Action& action); void NoteChangedOnce(const Never& never, const Never::Stopper& stopper);
     Never MakeNever(const Action& action, const Bot::Answer& answer) const;
     void AskFor(const View& view, const Action& action);
     std::function<bool()> LiveOf(const View& view, const Fact& fact);

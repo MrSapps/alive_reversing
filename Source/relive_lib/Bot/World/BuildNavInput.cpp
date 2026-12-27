@@ -24,6 +24,14 @@ static NavFeature MakeFeature(FeatureKind kind, const relive::Path_TLV& tlv, s32
     return f;
 }
 
+// (MeatSaw::VUpdate: at one value of its switch an automatic one takes the switch's speed and rests, at the other its own. One that keeps going off
+// screen never asks for its switch, whatever number its TLV has: two of the Rupture Farms return's path 18)
+s32 GameView::SwitchOfSawThatGoes(const relive::Path_MeatSaw& saw)
+{
+    const s32 id = saw.mSwitchId;
+    return saw.mType == relive::Path_MeatSaw::Type::eAutomatic && id > 1 ? id : 0;
+}
+
 NavInput GameView::BuildNavInput(BinaryPath& path, s32 level, s32 pathId)
 {
     NavInput in;
@@ -522,6 +530,7 @@ NavInput GameView::BuildNavInput(BinaryPath& path, s32 level, s32 pathId)
                         f.mHalf = t.mScale == relive::reliveScale::eHalf;
                         // (the map has it at the bottom of its stroke: it is drawn that far up, MeatSaw's constructor)
                         f.mY1 = std::min<s32>(f.mY1, tlv.mTopLeftY - t.mYTravelDistance);
+                        f.mSwitch = SwitchOfSawThatGoes(t);
                         in.mFeatures.push_back(f);
                     }
                     if (t.mType == relive::Path_MeatSaw::Type::eSwitchId && t.mSwitchId > 1 && t.mStartState == relive::Path_MeatSaw::StartState::eOff)

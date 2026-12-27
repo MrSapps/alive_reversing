@@ -99,6 +99,8 @@ static bool RunsAbout(ReliveTypes type)
     return type == ReliveTypes::eScrab || type == ReliveTypes::eSlog || type == ReliveTypes::eParamite || type == ReliveTypes::eFleech || type == ReliveTypes::eFlyingSlig;
 }
 
+u32 GamePort::Frame() const { return sGnFrame; }
+
 // Of a Scrab, a Slog, a Paramite or a flying Slig the state is also the screen it is on and whether it hunts: it runs about a whole floor, so that is what changes with it (0: none of these)
 u64 GamePort::HunterKey(const Guid& id) const
 {

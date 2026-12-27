@@ -191,53 +191,6 @@ bool Runner::ThingsBarIt(const Action& action, const View& view, const std::vect
     return !things.empty();
 }
 
-// No start got there, and every way of it goes through an electric wall that is on or a trap door that is shut: when an action turns that, it is what the never is about
-// and nothing else, for what else ended him on the way is no use to do away with before (an early never, let go when it leaves no plan)
-bool Runner::AWallIsOnBeforeIt(const Action& action, const View& view)
-{
-    const Cell here = view.CellOf(Who::Abe());
-    const std::size_t ways = here >= 0 && action.WhoDoes().mKind == Who::Kind::eAbe ? action.Do(view).size() : 0;
-    s32 wall = -1;
-    for (std::size_t way = 0; way < ways; way++)
-    {
-        wall = -1;
-        const Cell end = action.EndCell(view, way);
-        for (const s32 at : end < 0 ? std::vector<s32>() : view.WayEdges(here, end))
-        {
-            wall = wall < 0 ? view.WallThatIsOn(view.Map().Edges()[static_cast<std::size_t>(at)]) : wall;
-        }
-        if (wall < 0)
-        {
-            return false;
-        }
-    }
-    if (wall < 0)
-    {
-        return false;
-    }
-    return IsAboutThoseAlone(action, view, {wall});
-}
-
-// The never of it is about those things of the map and nothing else, when an action changes one of them (an early one: let go when it leaves no plan)
-bool Runner::IsAboutThoseAlone(const Action& action, const View& view, const std::vector<s32>& things)
-{
-    std::vector<Never::Stopper> others;
-    for (const s32 at : things)
-    {
-        others.push_back(Never::OfThing(view.Map().Input().mFeatures[static_cast<std::size_t>(at)]));
-        others.back().mKey = KeyOf(others.back());
-    }
-    std::swap(mStoppers, others);
-    if (NewChangeableStoppers(action).empty())
-    {
-        std::swap(mStoppers, others);
-        return false;
-    }
-    NoteTried(action);
-    SayNever(action, Bot::Answer(), true);
-    return true;
-}
-
 // He lets go of the Slig and goes himself then, and the map has no way for him but for a thing that is away (a lift the Slig has ridden): it is brought before he lets
 // go, when there may be nobody to bring it any more
 bool Runner::NoWayOnceHeLetsGo(const Action& action, const View& view)

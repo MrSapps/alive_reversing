@@ -100,6 +100,26 @@ bool View::LiftIsAway(const Bot::NavEdge& edge) const
     return onto && std::find(mLiftsAway.begin(), mLiftsAway.end(), stop) != mLiftsAway.end();
 }
 
+// Two levers can move one thing: one turns its own switch, the other one that a timer hands on to it (the Rupture Farms' path 15: 14, and 12 by the timer). It is
+// told by its own then, which both change; by the other's he would not see what the first one did. (A door of two levers has a switch no lever turns: not this)
+void View::NoteOwnSwitches(const Bot::World& world)
+{
+    const auto note = [this](const Guid& thing, s32 own) {
+        if (own > 1 && std::any_of(mLevers.begin(), mLevers.end(), [own](const Lever& lever) { return lever.mSwitch == own; }))
+        {
+            mHangSwitch[NumberOfGuid(thing)] = own;
+        }
+    };
+    for (const Bot::NavFeature& thing : mMap.Input().mFeatures)
+    {
+        note(thing.mGuid, thing.mSwitch);
+    }
+    for (const Bot::Entity& thing : world.mEntities)
+    {
+        note(thing.mGuid, thing.mKind == Bot::EntityKind::eDrill ? thing.mSwitch : 0);
+    }
+}
+
 // What hangs on a switch: the path's things whose TLV names it (a saw, a barrier, a trap door, a drill, a spawner), other than a lever
 std::vector<u32> HangingOn(const Bot::World& world, const Bot::NavGraph& map, s32 switchId)
 {

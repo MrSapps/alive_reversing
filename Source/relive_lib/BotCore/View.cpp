@@ -188,6 +188,7 @@ View::View(const Bot::World& world, const Bot::AbeState& abe, const Bot::NavGrap
             NoteLever(world, map, e);
         }
     }
+    NoteOwnSwitches(world);
     Put(NobodyListens().mKey, std::none_of(world.mEntities.begin(), world.mEntities.end(), [](const Bot::Entity& e) { return e.mKind == Bot::EntityKind::eMudokon && e.mAlerted; }) ? 1 : 0);
     NoteWhoIsByAPortal(world);
     NoteWorks(world);

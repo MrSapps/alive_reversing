@@ -164,7 +164,7 @@ void Runner::GiveUpLine(const View& view, const Bot::Answer& answer)
     {
         NoteTheRow(view); // (its never may come now)
     }
-    if (AfterACloserLook(action, said) || StandsTillItEnds(action, said) || NoWayLeft(action, view, said))
+    if (AfterACloserLook(action, view, said) || StandsTillItEnds(action, said) || NoWayLeft(action, view, said))
     {
         return;
     }
@@ -259,10 +259,7 @@ void Runner::GiveUpWidth(const Action& action, const View& view, const Bot::Answ
     {
         return;
     }
-    if (early)
-    {
-        NoteTried(action);
-    }
+    early ? NoteTried(action) : void();
     if (!early && (GiveUpTheWishes(action, view, true) || TheFirstWayLater(action, view, kWidthsBeforeTheLever) || StopOnTheWay(action, view, answer) || LooksCloser()))
     {
         return;
@@ -271,6 +268,7 @@ void Runner::GiveUpWidth(const Action& action, const View& view, const Bot::Answ
     if (!early)
     {
         NoteTheRow(view);
+        OnlyTheWallCounts(action, view, mStoppers);
     }
     SayNever(action, answer, early);
 }
