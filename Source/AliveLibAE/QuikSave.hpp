@@ -15,7 +15,7 @@ enum class EReliveLevelIds : s16;
 // all Exoddus-only concepts).
 struct Quicksave_WorldInfo final : QuicksaveWorldInfoBase
 {
-    s8 field_16_muds_in_area;
+    s16 field_16_muds_in_area;
     s8 field_17_last_saved_killed_muds_per_path;
     s8 field_18_saved_killed_muds_per_zulag[20];
     s8 field_2C_current_zulag_number;
@@ -59,6 +59,8 @@ public:
     static void StashStart();
     static void UnstashStart();
     static void RestoreWorldInfo(const Quicksave_WorldInfo& rInfo);
+    // The area he is in, how many Mudokons it has, how many of each area have been killed, and the meters that are full
+    static void RestoreArea(const Quicksave_WorldInfo& rInfo);
     static void RestoreWorldStatics(const SerializedObjectData& pData);
     static void SaveWorldInfo(Quicksave_WorldInfo* pInfo, BaseMap& map);
     static void FindSaves(FileSystem& fs);
