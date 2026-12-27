@@ -54,6 +54,9 @@ private:
     Facts Wanted(const View& view) const;
     bool OnTheWayOut() const { return mExitGoal && mSaves; } // everyone is saved or left behind: a Slig he holds is worth nothing more
     bool NextExit(const View& view);
+    bool mCameOnFoot = true; // he was in no well when the path began (a well throws him to where no way out need be)
+    bool mAskedHowHeCame = false;
+    s32 mCameInBy = -1; // the way out he walked in by: beyond it is where he has just been, so it is the last one asked
     bool GoOnFromStuck(const View& view);
     void Park(const Goal& goal, const std::string& reason, const View& view);
     void Unpark(const std::function<bool(const Goal&)>& done);
@@ -98,7 +101,11 @@ public:
     void AddWorth(const Fact& fact);
     static Facts OnTheWayTo(const View& view, Place place);
     // The place in that list of the way out that comes first (public for the unit tests)
-    static std::size_t FirstOf(const View& view, const std::vector<s32>& exits);
+    // cameInBy: the one he walked in by (-1: none)
+    static std::size_t FirstOf(const View& view, const std::vector<s32>& exits, s32 cameInBy = -1);
+    // Of those ways out the one he walked in by: a walked-through one on the screen he stands on, on a floor he can walk to it on (-1: none).
+    // Asked once, in the first cell he stands in on the path (public for the unit tests; OwnerElsewhere.cpp)
+    static s32 CameInBy(const View& view, const std::vector<s32>& exits);
 private:
     void LookAtHeld(const View& view);
     void NoteWorthOnTheWay(const View& view);

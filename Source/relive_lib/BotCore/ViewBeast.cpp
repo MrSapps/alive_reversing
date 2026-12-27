@@ -72,6 +72,7 @@ void View::NoteBeast(const Bot::World& world, const Bot::AbeState& abe)
         mPlaces.push_back({PlaceKind::eMount, 0});
         Put(In(Who::Abe(), {PlaceKind::eMount, 0}).mKey, mBeast.mCell == CellOf(Who::Abe()) ? 1 : 0);
     }
+    Put(InWell().mKey, abe.mThrough == Bot::Through::eWell ? 1 : 0);
     Put(BeastCame().mKey, HasCome(world, abe, mMap) ? 1 : 0);
     Put(BeastEats().mKey, world.mMount.mEating ? 1 : 0);
     for (const Bot::Entity& e : world.mEntities)

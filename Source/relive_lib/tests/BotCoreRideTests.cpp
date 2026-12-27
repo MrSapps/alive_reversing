@@ -332,6 +332,33 @@ TEST(BotCoreRide, HeLeavesAPathOnTheBeast)
     }
 }
 
+// Two ways out lead to the wanted path: a walked-through one on the screen he came in on, and one on another screen. The other is asked first; with nothing said of
+// how he came the map's order stands
+TEST(BotCoreRide, TheWayOutHeWalkedInByIsAskedLast)
+{
+    NavInput in = FloorsWithABeast();
+    in.mRide = false;
+    in.mLines.erase(in.mLines.begin());
+    in.mLines.push_back(Line(610, 260, 1600, 260, 0));
+    NavFeature back = Feature(FeatureKind::ePathExit, 230, 196, 262, 260);
+    NavFeature other = Feature(FeatureKind::ePathExit, 1500, 196, 1532, 260);
+    back.mDestLevel = other.mDestLevel = 1;
+    back.mDestPath = other.mDestPath = 4;
+    in.mFeatures.push_back(back);
+    in.mFeatures.push_back(other);
+    NavGraph map;
+    map.Build(in);
+    ASSERT_EQ(map.Exits().size(), 2u);
+    const World nobody;
+    const BotCore::View cameIn(nobody, AbeAt(300, 260), map);
+    const s32 by = BotCore::Owner::CameInBy(cameIn, {0, 1});
+    ASSERT_GE(by, 0);
+    EXPECT_EQ(map.Input().mFeatures[static_cast<std::size_t>(map.Exits()[static_cast<std::size_t>(by)].mFeature)].mX1, 230);
+    EXPECT_NE(static_cast<s32>(BotCore::Owner::FirstOf(cameIn, {0, 1}, by)), by);
+    EXPECT_EQ(BotCore::Owner::FirstOf(cameIn, {0, 1}), 0u);
+    EXPECT_EQ(BotCore::Owner::FirstOf(cameIn, {by}, by), 0u); // (the only way out is taken all the same)
+}
+
 // It eats honey: a lever that lets bees out is pulled, and he runs to it with them, until it stands and listens
 TEST(BotCoreRide, BeesAreBroughtToTheBeastThatEats)
 {

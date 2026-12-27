@@ -57,4 +57,22 @@ bool Owner::StandElsewhere(const View& view)
     return false;
 }
 
+// He walked in: the walked-through way out on his screen, on a floor he can walk to it on, is the one he came by. (A door or a well he came out of is none of these:
+// what lies beyond a door the hub's wishes say, and a well lands him where it likes)
+s32 Owner::CameInBy(const View& view, const std::vector<s32>& exits)
+{
+    const Bot::NavGraph& map = view.Map();
+    const Cell here = view.CellOf(Who::Abe());
+    for (const s32 exit : here >= 0 ? exits : std::vector<s32>())
+    {
+        const Bot::NavExit& way = map.Exits()[static_cast<std::size_t>(exit)];
+        const bool walked = map.Input().mFeatures[static_cast<std::size_t>(way.mFeature)].mKind == Bot::FeatureKind::ePathExit;
+        if (walked && way.mNode >= 0 && view.ScreenOfCell(way.mNode) == view.ScreenOfCell(here) && view.WalkFrames(here, way.mNode) >= 0)
+        {
+            return exit;
+        }
+    }
+    return -1;
+}
+
 } // namespace BotCore
