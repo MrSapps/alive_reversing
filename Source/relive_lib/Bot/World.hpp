@@ -776,6 +776,7 @@ struct World final
         // After honey or eating it (Brain_1_HoneyAddiction, not fighting off bees): it can't be got on
         bool mEating = false;
         bool mStung = false; // bees have driven it from its honey: it goes to none again (until he comes back to a screen before that one)
+        bool mStays = false; // it does not come after him by itself: he told it to wait, or it eats
         bool mIdle = false; // it stands still (its own idle motion): he can get on
         bool mRidden = false; // he is on it, or in it
         bool mOnRails = false; // it goes only where its track goes (Exoddus' mine car): it comes to no call, he walks to it

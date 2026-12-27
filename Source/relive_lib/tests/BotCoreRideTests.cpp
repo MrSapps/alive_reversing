@@ -198,9 +198,10 @@ TEST(BotCoreRide, OnIsACallAndTheActionKeyAndOffIsDown)
     EXPECT_EQ(asked, (std::vector<BotCore::Fact>{BotCore::BeastBy(), BotCore::BeastIn(foot), BotCore::At(BotCore::Who::Abe(), on->mTo)}));
     asked.clear();
     const std::vector<Bot::LineStep> down = BotCore::ToAskLine(BotCore::Who::Abe(), {BotCore::Step::Edge(static_cast<s32>(off - map.Edges().data()))}, map, live);
-    ASSERT_EQ(down.size(), 4u);
+    ASSERT_EQ(down.size(), 5u);
+    EXPECT_EQ(down[4].mUntilBits, static_cast<u32>(Btn::eSpeak3)); // (it stays there: by itself it comes after him)
     EXPECT_EQ(down[2].mPrim.mBits, static_cast<u32>(Btn::eDown));
-    EXPECT_EQ(asked, (std::vector<BotCore::Fact>{BotCore::RidesStill(), BotCore::At(BotCore::Who::Abe(), foot)}));
+    EXPECT_EQ(asked, (std::vector<BotCore::Fact>{BotCore::RidesStill(), BotCore::At(BotCore::Who::Abe(), foot), BotCore::BeastStays()}));
 }
 
 // Stood beside the beast, up gets him on it again: under a ledge he is to climb he does not get off, but beside that place he does
@@ -368,8 +369,15 @@ TEST(BotCoreRide, BeesAreBroughtToTheBeastThatEats)
     ASSERT_EQ(offers.All().size(), 1u);
     EXPECT_EQ(offers.All()[0]->Changes(), BotCore::Facts{BotCore::Changed(BotCore::NumberOfGuid(honey.mGuid))});
     ASSERT_FALSE(lines.empty());
-    EXPECT_EQ(lines[0].back().mFact, BotCore::BeastBy());
+    EXPECT_EQ(lines[0].back().mFact, BotCore::BeastFreed());
     EXPECT_TRUE(std::any_of(lines[0].begin(), lines[0].end(), [&map](const BotCore::Step& step) { return step.mKind == BotCore::Step::Kind::eMoveTo && std::abs(map.Nodes()[static_cast<std::size_t>(step.mCell)].mX - 500) < 25; }));
+    // (it does not eat yet: he takes it there first)
+    world.mMount.mEating = false;
+    BotCore::Offers both;
+    stings(both);
+    ASSERT_EQ(both.All().size(), 2u);
+    EXPECT_EQ(both.All()[0]->Needs(), (BotCore::Facts{BotCore::In(BotCore::Who::Abe(), {BotCore::PlaceKind::eLeverStand, 12004}), BotCore::BeastEats()}));
+    EXPECT_EQ(both.All()[1]->Changes(), BotCore::Facts{BotCore::BeastEats()});
     // (stung it goes to no honey any more)
     world.mMount.mStung = true;
     BotCore::Offers none;

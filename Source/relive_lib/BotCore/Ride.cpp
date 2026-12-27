@@ -55,7 +55,7 @@ static void GetOff(Cell foot, s32 x, const LiveFact& live, std::vector<Bot::Line
     out.push_back(Bot::LineStep::Until(live(At(Who::Abe(), foot)), kUntilCap, FactText(At(Who::Abe(), foot))));
 }
 
-std::vector<Bot::LineStep> Ride::Steps(const Bot::NavGraph& map, const Bot::NavEdge& edge, const LiveFact& live)
+std::vector<Bot::LineStep> Ride::Steps(const Bot::NavGraph& map, const Bot::NavEdge& edge, const LiveFact& live, bool staysOff)
 {
     std::vector<Bot::LineStep> out;
     const Bot::NavNode& from = map.Nodes()[static_cast<std::size_t>(edge.mFrom)];
@@ -67,13 +67,15 @@ std::vector<Bot::LineStep> Ride::Steps(const Bot::NavGraph& map, const Bot::NavE
             break;
         case Bot::EdgeKind::eDismount:
             GetOff(edge.mTo, to.mX, live, out);
+            // (by itself it follows him, over a floor's end too)
+            map.Input().mRide ? out.push_back(Bot::LineStep::HoldUntil(Bot::Btn::eSpeak3, live(BeastStays()), kUntilCap, FactText(BeastStays()))) : void();
             break;
         default:
             // (a lift: the beast stands on the platform while he works it, and goes with it)
             GetOff(from.mTwin, from.mX, live, out);
             out.push_back(Key(Bot::Prim::Lift(to.mY)));
             out.push_back(Bot::LineStep::Until(live(At(Who::Abe(), to.mTwin)), kUntilCap, FactText(At(Who::Abe(), to.mTwin))));
-            GetOn(to.mTwin, edge.mTo, live, out);
+            !staysOff ? GetOn(to.mTwin, edge.mTo, live, out) : void();
             break;
     }
     return out;

@@ -8,7 +8,7 @@ namespace BotCore {
 Facts Sting::Changes() const
 {
     Facts changes;
-    std::transform(mHoneys.begin(), mHoneys.end(), std::back_inserter(changes), [](u32 honey) { return Changed(honey); });
+    std::transform(mHoneys.begin(), mHoneys.end(), std::back_inserter(changes), [](const Beast::Honey& honey) { return Changed(honey.mId); });
     return changes;
 }
 
@@ -39,11 +39,32 @@ Lines Sting::Do(const View& view) const
         for (Line line : way.empty() ? Lines() : PullLever(Who::Abe(), mLever).Do(view))
         {
             line.insert(line.end(), way.begin(), way.end());
-            line.push_back(Step::Until(BeastBy()));
+            line.push_back(Step::Until(BeastFreed()));
             lines.push_back(line);
         }
     }
     return lines;
+}
+
+// The ridden way to the honey, up to where it comes onto its screen: from there on the beast goes by itself. Up a lift it comes with him, and he does not get on again
+Lines Bait::Do(const View& view) const
+{
+    const Bot::NavGraph& map = view.Map();
+    const Cell here = view.CellOf(Who::Abe());
+    const Cell ridden = mHoney.mCell < 0 ? -1 : map.Nodes()[static_cast<std::size_t>(mHoney.mCell)].mTwin;
+    std::vector<s32> way = here < 0 || ridden < 0 ? std::vector<s32>() : view.WayEdges(here, ridden, true);
+    const auto comes = std::find_if(way.begin(), way.end(), [&](s32 at) { return view.ScreenOfCell(map.Edges()[static_cast<std::size_t>(at)].mTo) == view.ScreenOfCell(mHoney.mCell); });
+    if (comes == way.end())
+    {
+        return {}; // (no way, or it is on that screen: nothing is to be done but to wait)
+    }
+    const s32 last = *comes;
+    const bool lift = map.Edges()[static_cast<std::size_t>(last)].mKind == Bot::EdgeKind::eLift;
+    way.erase(lift ? comes : comes + 1, way.end());
+    Line line = WayLine(map, way, Bot::Gait::eRun);
+    lift ? line.push_back(Step::Edge(last, true)) : void();
+    line.push_back(Step::Until(BeastEats()));
+    return {line};
 }
 
 void Sting::Find(const View& view, Offers& offers)
@@ -53,6 +74,7 @@ void Sting::Find(const View& view, Offers& offers)
         if (lever.mBees && !view.TheBeast().mHoneys.empty())
         {
             offers.Add<Sting>(lever, view.TheBeast().mHoneys);
+            !view.IsTrue(BeastEats()) ? offers.Add<Bait>(view.TheBeast().mHoneys.front()) : void();
         }
     }
 }

@@ -78,6 +78,9 @@ enum class OfTheBeast : u8
     eIn,
     eCame,
     eRidesStill,
+    eEats = eRidesStill + 5, // packing: behind the facts that are packed after eRidesStill (HoldsBeast and so on)
+    eFreed,
+    eStays,
 };
 // How far a talk is with a sentry, a Mudokon that sings or a door's lock, read from the game now (TalkFacts)
 enum class Talking : u8
@@ -189,6 +192,9 @@ Fact OfBeast(OfTheBeast what, s32 value = 1);
 inline Fact BeastBy() { return OfBeast(OfTheBeast::eBy); }                      // the beast stands still on his screen: it hears a word
 inline Fact BeastCame() { return OfBeast(OfTheBeast::eCame); } // the beast is alive in this path (its bell has brought it, or it came along)
 inline Fact RidesStill() { return OfBeast(OfTheBeast::eRidesStill); } // he sits on the beast and it stands: the down key gets him off
+inline Fact BeastEats() { return OfBeast(OfTheBeast::eEats); } // it is at its honey and hears nobody
+inline Fact BeastFreed() { return OfBeast(OfTheBeast::eFreed); } // bees have driven it from its honey, and it stands and listens
+inline Fact BeastStays() { return OfBeast(OfTheBeast::eStays); } // it does not come after him: he told it to wait, or it eats
 inline Fact BeastIn(Cell cell) { return OfBeast(OfTheBeast::eIn, cell + 1); } // the beast stands still where he stands, in that cell: the up key gets him on
 // He is on what he rides and it stands on that spot of the world (RidesStill's own value is 1: wherever)
 inline Fact RidesStillAt(s32 x, s32 y)

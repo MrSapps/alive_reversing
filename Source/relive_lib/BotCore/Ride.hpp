@@ -21,7 +21,8 @@ public:
     static Cell Under(const Bot::NavGraph& map, s32 x, s32 y, bool half);
     // The edges that are taken with the beast's own keys: on, off, and a lift ridden
     static bool Takes(const Bot::NavGraph& map, const Bot::NavEdge& edge);
-    static std::vector<Bot::LineStep> Steps(const Bot::NavGraph& map, const Bot::NavEdge& edge, const LiveFact& live);
+    // staysOff: a lift it goes up with him, and he does not get on again there
+    static std::vector<Bot::LineStep> Steps(const Bot::NavGraph& map, const Bot::NavEdge& edge, const LiveFact& live, bool staysOff = false);
 };
 
 } // namespace BotCore

@@ -147,6 +147,7 @@ void GameView::ReadAoElum(Reading& reading)
         // (Abe::TryMountElum: stood still, not after honey, not fighting off bees)
         world.mMount.mMotion = static_cast<s32>(pElum->mCurrentMotion);
         world.mMount.mIdle = pElum->mCurrentMotion == AO::eElumMotions::Motion_1_Idle;
+        world.mMount.mStays = pElum->mDontFollowAbe != 0;
         world.mMount.mStung = pElum->mStungByBees;
         world.mMount.mEating = pElum->mBrainIdx == AO::Elum::kHoneyBrain && !pElum->mStrugglingWithBees;
     }
