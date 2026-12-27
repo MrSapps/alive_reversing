@@ -322,10 +322,10 @@ bool MoveProbe::Step(BaseMap& map, bool betweenFrames)
                 Next(true);
                 break;
             }
-            const s16 number = static_cast<s16>(path.CameraNameAsInteger(camera->mName.c_str()));
-            if (number != map.mCurrentCamera)
+            mScreen = static_cast<s16>(path.CameraNameAsInteger(camera->mName.c_str()));
+            if (mScreen != map.mCurrentCamera)
             {
-                map.SetActiveCam(map.mCurrentLevel, map.mCurrentPath, number, CameraSwapEffects::eInstantChange_0, {}, 0);
+                map.SetActiveCam(map.mCurrentLevel, map.mCurrentPath, mScreen, CameraSwapEffects::eInstantChange_0, {}, 0);
             }
             mPhase = Phase::eWaitForTheScreen;
             break;
@@ -333,6 +333,12 @@ bool MoveProbe::Step(BaseMap& map, bool betweenFrames)
         case Phase::eWaitForTheScreen:
             if (ScreenChanges(map))
             {
+                break;
+            }
+            if (mScreen != map.mCurrentCamera)
+            {
+                // (right after a load the change that was asked for is lost: he would jump on the first screen, and the game puts who leaves it beside THAT one)
+                mPhase = Phase::eStand;
                 break;
             }
             if (PutHimThere(map, node))

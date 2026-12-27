@@ -72,6 +72,7 @@ private:
     bool mLineOver = false;
     bool mHung = false;
     bool mLoading = false;
+    s16 mScreen = -1; // the camera the move is made in
     bool mSkipKey = false; // a film (behind a way out) is skipped as a person would: the key let go and pressed by turns
     s32 mLevel = -1;       // the path that is measured: a move may lead out of it
     s32 mPath = -1;

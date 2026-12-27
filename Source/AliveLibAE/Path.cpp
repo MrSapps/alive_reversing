@@ -112,6 +112,12 @@ TlvIterator Path::TLV_Get_At(TlvIterator tlvIterator, FP xpos, FP ypos, FP width
     if (!tlvIterator.IsValid())
     {
         const relive::PathData* pPathData = mPathData;
+        // Left of the map or above it there is nothing (a position of -1 means "whatever comes next" only to go on from a TLV)
+        if (!xyPosValid)
+        {
+            return TlvIterator::Invalid();
+        }
+
         const s32 camX = (xpos_converted + width_converted) / (2 * pPathData->mGridWidth);
         const s32 camY = (ypos_converted + height_converted) / (2 * pPathData->mGridHeight);
 
