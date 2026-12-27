@@ -262,7 +262,7 @@ struct NavEdge final
     s32 mWhen = -1;
     // The hazard (its feature) that has to be gone before it can be taken: a mine in the cell it leads into
     s32 mClear = -1;
-    // A running jump whose run-up goes over a hazard that can be got rid of (its feature): the edge's mClear, when
+    // A running jump whose run-up (a measured move: or what he runs over from where he comes down to where he stands) goes over a hazard that can be got rid of (its feature): the edge's mClear, when
     // neither end has one of its own
     s32 mRunUpClear = -1;
     // The other barriers (features) in the cell a walk crosses besides mFeature, the one the edge's condition carries (two electric walls of different
@@ -285,6 +285,8 @@ struct NavEdge final
     bool mByAPlate = false;
     // The game has made it, and mCost is the turns it took him from a stand to a stand
     bool mMeasured = false;
+    // (a hop, a fall or a jump the game has made) Where he comes down: from there to the far cell he is on its floor
+    s32 mLandX = 0;
 };
 
 // A grid cell of floor Abe can stand on
@@ -771,6 +773,7 @@ private:
     void MakeTheWaysFromEveryCell(Making& making);
     bool WalksThereToo(const std::map<s32, std::vector<s32>>& walks, s32 from, s32 to) const;
     bool RunUpIsFree(const NavEdge& jump, s32& clear) const;
+    bool RunOutIsFloor(const MadeMove& move, s32& clear) const;
     s32 LedgeOf(const NavNode& up) const;
     void DropWhatTheGameHasTried(std::vector<NavEdge>& edges) const;
     bool EdgeOfAMove(const MadeMove& move, const std::map<s32, std::vector<s32>>& walks, NavEdge& edge) const;

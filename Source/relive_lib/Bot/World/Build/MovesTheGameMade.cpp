@@ -16,6 +16,8 @@ static bool IsNotTried(const NavEdge& edge, const std::vector<NavNode>& nodes)
     return edge.mWell >= 0 || edge.mOnTrap >= 0 || edge.mShaft >= 0 || edge.mCrouched || (edge.mKind == EdgeKind::eHop && edge.mHung) || moves(edge.mFrom) || moves(edge.mTo);
 }
 
+static const s32 kNothingClearsIt = -2; // packing: no feature has it
+
 static EdgeKind KindOf(const MadeMove& move)
 {
     return move.mKind == MadeMove::Kind::eHop ? EdgeKind::eHop : move.mKind == MadeMove::Kind::eStepOff ? EdgeKind::eFall : EdgeKind::eRunJump;
@@ -85,6 +87,25 @@ bool NavGraph::RunUpIsFree(const NavEdge& jump, s32& clear) const
     return true;
 }
 
+// He came down short of where he stood, and was on the floor in between: on a trap door that was shut as it was measured, or beside a lift that was there then (false:
+// the move was not made as he would make it now), or over a thing the path was measured without (clear: its feature, or kNothingClearsIt when it can not be got rid of)
+bool NavGraph::RunOutIsFloor(const MadeMove& move, s32& clear) const
+{
+    clear = -1;
+    const s32 way = move.mToX < move.mLandX ? -1 : 1;
+    for (s32 x = move.mLandX; move.mEnd == MadeMove::End::eStands && (move.mToX - x) * way > 0; x += way * GridStep(move.mToHalf))
+    {
+        const s32 cell = NodeAt(x, move.mLandY, move.mToHalf);
+        const NavNode* node = cell >= 0 ? &mNodes[static_cast<std::size_t>(cell)] : nullptr;
+        if (node && (node->mTrapDoor >= 0 || node->mLiftStop >= 0))
+        {
+            return false;
+        }
+        clear = node && node->mHazard && clear == -1 ? (node->mClear >= 0 ? node->mClear : kNothingClearsIt) : clear;
+    }
+    return true;
+}
+
 // The edge or the hoist whose ledge he pulled himself up on: the one over or under that cell whose top is nearest to its floor (-1: the level names none)
 s32 NavGraph::LedgeOf(const NavNode& up) const
 {
@@ -106,7 +127,8 @@ void NavGraph::DropWhatTheGameHasTried(std::vector<NavEdge>& edges) const
     std::set<std::tuple<s32, EdgeKind, bool, s32>> tried;
     for (const MadeMove& move : mInput.mMade)
     {
-        if (move.Crosses() && move.mEnd != MadeMove::End::eNotSeen && (!move.Lands() || NodeAt(move.mToX, move.mToY, move.mToHalf) >= 0))
+        s32 clear = -1;
+        if (RunOutIsFloor(move, clear) && move.Crosses() && move.mEnd != MadeMove::End::eNotSeen && (!move.Lands() || NodeAt(move.mToX, move.mToY, move.mToHalf) >= 0))
         {
             tried.insert(std::make_tuple(NodeAt(move.mX, move.mY, move.mHalf), KindOf(move), move.mLeft, move.mKind == MadeMove::Kind::eRunJump ? move.mTakeOff : 0));
         }
@@ -145,6 +167,7 @@ bool NavGraph::EdgeOfAMove(const MadeMove& move, const std::map<s32, std::vector
     edge.mLeft = move.mLeft;
     edge.mCost = move.mTurns;
     edge.mMeasured = true;
+    edge.mLandX = move.mLandX;
     edge.mX = edge.mKind == EdgeKind::eRunJump ? move.mTakeOff : 0;
     edge.mHung = edge.mKind == EdgeKind::eFall && pullsUp;
     edge.mFeature = BarrierBetween(from.mX, to.mX, from.mY, from.mHalf);
@@ -154,8 +177,12 @@ bool NavGraph::EdgeOfAMove(const MadeMove& move, const std::map<s32, std::vector
     {
         return false;
     }
-    const bool blown = to.mHazard && to.mClear < 0; // (he comes down on what can not be got rid of: the path was measured without it)
-    return !blown && !IsNotTried(edge, mNodes) && (edge.mKind != EdgeKind::eRunJump || RunUpIsFree(edge, edge.mRunUpClear));
+    s32 clear = -1;
+    const bool floor = RunOutIsFloor(move, clear);
+    const bool blown = clear == kNothingClearsIt || (to.mHazard && to.mClear < 0); // (he comes down on what can not be got rid of: the path was measured without it)
+    const bool free = edge.mKind != EdgeKind::eRunJump || RunUpIsFree(edge, edge.mRunUpClear);
+    edge.mRunUpClear = edge.mRunUpClear < 0 ? clear : edge.mRunUpClear;
+    return floor && !blown && !IsNotTried(edge, mNodes) && free;
 }
 
 // A climb costs the turns it took him from where he faced the ledge (one from either side: the quicker), where it took him to the cell the map says

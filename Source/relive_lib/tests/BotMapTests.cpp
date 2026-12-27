@@ -429,3 +429,59 @@ TEST(BotMap, AJumpBackToTheLedgeHeStoodUnderLosesToTheClimb)
         EXPECT_EQ(map.Edges()[static_cast<std::size_t>(way.back())].mKind, turnIsMeasured ? EdgeKind::eHoistUp : EdgeKind::eRunJump);
     }
 }
+
+// The running jumps over the gap to that x of a map on which a running jump was measured that came down at landX and stood at toX: with what lies on the far floor
+static std::vector<NavEdge> JumpsOverTheGap(const NavFeature& thing, s32 landX, s32 toX)
+{
+    NavInput in = AFloorOverAnother();
+    const bool door = thing.mKind == FeatureKind::eTrapDoor;
+    in.mLines = {Line(250, 260, 400, 260, 0), Line(440, 260, door ? thing.mX1 : 610, 260, 0)};
+    if (door)
+    {
+        in.mLines.push_back(Line(thing.mX2, 260, 610, 260, 0));
+    }
+    in.mFeatures = {thing};
+    NavGraph plain;
+    plain.Build(in);
+    const auto x = [&plain](s32 at) { return plain.Nodes()[static_cast<std::size_t>(plain.NodeAt(at, 260, false))].mX; };
+    MadeMove jump = Made(MadeMove::Kind::eRunJump, false, x(315), 260, x(toX), 260, 50);
+    jump.mTakeOff = x(390);
+    jump.mLandX = x(landX);
+    in.mMeasured = true;
+    in.mMade = {jump};
+    NavGraph map;
+    map.Build(in);
+    std::vector<NavEdge> jumps;
+    std::copy_if(map.Edges().begin(), map.Edges().end(), std::back_inserter(jumps), [&](const NavEdge& e) { return e.mKind == EdgeKind::eRunJump && e.mMeasured && map.Nodes()[static_cast<std::size_t>(e.mTo)].mX == jump.mToX; });
+    return jumps;
+}
+
+// He comes down before a trap door and runs out over it: it was shut as that was measured, and may be open now (the Paramonian Temple's escape, path 9: come down at
+// 3462, dead under 3487). That is no way
+TEST(BotMap, ARunOutOverATrapDoorIsNoEdge)
+{
+    const NavFeature door = Feature(FeatureKind::eTrapDoor, 490, 260, 540, 280);
+    EXPECT_TRUE(JumpsOverTheGap(door, 465, 590).empty());
+}
+
+// The same jump come down behind it: he was in the air over the door
+TEST(BotMap, AJumpOverATrapDoorIsOne)
+{
+    const NavFeature door = Feature(FeatureKind::eTrapDoor, 490, 260, 540, 280);
+    const std::vector<NavEdge> jumps = JumpsOverTheGap(door, 565, 590);
+    ASSERT_EQ(jumps.size(), 1u);
+    EXPECT_EQ(jumps[0].mClear, -1);
+}
+
+// A mine where he runs out is in his way as one under his run-up is: with it gone that is a way. One he flies over is not
+TEST(BotMap, ARunOutThroughAMineNeedsItGone)
+{
+    NavFeature mine = Feature(FeatureKind::eHazard, 512, 240, 518, 262);
+    mine.mSwitch = 77;
+    const std::vector<NavEdge> through = JumpsOverTheGap(mine, 465, 590);
+    ASSERT_EQ(through.size(), 1u);
+    EXPECT_EQ(through[0].mClear, 0);
+    const std::vector<NavEdge> over = JumpsOverTheGap(mine, 565, 590);
+    ASSERT_EQ(over.size(), 1u);
+    EXPECT_EQ(over[0].mClear, -1);
+}
