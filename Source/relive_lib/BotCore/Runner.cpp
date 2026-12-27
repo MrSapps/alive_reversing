@@ -38,6 +38,7 @@ void Runner::Begin(const View& view, const Facts& goal)
     mApart.clear();
     mCalmBroke = false;
     mNeedBroke = false;
+    mScaredThere = false;
 }
 
 void Runner::BeginToStandIn(const View& view, Cell cell)

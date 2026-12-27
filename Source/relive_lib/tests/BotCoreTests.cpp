@@ -5043,6 +5043,60 @@ TEST(BotCoreRunner, AGapBetweenTheStartsFromAStopIsFoundFrameByFrame)
     EXPECT_FALSE(Logged(port, "gets no farther"));
 }
 
+// Somebody stands by the portal and scares its doves off each time its screen is loaded: to go there without them is no use, they come back only when he leaves it, and then it is
+// the same way again (Stockyards 3: to and fro between two screens for ever). That one has to change. Doves that he scares off himself are given up as before: he may come back to
+// them from another side
+TEST(BotCoreRunner, DovesThatSomebodyByThePortalScaresAreNotGivenUp)
+{
+    for (const ReliveTypes scarer : {ReliveTypes::eSlig, ReliveTypes::eNone})
+    {
+        Bot::NavInput in;
+        in.mLines.push_back(Line(250, 110, 610, 110, 0));
+        Bot::NavGraph map;
+        map.Build(in);
+        BotCore::View view(map);
+        BotCore::Mudokon mud;
+        mud.mId = 7;
+        mud.mCell = map.NodeAt(600, 110, false);
+        mud.mTalkCells = {mud.mCell};
+        view.Add(mud);
+        view.SetTrue(BotCore::BirdsAt(5));
+        view.SetTrue(BotCore::At(BotCore::Who::Abe(), map.NodeAt(275, 110, false)));
+        view.Refresh();
+        TablePort port;
+        BotCore::Offers offers;
+        const BotCore::Fact there = BotCore::In(BotCore::Who::Abe(), {BotCore::PlaceKind::eHello, 7});
+        BotCore::Runner runner(port, offers, [&there](const BotCore::View& now, BotCore::Offers& o) {
+            BotCore::Go::Find(now, o);
+            o.Add<FakeAction>("Sing", BotCore::Facts{there, BotCore::BirdsAt(5)}, BotCore::Facts{BotCore::Rescued(7)}, 5u);
+        });
+        port.mRespond = [scarer](const Bot::Ask& ask, Bot::Answer& answer) {
+            answer = Bot::Answer();
+            answer.mVerdict = Bot::Verdict::eNoWay;
+            for (int i = 0; i < 3; i++)
+            {
+                Bot::Answer::Stop stop;
+                stop.mStart = ask.mStarts.mFirst + i * 8;
+                stop.mKind = Bot::StopKind::eKeepBroken;
+                stop.mBy = scarer;
+                stop.mKeep = 0;
+                stop.mPrim = 0;
+                stop.mX = 435;
+                stop.mY = 110;
+                stop.mFrame = 40 + i * i * 20;
+                answer.mStops.push_back(stop);
+                answer.mTried.push_back({stop.mStart, false});
+            }
+        };
+        runner.Begin(view, {BotCore::Rescued(7)});
+        for (int i = 0; i < 200 && runner.Step(view) != BotCore::Turn::eStuck; i++)
+        {
+        }
+        EXPECT_EQ(Logged(port, "asked again without it"), scarer == ReliveTypes::eNone);
+        EXPECT_TRUE(Logged(port, "never: Go to place 0#7") || scarer == ReliveTypes::eNone);
+    }
+}
+
 // He dies in the jump of the nearest way, so another way is asked, and what the next action needs breaks on that one. When that wish is given up the nearest way is asked
 // again first: with the wish it may not have been seen how far it leads
 TEST(BotCoreRunner, WithTheWishGivenUpTheFirstWayIsAskedAgain)

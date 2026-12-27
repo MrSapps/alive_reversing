@@ -77,29 +77,6 @@ Facts Runner::WishesOf(const View& view, const Action& action) const
     return keeps;
 }
 
-// Every way of the action failed with the wishes kept and some try was stopped by one: the same step again from the narrowest width without
-// them (the plan then has the action that makes it again, e.g. the birds restored after the lever). The wishes of the next action's needs go first;
-// a Slig that noticed him (Calm) only when every width of every way is used up. False when there was no such wish.
-bool Runner::GiveUpTheWishes(const Action& action, const View& view, bool calm)
-{
-    const Facts wishes = WishesOf(view, action);
-    const bool any = std::any_of(wishes.begin(), wishes.end(), [calm](const Fact& f) { return (KindOf(f) == FactKind::eCalm) == calm; });
-    if (!any || !(calm ? mCalmWishes && mCalmBroke : mWishes && mNeedBroke))
-    {
-        return false;
-    }
-    (calm ? mCalmWishes : mWishes) = false;
-    NoteApart(action, calm ? Facts() : wishes);
-    mBadVariants.clear();
-    mVariant = 0;
-    mStage = 0;
-    // (another way was taken while some gaits of the first broke the wish: without it they may do, so the first way is asked again before that one)
-    std::for_each(mDearEdges.begin(), mDearEdges.end(), [](DearEdge& dear) { dear.mInForce = false; });
-    view.SetDearEdges(DearEdges());
-    mAsk.Log("[core] " + action.Text() + ": no way keeps what " + (calm ? "a Slig that does not know of him" : "the next action needs") + " : asked again without it (the plan makes it again after)");
-    return true;
-}
-
 // The next variant from `from` on that has not dropped out; false when there is none
 bool Runner::NextVariant(std::size_t from, std::size_t variants)
 {
