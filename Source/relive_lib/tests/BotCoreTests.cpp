@@ -596,6 +596,42 @@ public:
     std::string Text() const override { return "End another"; }
 };
 
+// To pull the lever he has to be there with meat. To go to another place ends his being where he is: that alone is no help, nor is what has only that place as its use
+TEST(BotCorePlan, WhatOnlyUndoesAFactIsNotLookedAt)
+{
+    static const u32 kHere = 1;
+    static const u32 kElsewhere = 2;
+    static const u32 kMeat = 3;
+    static const u32 kPulled = 4;
+    static const u32 kLed = 5;
+    static const u32 kStones = 6;
+    static const u32 kGone = 7;
+    const auto action = [](const char* name, const std::vector<Bot::Goap::Fact>& needs, const std::vector<Bot::Goap::Fact>& gives) {
+        Bot::Goap::Action a;
+        a.mName = name;
+        a.mPre = needs;
+        a.mEffects = gives;
+        a.mCost = 100;
+        return a;
+    };
+    std::vector<Bot::Goap::Action> actions = {
+        action("go to the lever", {}, {{kHere, 1}, {kElsewhere, 0}}),
+        action("go to the portal", {}, {{kElsewhere, 1}, {kHere, 0}}),
+        action("lead one there", {{kElsewhere, 1}}, {{kLed, 1}, {kHere, 0}}),
+        action("take meat", {}, {{kMeat, 1}}),
+        action("pull", {{kHere, 1}, {kMeat, 1}, {kGone, 1}}, {{kPulled, 1}}),
+        action("fill up", {}, {{kStones, 3}}),
+        action("throw", {}, {{kGone, 1}}),
+    };
+    actions.back().mSpend = {kStones, 2};
+    EXPECT_EQ(Bot::Goap::Planner::Relevant({{kPulled, 1}}, actions), (std::vector<bool>{true, false, false, true, true, true, true}));
+    const Bot::Goap::Plan plan = Bot::Goap::Planner::Find(Bot::Goap::State(), {{kPulled, 1}}, actions);
+    EXPECT_TRUE(plan.mFound);
+    EXPECT_EQ(plan.mCost, 500);
+    // (wanted is that he is NOT there: then going elsewhere is the help)
+    EXPECT_EQ(Bot::Goap::Planner::Relevant({{kHere, 0}}, actions), (std::vector<bool>{false, true, true, false, false, false, false}));
+}
+
 // A creature that was turned away kTurnedAwayInVain times and is in his way again is turned away once more only for an action that ends something (the
 // ball, which needs it fed first), not to get past it yet again; before that for either
 TEST(BotCorePlan, ACreatureTurnedAwayInVainIsTurnedAwayAgainOnlyForWhatEndsSomething)
