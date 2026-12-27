@@ -332,6 +332,30 @@ TEST(BotCoreRide, HeLeavesAPathOnTheBeast)
     }
 }
 
+// He set out on foot, and on the way the bell brings the beast: from then on the way out is the one he takes on it. Not the other way round, and not when that one has
+// been tried (it is no more in the list)
+TEST(BotCoreRide, TheBeastThatHasComeSinceIsTakenAlong)
+{
+    NavInput in = FloorsWithABeast();
+    in.mLines.erase(in.mLines.begin());
+    NavFeature out = Feature(FeatureKind::ePathExit, 230, 196, 262, 260);
+    out.mDestLevel = 1;
+    out.mDestPath = 4;
+    in.mFeatures.push_back(out);
+    NavGraph map;
+    map.Build(in);
+    ASSERT_EQ(map.Exits().size(), 2u);
+    World world;
+    const BotCore::View before(world, AbeAt(300, 260), map);
+    world.mMount = BeastAt(500, 260);
+    const BotCore::View now(world, AbeAt(300, 260), map);
+    const s32 ridden = static_cast<s32>(BotCore::Owner::FirstOf(now, {0, 1}));
+    EXPECT_FALSE(BotCore::Owner::RidesInstead(before, 1 - ridden, {ridden}));
+    EXPECT_TRUE(BotCore::Owner::RidesInstead(now, 1 - ridden, {ridden}));
+    EXPECT_FALSE(BotCore::Owner::RidesInstead(now, ridden, {1 - ridden}));
+    EXPECT_FALSE(BotCore::Owner::RidesInstead(now, 1 - ridden, {}));
+}
+
 // Two ways out lead to the wanted path: a walked-through one on the screen he came in on, and one on another screen. The other is asked first; with nothing said of
 // how he came the map's order stands
 TEST(BotCoreRide, TheWayOutHeWalkedInByIsAskedLast)

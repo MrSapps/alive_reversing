@@ -32,6 +32,15 @@ void Owner::PutOffTheWayOut(const View& view)
         TurnBackFor(*nearer);
         return;
     }
+    // (its bell has brought it since the way out was chosen: he does not walk out and leave it behind)
+    // (gone it needs no asking: the way out on it has no line then, and the next one is tried)
+    if (RidesInstead(view, mExit, mExits))
+    {
+        mPort.Log("[core] the beast has come: out on it");
+        mExits.push_back(mExit);
+        NextExit(view);
+        return;
+    }
     if (FillsUpFirst(view))
     {
         mPort.Log("[core] the way out is open and he has nothing to throw: first what this path gives");

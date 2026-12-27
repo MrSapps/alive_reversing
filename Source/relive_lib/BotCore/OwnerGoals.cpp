@@ -116,13 +116,24 @@ bool Owner::ChooseGoal(const View& view)
     return true;
 }
 
+bool Owner::IsRidden(const View& view, s32 exit)
+{
+    const Cell at = view.Map().Exits()[static_cast<std::size_t>(exit)].mNode;
+    return at >= 0 && view.Map().Nodes()[static_cast<std::size_t>(at)].mRide;
+}
+
+bool Owner::RidesInstead(const View& view, s32 exit, const std::vector<s32>& left)
+{
+    return !IsRidden(view, exit) && view.IsTrue(BeastCame()) && std::any_of(left.begin(), left.end(), [&view](s32 other) { return IsRidden(view, other); });
+}
+
 // Which of the ways out comes first: while the beast he rides lives in this path, one that he takes on it. Left behind it is gone, and what the next path has for
 // it he can not know. (The same way on foot is another of them: it is tried when he can not get out on the beast.) Else one that is not the way he walked in by:
 // through that one he is back where he was with nothing done, and the other may come out elsewhere in the same path (a well that a lever turns there)
 std::size_t Owner::FirstOf(const View& view, const std::vector<s32>& exits, s32 cameInBy)
 {
     const std::vector<Bot::NavExit>& ways = view.Map().Exits();
-    const auto ridden = [&](s32 exit) { return ways[static_cast<std::size_t>(exit)].mNode >= 0 && view.Map().Nodes()[static_cast<std::size_t>(ways[static_cast<std::size_t>(exit)].mNode)].mRide; };
+    const auto ridden = [&view](s32 exit) { return IsRidden(view, exit); };
     auto first = view.IsTrue(BeastCame()) ? std::find_if(exits.begin(), exits.end(), ridden) : exits.end();
     if (first == exits.end() && cameInBy >= 0)
     {
