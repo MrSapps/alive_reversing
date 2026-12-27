@@ -4708,6 +4708,71 @@ TEST(BotCoreRunner, OneThatIsOwedAndEatsIsNoMatterForWhatHeDoesOnItsScreen)
     }
 }
 
+// A Fleech behind a gate ended him beyond a passage he was put back before. The lever that opens the gate deals with it, though it is on the screen it was on: let out, it is
+// somewhere else before long (Mudanchee 2: he pulled the lever, and still would not go to the lock)
+TEST(BotCoreRunner, OneThatIsOwedIsDoneWithOnceItIsLetOut)
+{
+    Bot::NavInput in;
+    in.mCamW = 1024;
+    in.mCamH = 480;
+    in.mLines.push_back(Line(250, 260, 610, 260, 0));
+    Bot::NavFeature gate = Feature(Bot::FeatureKind::eBarrier, 450, 230, 474, 260);
+    gate.mSwitch = 121;
+    gate.mStartClosed = true;
+    gate.mSolid = true;
+    in.mFeatures = {gate};
+    Bot::NavGraph map;
+    map.Build(in);
+    Bot::World world;
+    const auto thing = [&world](Bot::EntityKind kind, u32 id, s32 x, s32 switchId) {
+        Bot::Entity e;
+        e.mKind = kind;
+        e.mId = id;
+        e.mGuid = Guid::NewGuid();
+        e.mX1 = x - 12;
+        e.mX2 = x + 12;
+        e.mY1 = 240;
+        e.mY2 = 260;
+        e.mSwitch = switchId;
+        world.mEntities.push_back(e);
+        return e.mGuid;
+    };
+    thing(Bot::EntityKind::eLever, 21, map.Nodes()[2].mX, 121);
+    const Guid fleech = thing(Bot::EntityKind::eFleech, 22, 500, 0);
+    Bot::AbeState abe;
+    abe.mValid = true;
+    abe.mOnGround = true;
+    abe.mX = map.Nodes()[1].mX;
+    abe.mY = 260;
+    BotCore::WayBack back;
+    Bot::Answer::Stop by;
+    by.mBy = ReliveTypes::eFleech;
+    by.mById = Guid::NewGuid();
+    by.mByTlv = fleech;
+    std::string what;
+    back.Keep(Bot::Checkpoint(), "Go on", -1);
+    ASSERT_TRUE(back.ChooseAfterHisEnd(BotCore::View(world, abe, map), by, what));
+    const std::vector<BotCore::Never> owed = back.Owed(BotCore::View(world, abe, map));
+    ASSERT_EQ(owed.size(), 1u);
+    ASSERT_GE(owed[0].mStoppers[0].mScreen, 0);
+    for (const bool open : {false, true})
+    {
+        world.mSwitches[121] = open ? 1 : 0;
+        const BotCore::View view(world, abe, map);
+        TablePort port;
+        BotCore::Offers offers;
+        BotCore::Runner runner(port, offers, [&](const BotCore::View&, BotCore::Offers& o) {
+            o.Add<FakeAction>("Go on", BotCore::Facts{}, BotCore::Facts{BotCore::Holds(5)}, 1u);
+            o.Add<FakeAction>("Let it out", BotCore::Facts{}, BotCore::Facts{BotCore::Changed(BotCore::NumberOfGuid(fleech))}, 2u);
+        });
+        runner.Begin(view, {BotCore::Holds(5)});
+        runner.Owe(owed);
+        runner.Step(view);
+        EXPECT_EQ(Logged(port, "ask Let it out"), !open);
+        EXPECT_EQ(Logged(port, "ask Go on"), open);
+    }
+}
+
 // Meat thrown from a floor it is never eaten from: when the budget of the step is used up it is that floor that is out, not the feeding, while another floor is there
 TEST(BotCoreRunner, AFloorThatUsedUpTheBudgetIsOutNotTheAction)
 {

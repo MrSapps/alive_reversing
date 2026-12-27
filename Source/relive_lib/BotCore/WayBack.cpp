@@ -189,6 +189,19 @@ void WayBack::KeyTheThings(AskPort& game)
     }
 }
 
+// The screen it is on, and the gate that keeps it in, where a lever opens one: let out it is somewhere else before long, on that screen or not
+static void BeginsToBeOwed(Never::Stopper& stopper, const View& view)
+{
+    stopper.mScreen = view.ScreenOfCreature(stopper.mTlv);
+    const u32 its = NumberOfGuid(stopper.mTlv);
+    const auto by = std::find_if(view.Levers().begin(), view.Levers().end(), [its](const Lever& lever) { return std::find(lever.mLetsOut.begin(), lever.mLetsOut.end(), its) != lever.mLetsOut.end(); });
+    if (by != view.Levers().end())
+    {
+        stopper.mGate = by->mSwitch;
+        stopper.mGateWasOn = view.IsTrue(SwitchIs(by->mSwitch, 1));
+    }
+}
+
 std::vector<Never> WayBack::Owed(const View& view)
 {
     for (Never& owed : mOwed)
@@ -198,7 +211,7 @@ std::vector<Never> WayBack::Owed(const View& view)
             continue; // (his end was nobody's the game names)
         }
         Never::Stopper& stopper = owed.mStoppers[0];
-        stopper.mScreen = stopper.mScreen < 0 ? view.ScreenOfCreature(stopper.mTlv) : stopper.mScreen;
+        stopper.mScreen < 0 ? BeginsToBeOwed(stopper, view) : void();
         owed.mStopperId = NumberOfGuids({stopper.mTlv});
     }
     return mOwed;

@@ -65,12 +65,13 @@ static void SetOutAsTheBestDid(Bot::Ask& ask, const Never* need)
     }
 }
 
-// The creature that is owed is on another screen than it was, or gone. Where what he goes there for is on that very screen it is enough that it eats: he does it meanwhile
+// The creature that is owed is on another screen than it was, or let out of where it was, or gone. Where what he goes there for is on that very screen it is enough that it eats: he does it meanwhile
 // (whether there is time for that is asked with it); to a place beyond he comes back when it has long eaten
 bool Runner::OwedIsDone(const Never& never, const Never::Stopper& stopper, const View& now) const
 {
     const auto eats = std::find_if(now.Hunters().begin(), now.Hunters().end(), [&](const Hunter& hunter) { return hunter.mGuid == stopper.mTlv && now.IsTrue(Eats(hunter.mId)); });
-    return now.ScreenOfCreature(stopper.mTlv) != stopper.mScreen || (eats != now.Hunters().end() && std::any_of(mOffers.All().begin(), mOffers.All().end(), [&](const auto& offer) {
+    const bool letOut = stopper.mGate > 0 && now.IsTrue(SwitchIs(stopper.mGate, 1)) != stopper.mGateWasOn;
+    return letOut || now.ScreenOfCreature(stopper.mTlv) != stopper.mScreen || (eats != now.Hunters().end() && std::any_of(mOffers.All().begin(), mOffers.All().end(), [&](const auto& offer) {
                Place place;
                const std::vector<Cell> cells = offer->Text() == never.mAction && offer->Destination(place) ? now.CellsOf(place) : std::vector<Cell>();
                return std::any_of(cells.begin(), cells.end(), [&](Cell cell) { return now.ScreenOfCell(cell) == stopper.mScreen; });
