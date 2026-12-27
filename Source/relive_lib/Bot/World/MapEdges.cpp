@@ -702,7 +702,7 @@ void NavGraph::AddTeleportEdges(std::vector<NavEdge>& edges, s32 from) const
     {
         if (tele && plate.mKind == FeatureKind::ePlate && plate.mSwitch == tele->mSwitch && plate.mHalf == tele->mHalf && (plate.mX1 + plate.mX2) / 2 >= tele->mX1 && (plate.mX1 + plate.mX2) / 2 <= tele->mX2 && std::abs(plate.mY2 - n.mY) <= 30)
         {
-            byAPlate = n.mX >= plate.mX1 - 2 && n.mX <= plate.mX2 + 2;
+            byAPlate = n.mX > plate.mX1 && n.mX < plate.mX2; // (as FootSwitch::WhoIsStoodOnMe asks)
             tele = byAPlate ? tele : nullptr;
         }
     }

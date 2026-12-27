@@ -5151,6 +5151,128 @@ TEST(BotCoreRunner, WithTheWishGivenUpTheFirstWayIsAskedAgain)
     EXPECT_EQ(lines[again], lines[0]) << all;
 }
 
+// Something was ended on the path (a beast has killed what lay in his way): how often a creature was turned away before that counts no more
+TEST(BotCoreRunner, WhatEndsSomethingMakesTheTurningAwayBeforeItNotInVain)
+{
+    Bot::NavGraph map;
+    TablePort port;
+    port.mPassAt = 0;
+    BotCore::Offers offers;
+    const auto find = [](const BotCore::View&, BotCore::Offers& o) {
+        o.Add<TurnsItAway>();
+        o.Add<FakeAction>("Kill", BotCore::Facts{}, BotCore::Facts{BotCore::Dead(9)}, 5u);
+        o.Add<FakeAction>("Talk", BotCore::Facts{BotCore::Dead(9)}, BotCore::Facts{BotCore::Rescued(7)}, 5u);
+    };
+    BotCore::View view(map);
+    BotCore::Runner first(port, offers, find);
+    first.Begin(view, {BotCore::Changed(77)});
+    for (int i = 0; i < 100 && !Logged(port, "turned away 2 times"); i++)
+    {
+        first.Step(view);
+    }
+    ASSERT_TRUE(Logged(port, "turned away 2 times"));
+    BotCore::Runner kills(port, offers, find);
+    kills.TakeLearnedFrom(first);
+    kills.Begin(view, {BotCore::Rescued(7)});
+    for (int i = 0; i < 100 && kills.Count().mSteps == 0; i++)
+    {
+        kills.Step(view);
+        if (Logged(port, "ask Kill"))
+        {
+            view.SetTrue(BotCore::Dead(9));
+        }
+    }
+    ASSERT_EQ(kills.Count().mSteps, 1);
+    port.mLogs.clear();
+    BotCore::Runner next(port, offers, find);
+    next.TakeLearnedFrom(kills);
+    next.Begin(view, {BotCore::Changed(77)});
+    for (int i = 0; i < 100 && !Logged(port, "turned away"); i++)
+    {
+        next.Step(view);
+    }
+    EXPECT_TRUE(Logged(port, "turned away 1 times"));
+}
+
+// A hunter has him at every start while he crosses its floor to a place on that same floor: he is asked by the teleporter behind his back next, which comes out behind the hunter
+TEST(BotCoreRunner, AHunterOnTheFloorHeCrossesIsPassedByTheTeleporter)
+{
+    Bot::NavInput in;
+    in.mLines.push_back(Line(250, 110, 620, 110, 0));
+    Bot::NavFeature from;
+    from.mKind = Bot::FeatureKind::eTeleporter;
+    from.mX1 = 255;
+    from.mX2 = 300;
+    from.mY1 = 50;
+    from.mY2 = 114;
+    from.mA = 3;
+    from.mB = 4;
+    from.mSwitch = 185;
+    Bot::NavFeature to = from;
+    to.mX1 = 480;
+    to.mX2 = 550;
+    to.mA = 4;
+    to.mB = 0;
+    to.mSwitch = 0;
+    from.mDestCamera = to.mCamera;
+    Bot::NavFeature plate = from;
+    plate.mKind = Bot::FeatureKind::ePlate;
+    plate.mX1 = 262;
+    plate.mX2 = 290;
+    in.mFeatures = {from, to, plate};
+    Bot::NavGraph map;
+    map.Build(in);
+    const BotCore::Cell goal = map.NodeAt(600, 110, false);
+    BotCore::View view(map);
+    BotCore::Mudokon mud;
+    mud.mId = 7;
+    mud.mCell = goal;
+    mud.mTalkCells = {goal};
+    view.Add(mud);
+    BotCore::Hunter scrab;
+    scrab.mId = 1010;
+    scrab.mGuid = Guid::NewGuid();
+    scrab.mCell = map.NodeAt(440, 110, false);
+    view.Add(scrab);
+    view.SetTrue(BotCore::Hunts(scrab.mId));
+    view.SetTrue(BotCore::At(BotCore::Who::Abe(), map.NodeAt(350, 110, false)));
+    view.Refresh();
+    TablePort port;
+    BotCore::Offers offers;
+    const BotCore::Fact there = BotCore::In(BotCore::Who::Abe(), {BotCore::PlaceKind::eHello, 7});
+    BotCore::Runner runner(port, offers, [&there](const BotCore::View& now, BotCore::Offers& o) {
+        BotCore::Go::Find(now, o);
+        o.Add<FakeAction>("Talk", BotCore::Facts{there}, BotCore::Facts{BotCore::Rescued(7)}, 5u);
+    });
+    port.mRespond = [&scrab](const Bot::Ask& ask, Bot::Answer& answer) {
+        answer = Bot::Answer();
+        answer.mVerdict = Bot::Verdict::eNoWay;
+        for (int i = 0; i < 3; i++)
+        {
+            Bot::Answer::Stop stop;
+            stop.mStart = ask.mStarts.mFirst + i * 8;
+            stop.mKind = Bot::StopKind::eAbeDead;
+            stop.mBy = ReliveTypes::eScrab;
+            stop.mByTlv = scrab.mGuid;
+            stop.mPrim = 0;
+            stop.mX = 420 + i * 10;
+            stop.mY = 110;
+            stop.mFrame = 40 + i * i * 20;
+            answer.mStops.push_back(stop);
+            answer.mTried.push_back({stop.mStart, false});
+        }
+    };
+    runner.Begin(view, {BotCore::Rescued(7)});
+    for (int i = 0; i < 200 && !Logged(port, ": another way"); i++)
+    {
+        runner.Step(view);
+    }
+    EXPECT_TRUE(Logged(port, ": another way"));
+    view.SetDearEdges({});
+    const std::vector<s32> way = view.WayEdges(map.NodeAt(350, 110, false), goal);
+    EXPECT_TRUE(std::none_of(way.begin(), way.end(), [&map](s32 edge) { return map.Edges()[static_cast<std::size_t>(edge)].mKind == Bot::EdgeKind::eTeleport; })); // (the shorter way is past it)
+}
+
 // A chant takes a Slig over only while the others are off the screen: every moment is asked for before anything is done about them
 TEST(BotCoreTakeOver, IsAMatterOfWhen)
 {

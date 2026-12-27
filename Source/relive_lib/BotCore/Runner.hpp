@@ -88,6 +88,7 @@ private:
     bool BarThisFloor(const Action& action, const View& view, Cell from = -1);
     bool BarWhereHeStood(const Action& action, const View& view, const Bot::Answer& answer);
     void NoteAlike(const Bot::Answer& answer);
+    void NoteCrossing(const View& view, Cell stood, const Bot::Answer::Stop& stop);
     void NoteDyingEdges(const Action& action, const View& view, const Bot::Answer& answer);
     void NoteLandings(const Action& action, const View& view, const Bot::Answer& answer);
     bool AnotherWay(const Action& action, const View& view);
@@ -283,8 +284,7 @@ private:
     bool mVerify = false;
     std::vector<Never> mNevers;
     Counts mCount;
-    std::string mWhy;
-    std::string mWhyShort;
+    std::string mWhy, mWhyShort;
     std::string mFaultyAction; // the last action that failed by its own fault: the reason of a run that ends for want of another
     std::string mSkipped; // the last action that was done before its turn
     s32 mReplans = 0;
