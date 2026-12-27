@@ -38,41 +38,6 @@ bool Runner::ByAHunter(const View& view, const Bot::Answer::Stop& stop)
     return std::any_of(view.Hunters().begin(), view.Hunters().end(), [&stop](const Hunter& hunter) { return hunter.mGuid == stop.mByTlv; });
 }
 
-// An edge that is dear from now on, and what stopped him there
-static DearEdge DearFor(AskPort& game, s32 edge, const View& view, const Bot::Answer::Stop& stop)
-{
-    const bool nobody = stop.mBy == ReliveTypes::eNone;
-    DearEdge dear;
-    dear.mEdge = edge;
-    dear.mStopper.mType = stop.mBy;
-    dear.mStopper.mGuid = stop.mById;
-    dear.mStopper.mTlv = stop.mByTlv;
-    dear.mStopper.mSwitch = nobody ? -1 : view.SwitchOfThing(NumberOfGuid(stop.mByTlv));
-    dear.mStopper.mObject = nobody ? 0 : game.StopperKey(stop.mBy, stop.mById, stop.mByTlv);
-    dear.mStopper.mKey = nobody ? 0 : Runner::KeyOf(game, dear.mStopper);
-    return dear;
-}
-
-// A hunter had him while he crossed the floor he began at a cell, and a teleporter leads from that floor on to it again: the steps over that spot, the way he went, are dear, so the way that
-// comes out behind the hunter is next
-void Runner::NoteCrossing(const View& view, Cell stood, const Bot::Answer::Stop& stop)
-{
-    const Bot::NavGraph& map = view.Map();
-    const auto x = [&map](Cell cell) { return map.Nodes()[static_cast<std::size_t>(cell)].mX; };
-    const auto here = [&](Cell cell) { return view.StretchOf(cell) == view.StretchOf(stood); };
-    const bool behind = stood >= 0 && std::any_of(map.Edges().begin(), map.Edges().end(), [&here](const Bot::NavEdge& edge) { return edge.mKind == Bot::EdgeKind::eTeleport && here(edge.mFrom) && here(edge.mTo); });
-    for (std::size_t i = 0; behind && i < map.Edges().size(); i++)
-    {
-        const Bot::NavEdge& walk = map.Edges()[i];
-        const bool over = x(stood) < stop.mX ? x(walk.mFrom) < stop.mX && stop.mX <= x(walk.mTo) : x(walk.mTo) <= stop.mX && stop.mX < x(walk.mFrom);
-        const bool known = std::any_of(mDearEdges.begin(), mDearEdges.end(), [i](const DearEdge& dear) { return dear.mEdge == static_cast<s32>(i); });
-        if (walk.mKind == Bot::EdgeKind::eWalk && over && !known && here(walk.mFrom))
-        {
-            mDearEdges.push_back(DearFor(mAsk, static_cast<s32>(i), view, stop));
-        }
-    }
-}
-
 // The edges of the line the failed tries were in the middle of (a stop names its step of the ask's line, which has several for an edge)
 void Runner::NoteDyingEdges(const Action& action, const View& view, const Bot::Answer& answer)
 {
@@ -92,16 +57,19 @@ void Runner::NoteDyingEdges(const Action& action, const View& view, const Bot::A
         for (const Bot::Answer::Stop& stop : answer.mStops)
         {
             const bool known = std::any_of(mDearEdges.begin(), mDearEdges.end(), [&step](const DearEdge& dear) { return dear.mEdge == step.mEdge; });
-            const bool onTheFloor = floor <= stop.mPrim && stop.mPrim < (edge ? begins : ends) && ByAHunter(view, stop);
-            if (onTheFloor && stop.mKind != Bot::StopKind::eKeepBroken)
-            {
-                NoteCrossing(view, stood, stop);
-            }
+            const bool onTheFloor = floor <= stop.mPrim && stop.mPrim < begins && ByAHunter(view, stop);
             // (birds that the way itself scares off, before the chant that needs them: round that edge first)
             const bool scares = stop.mKind == Bot::StopKind::eKeepBroken && stop.mKeep >= 0 && static_cast<std::size_t>(stop.mKeep) < mKeepFacts.size() && KindOf(mKeepFacts[static_cast<std::size_t>(stop.mKeep)]) == FactKind::eBirdsAt;
             if (edge && (scares || stop.mKind != Bot::StopKind::eKeepBroken) && !known && (onTheFloor || (begins <= stop.mPrim && stop.mPrim < ends && DiedIn(view.Map(), view.Map().Edges()[static_cast<std::size_t>(step.mEdge)], stop))))
             {
-                DearEdge dear = DearFor(mAsk, step.mEdge, view, stop);
+                DearEdge dear;
+                dear.mEdge = step.mEdge;
+                dear.mStopper.mType = stop.mBy;
+                dear.mStopper.mGuid = stop.mById;
+                dear.mStopper.mTlv = stop.mByTlv;
+                dear.mStopper.mSwitch = stop.mBy == ReliveTypes::eNone ? -1 : view.SwitchOfThing(NumberOfGuid(stop.mByTlv));
+                dear.mStopper.mObject = stop.mBy == ReliveTypes::eNone ? 0 : mAsk.StopperKey(stop.mBy, stop.mById, stop.mByTlv);
+                dear.mStopper.mKey = stop.mBy == ReliveTypes::eNone ? 0 : KeyOf(dear.mStopper);
                 mDearEdges.push_back(dear);
                 for (std::size_t i = 0; i < view.Map().Edges().size(); i++)
                 {
@@ -221,7 +189,13 @@ bool Runner::RoundTheHuntersFloor(const Action& action, const View& view, const 
             const Cell to = view.Map().Edges()[i].mTo;
             if (view.StretchOf(to) == view.StretchOf(hunter.mCell) && view.ScreenOfCell(to) == view.ScreenOfCell(hunter.mCell))
             {
-                held.push_back(DearFor(mAsk, static_cast<s32>(i), view, *stop));
+                held.push_back({});
+                held.back().mEdge = static_cast<s32>(i);
+                held.back().mStopper.mType = stop->mBy;
+                held.back().mStopper.mGuid = stop->mById;
+                held.back().mStopper.mTlv = stop->mByTlv;
+                held.back().mStopper.mObject = mAsk.StopperKey(stop->mBy, stop->mById, stop->mByTlv);
+                held.back().mStopper.mKey = KeyOf(held.back().mStopper);
             }
         }
     }
