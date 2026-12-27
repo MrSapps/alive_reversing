@@ -176,7 +176,7 @@ u64 Runner::KeyOf(AskPort& game, const Never::Stopper& stopper)
 // The action has no line at any width: the never of it, kept under its stoppers
 void Runner::SayNever(const Action& action, const Bot::Answer& answer, bool early)
 {
-    if (DropStop(action, kWidthAfterAStop))
+    if (DropStop(action, kWidthAfterAStop) || (!early && InHand() == action.Text() && TakesTheLastResort(action)))
     {
         return;
     }

@@ -971,6 +971,7 @@ SET(relive_lib_src
     BotCore/RunnerStops.cpp
     BotCore/RunnerWays.cpp
     BotCore/RunnerLandings.cpp
+    BotCore/RunnerLastResort.cpp
     BotCore/RunnerTried.cpp
     BotCore/RunnerAsk.cpp
     BotCore/Widen.cpp
