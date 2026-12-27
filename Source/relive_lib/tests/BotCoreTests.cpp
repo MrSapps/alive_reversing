@@ -4878,6 +4878,7 @@ TEST(BotCoreRunner, DovesThatSomebodyByThePortalScaresAreNotGivenUp)
         {
         }
         EXPECT_EQ(Logged(port, "asked again without it"), scarer == ReliveTypes::eNone);
+        EXPECT_EQ(Logged(port, "cells to stop in first") && scarer != ReliveTypes::eNone, false); // (nor to a stop on the way: from there nothing would keep them)
         EXPECT_TRUE(Logged(port, "never: Go to place 0#7") || scarer == ReliveTypes::eNone);
     }
 }

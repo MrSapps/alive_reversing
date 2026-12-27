@@ -102,6 +102,14 @@ static bool NeedsHimThere(const Action& action, Place there)
     return std::find(needs.begin(), needs.end(), In(Who::Abe(), there)) != needs.end();
 }
 
+// Doves come back only when he has left their screen, and then this is the step that brings him there again: while somebody stands by the portal who scares them off it is no use to go
+// there without them, all the way or to a stop on their screen, from where nothing keeps them any more. What has to change is that one
+bool Runner::AnotherScaresTheDoves(const Action& action) const
+{
+    Place there;
+    return mScaredThere && action.Destination(there) && mAt + 1 < mPlan.mSteps.size() && NeedsHimThere(*mOffers.All()[static_cast<std::size_t>(mPlan.mSteps[mAt + 1])], there);
+}
+
 // Every way of the action failed with the wishes kept and some try was stopped by one: the same step again from the narrowest width without
 // them (the plan then has the action that makes it again, e.g. the birds restored after the lever). The wishes of the next action's needs go first;
 // a Slig that noticed him (Calm) only when every width of every way is used up. False when there was no such wish.
@@ -113,11 +121,7 @@ bool Runner::GiveUpTheWishes(const Action& action, const View& view, bool calm)
     {
         return false;
     }
-    // (doves come back only when he has left their screen, and then this is the step that brings him there again: while somebody stands by the portal who scares them off it is no use
-    // to go there without them. What has to change is that one)
-    Place there;
-    const bool goesThere = action.Destination(there) && mAt + 1 < mPlan.mSteps.size() && NeedsHimThere(*mOffers.All()[static_cast<std::size_t>(mPlan.mSteps[mAt + 1])], there);
-    if (!calm && mScaredThere && goesThere)
+    if (!calm && AnotherScaresTheDoves(action))
     {
         return false;
     }

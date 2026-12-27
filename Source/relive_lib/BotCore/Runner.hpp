@@ -174,6 +174,7 @@ private:
     Facts KeepsOf(const View& view, const Action& action) const;
     Facts WishesOf(const View& view, const Action& action) const;
     bool GiveUpTheWishes(const Action& action, const View& view, bool calm);
+    bool AnotherScaresTheDoves(const Action& action) const;
     void NoteApart(const Action& action, const Facts& wishes);
     bool NoTimeToWait() const; // every start of this width comes after what kills him where he stands
     void MakePlan(const View& view);
