@@ -218,9 +218,18 @@ bool Runner::AWallIsOnBeforeIt(const Action& action, const View& view)
     {
         return false;
     }
-    Never::Stopper stopper = Never::OfThing(view.Map().Input().mFeatures[static_cast<std::size_t>(wall)]);
-    stopper.mKey = KeyOf(stopper);
-    std::vector<Never::Stopper> others = {stopper};
+    return IsAboutThoseAlone(action, view, {wall});
+}
+
+// The never of it is about those things of the map and nothing else, when an action changes one of them (an early one: let go when it leaves no plan)
+bool Runner::IsAboutThoseAlone(const Action& action, const View& view, const std::vector<s32>& things)
+{
+    std::vector<Never::Stopper> others;
+    for (const s32 at : things)
+    {
+        others.push_back(Never::OfThing(view.Map().Input().mFeatures[static_cast<std::size_t>(at)]));
+        others.back().mKey = KeyOf(others.back());
+    }
     std::swap(mStoppers, others);
     if (NewChangeableStoppers(action).empty())
     {

@@ -16,7 +16,9 @@ class Owner final
 public:
     explicit Owner(AskPort& port, Runner::Finder find = FindAll) : mPort(port), mFind(find) {}
     // At the path change: the goals are everyone of the path, then the exit to that path of that level (-1: this one)
-    void Enter(const View& view, s32 destLevel, s32 destPath, bool savesMudokons, u32 onlyMud);
+    // (order: which of several exits to it is tried first, none: as the map has them)
+    using ExitOrder = std::function<std::vector<s32>(std::vector<s32>)>;
+    void Enter(const View& view, s32 destLevel, s32 destPath, bool savesMudokons, u32 onlyMud, const ExitOrder& order = nullptr);
     // The goals favoured on this path, the first first (Order.hpp); before Enter
     void SetOrder(const std::vector<Order::Wish>& order);
     // One turn while the core owns the path
@@ -104,6 +106,10 @@ private:
     // On the way out: a Mudokon that was given up from further off and is much nearer now (null: none)
     const Parked* NearerNow(const View& view) const;
     void TurnBackFor(const Parked& parked);
+    // Before he leaves he takes what the path gives to throw, when he has nothing (OwnerFillUp.cpp)
+    bool FillsUpFirst(const View& view) const;
+    void PutOffTheWayOut(const View& view);
+    std::size_t mTargetsWhenFilled = static_cast<std::size_t>(-1); // so many things to throw at were there when he last did (none yet: more than any)
     bool TakeWorth(const View& view);
     bool AfterTheSubGoal(const View& view, Turn turn);
     Facts mWorth;

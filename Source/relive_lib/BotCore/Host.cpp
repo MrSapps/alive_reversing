@@ -1,5 +1,6 @@
 #include "Host.hpp"
 #include "GamePort.hpp"
+#include "LeadsOn.hpp"
 #include "Owner.hpp"
 #include "View.hpp"
 #include "../Bot/Checkpoint.hpp"
@@ -9,6 +10,7 @@
 #include "../Bot/World/GameSide.hpp"
 #include "../Bot/World/MoveProbe.hpp"
 #include "../BaseMap.hpp"
+#include "../StateHash.hpp"
 #include "../logger.hpp"
 #include <algorithm>
 
@@ -130,8 +132,10 @@ void Host::EnterPath(BaseMap& map, const View& view, const Route::Stop& stop)
     }
     mOwner->SetOrder(wishes);
     mOwner->Owe(mWayBack.Begin(map, view, *mPort));
-    mOwner->Enter(view, stop.mNextLevel.empty() ? -1 : Maps::LevelOfAWayOut(view.Map(), stop.mNextLevel), stop.mNextPath, Saves(), stop.mOnlyMud);
-    Log("[core] in " + Bot::GameView::LevelName(mAbe->mLevel) + " " + std::to_string(mAbe->mPath));
+    mOwner->Enter(view, stop.mNextLevel.empty() ? -1 : Maps::LevelOfAWayOut(view.Map(), stop.mNextLevel), stop.mNextPath, Saves(), stop.mOnlyMud,
+                  [&](const std::vector<s32>& exits) { return LeadsOn::Sorted(map, view.Map(), exits, stop); });
+    // (two games that come in with the same world are one game from here on)
+    Log("[core] in " + Bot::GameView::LevelName(mAbe->mLevel) + " " + std::to_string(mAbe->mPath) + " | world " + std::to_string(StateHash::Compute(map, false).mTotalNoAnimOrder));
     for (const Bot::Entity& e : mWorld->mEntities)
     {
         Log("[core] thing " + std::string(Bot::EntityKindName(e.mKind)) + "#" + std::to_string(e.mId) + " at " + std::to_string(e.CentreX()) + "," + std::to_string(e.mY2) + (e.mSwitch > 1 ? " switch " + std::to_string(e.mSwitch) : ""));
@@ -144,7 +148,8 @@ bool Host::PlayPath(BaseMap& map)
     *mAbe = Bot::GameView::ReadAbe(map);
     LeavePath(map);
     const Bot::AbeState& abe = *mAbe;
-    const Route::Stop stop = abe.mValid && !abe.mTransition ? mRoute.In(Bot::GameView::LevelName(abe.mLevel), abe.mPath) : Route::Stop();
+    // (a path is entered when nothing dead waits to go: the world at its door is saved as it is)
+    const Route::Stop stop = abe.mValid && !abe.mTransition && (mOwner || Bot::Checkpoint::TheDeadAreGone()) ? mRoute.In(Bot::GameView::LevelName(abe.mLevel), abe.mPath) : Route::Stop();
     if (!stop.mPlays || (mDoneLevel == abe.mLevel && mDonePath == abe.mPath))
     {
         return mOwner != nullptr;
@@ -152,10 +157,7 @@ bool Host::PlayPath(BaseMap& map)
     Bot::GameView::ReadWorld(map, *mWorld);
     Bot::NavGraph& nav = mMaps.Of(map, abe.mLevel, abe.mPath, Saves(), [this](const std::string& text) { Log(text); });
     const View view(*mWorld, abe, nav);
-    if (!mOwner)
-    {
-        EnterPath(map, view, stop);
-    }
+    mOwner ? void() : EnterPath(map, view, stop);
     if (IsOver(map, view))
     {
         return false;

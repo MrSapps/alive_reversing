@@ -26,6 +26,7 @@
 #include "Exoddus/RideTo.hpp"
 #include "Exoddus/TeleportTo.hpp"
 #include "Exoddus/Fly.hpp"
+#include "Exoddus/LeaveFart.hpp"
 #include "Exoddus/Drink.hpp"
 #include "Exoddus/Soothe.hpp"
 #include "Exoddus/Heal.hpp"
@@ -127,6 +128,33 @@ std::vector<Bot::Goap::Action> Offers::ForSearch(const View& view, const std::ve
     return out;
 }
 
+// (each of them looks for things that only Exoddus' paths have)
+static void FindInExoddus(const View& view, Offers& offers)
+{
+    Heal::Find(view, offers);
+    AllOn::Find(view, offers);
+    Vanish::Find(view, offers);
+    BeastErrand::Find(view, offers);
+    HangAside::Find(view, offers);
+    GoUnseen::Find(view, offers);
+    RideTo::Find(view, offers);
+    TeleportTo::Find(view, offers);
+    Fly::Find(view, offers);
+    LeaveFart::Find(view, offers);
+    Drink::Find(view, offers);
+    Soothe::Find(view, offers);
+    TakeGlukkon::Find(view, offers);
+    Answer::Find(view, offers);
+    NakedButton::Find(view, offers);
+    CallGlukkon::Find(view, offers);
+    OrderPull::Find(view, offers);
+    OrderLift::Find(view, offers);
+    OrderFire::Find(view, offers);
+    CallHelp::Find(view, offers);
+    StepOnMine::Find(view, offers);
+    LeaveGlukkon::Find(view, offers);
+}
+
 // The table: every kind of action offers itself.
 void FindAll(const View& view, Offers& offers)
 {
@@ -154,27 +182,7 @@ void FindAll(const View& view, Offers& offers)
     Gather::Find(view, offers);
     Work::Find(view, offers);
     SetToWork::Find(view, offers);
-    Heal::Find(view, offers);
-    AllOn::Find(view, offers);
-    Vanish::Find(view, offers);
-    BeastErrand::Find(view, offers);
-    HangAside::Find(view, offers);
-    GoUnseen::Find(view, offers);
-    RideTo::Find(view, offers);
-    TeleportTo::Find(view, offers);
-    Fly::Find(view, offers);
-    Drink::Find(view, offers);
-    Soothe::Find(view, offers);
-    TakeGlukkon::Find(view, offers);
-    Answer::Find(view, offers);
-    NakedButton::Find(view, offers);
-    CallGlukkon::Find(view, offers);
-    OrderPull::Find(view, offers);
-    OrderLift::Find(view, offers);
-    OrderFire::Find(view, offers);
-    CallHelp::Find(view, offers);
-    StepOnMine::Find(view, offers);
-    LeaveGlukkon::Find(view, offers);
+    FindInExoddus(view, offers);
     Exit::Find(view, offers);
     Go::Find(view, offers);
     TakeOver::Find(view, offers);

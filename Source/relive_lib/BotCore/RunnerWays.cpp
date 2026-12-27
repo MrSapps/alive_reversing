@@ -88,87 +88,6 @@ void Runner::NoteDyingEdges(const Action& action, const View& view, const Bot::A
     }
 }
 
-// No way of the map comes to the cell he leaves by this edge but rolling, going the way he leaves it
-bool Runner::OnlyRolledTo(const Bot::NavGraph& map, const Bot::NavEdge& off)
-{
-    const auto comes = [&](Bot::EdgeKind kind) { return std::any_of(map.Edges().begin(), map.Edges().end(), [&](const Bot::NavEdge& edge) { return edge.mKind == kind && edge.mTo == off.mFrom && edge.mLeft == off.mLeft; }); };
-    return comes(Bot::EdgeKind::eRoll) && !comes(Bot::EdgeKind::eWalk);
-}
-
-static const s32 kSameLevel = 5; // packing: the pixels a floor's height is out by between the map and where he stands
-
-// The map has a drop or a jump come down where it does not: the wait for him to be there ran out, nothing was the matter with him, and he stands on another floor.
-// The game's word is a way of the map from then on. Rolled off a floor's end he may come over the hole to a floor of the same height: that is a roll
-void Runner::NoteLandings(const Action& action, const View& view, const Bot::Answer& answer)
-{
-    const Lines lines = action.Do(view);
-    if (action.WhoDoes().mKind != Who::Kind::eAbe || mVariant >= lines.size())
-    {
-        return;
-    }
-    const Bot::NavGraph& map = view.Map();
-    const LiveFact none = [](const Fact&) { return []() { return false; }; };
-    s32 begins = static_cast<s32>(ToAskLine(action.WhoDoes(), Hang::PullUp(view, action.WhoDoes()), map, none).size());
-    std::vector<Bot::NavEdge> found;
-    for (const BotCore::Step& step : lines[mVariant])
-    {
-        const s32 ends = begins + static_cast<s32>(ToAskLine(action.WhoDoes(), {step}, map, none).size());
-        // (every start of it came down there: once it may have been a blast, or somebody, that sent him elsewhere)
-        const auto cellOf = [&](const Bot::Answer::Stop& stop) { return stop.mKind == Bot::StopKind::eFactNotTrue && stop.mBy == ReliveTypes::eNone && begins <= stop.mPrim && stop.mPrim < ends ? map.NodeAt(stop.mX, stop.mY, stop.mHalf) : -1; };
-        const Cell first = step.mEdge < 0 || answer.mStops.size() < 2 ? -1 : cellOf(answer.mStops.front());
-        const Cell stands = std::all_of(answer.mStops.begin(), answer.mStops.end(), [&](const Bot::Answer::Stop& stop) { return cellOf(stop) == first; }) ? first : -1;
-        if (stands < 0 && step.mEdge >= 0 && answer.mStops.size() > 1 && answer.mStops.front().mKind == Bot::StopKind::eFactNotTrue && begins <= answer.mStops.front().mPrim && answer.mStops.front().mPrim < ends)
-        {
-            const Bot::Answer::Stop& stop = answer.mStops.front();
-            mAsk.Log("[core] he came down where the map has no floor: " + std::to_string(stop.mX) + "," + std::to_string(stop.mY) + (stop.mHalf ? " half" : "") + (stop.mHangs ? " hung" : ""));
-        }
-        if (stands >= 0)
-        {
-            Bot::NavEdge edge = map.Edges()[static_cast<std::size_t>(step.mEdge)];
-            const bool sameLevel = std::abs(map.Nodes()[static_cast<std::size_t>(stands)].mY - map.Nodes()[static_cast<std::size_t>(edge.mFrom)].mY) <= kSameLevel;
-            const bool rolled = step.mKind == BotCore::Step::Kind::eHoldUntil;
-            const bool drops = edge.mKind == Bot::EdgeKind::eFall || edge.mKind == Bot::EdgeKind::eHop || edge.mKind == Bot::EdgeKind::eRunJump || edge.mKind == Bot::EdgeKind::eWell;
-            // (off a floor he can only roll along every drop is a roll's, also where its last cell has room to stand)
-            const bool low = map.Nodes()[static_cast<std::size_t>(edge.mFrom)].mLow || OnlyRolledTo(map, edge);
-            if (drops && stands != edge.mFrom && view.StretchOf(stands) != view.StretchOf(edge.mTo) && (!rolled || sameLevel || low))
-            {
-                edge.mTo = stands;
-                edge.mKind = rolled && sameLevel ? Bot::EdgeKind::eRoll : edge.mKind;
-                edge.mFeature = rolled ? -1 : edge.mFeature;
-                edge.mHung = answer.mStops.front().mHangs;
-                found.push_back(edge);
-                DearEdge dear;
-                dear.mEdge = step.mEdge;
-                rolled && std::none_of(mDearEdges.begin(), mDearEdges.end(), [&step](const DearEdge& d) { return d.mEdge == step.mEdge; }) ? mDearEdges.push_back(dear) : void(); // (a jump or a drop on his feet has its price already: NoteDyingEdges)
-            }
-        }
-        begins = ends;
-    }
-    for (const Bot::NavEdge& edge : found)
-    {
-        if (map.Learn(edge))
-        {
-            const auto at = [&map](Cell cell) { return std::to_string(map.Nodes()[static_cast<std::size_t>(cell)].mX) + "," + std::to_string(map.Nodes()[static_cast<std::size_t>(cell)].mY); };
-            mAsk.Log(std::string("[core] the map learns: ") + Bot::EdgeKindName(edge.mKind) + " " + at(edge.mFrom) + " -> " + at(edge.mTo));
-        }
-    }
-}
-
-std::vector<s32> Runner::DearEdges() const
-{
-    std::vector<s32> edges;
-    for (const DearEdge& dear : mDearEdges)
-    {
-        // (nothing named, or not seen yet when it was noted: nothing says that it has changed)
-        const bool unknown = dear.mStopper.mType == ReliveTypes::eNone || dear.mStopper.mObject == 0;
-        if (dear.mInForce && (unknown || KeyOf(dear.mStopper) == dear.mStopper.mKey))
-        {
-            edges.push_back(dear.mEdge);
-        }
-    }
-    return edges;
-}
-
 static bool SameLines(const Lines& a, const Lines& b)
 {
     return a.size() == b.size() && std::equal(a.begin(), a.end(), b.begin(), [](const Line& l, const Line& m) {
@@ -187,7 +106,7 @@ bool Runner::AnotherWay(const Action& action, const View& view)
         {
             const Bot::NavEdge& edge = view.Map().Edges()[static_cast<std::size_t>(dear.mEdge)];
             const Bot::NavNode& from = view.Map().Nodes()[static_cast<std::size_t>(edge.mFrom)];
-            names += names.size() > kNamesShown ? std::string() : std::string(names.empty() ? "" : ", ") + Bot::EdgeKindName(edge.mKind) + " at " + std::to_string(from.mX) + "," + std::to_string(from.mY);
+            names += names.size() > kNamesShown ? std::string() : std::string(names.empty() ? "" : ", ") + Bot::EdgeKindName(edge.mKind) + " at " + std::to_string(from.mX) + "," + std::to_string(from.mY) + (dear.mStopper.mType == ReliveTypes::eNone ? "" : std::string(" by ") + ReliveTypeName(dear.mStopper.mType));
             dear.mInForce = true;
         }
     }
@@ -220,6 +139,87 @@ bool Runner::AnotherWay(const Action& action, const View& view)
         mNearest.clear();
     }
     return another;
+}
+
+// The other way has failed at every start too. The first one was asked at the first widths only, and what was his end there (a bomb that swings over it) may be gone
+// later: it has its later starts before the never. Once: nothing is dear after that
+bool Runner::TheFirstWayLater(const Action& action, const View& view, s32 from)
+{
+    const Lines before = action.Do(view);
+    for (DearEdge& dear : mDearEdges)
+    {
+        dear.mGoneRound = dear.mGoneRound || dear.mInForce;
+        dear.mInForce = false;
+    }
+    view.SetDearEdges(DearEdges());
+    if (SameLines(before, action.Do(view)))
+    {
+        return false;
+    }
+    mAsk.Log("[core] " + action.Text() + ": the other way fails at every start too: the first one again, with later starts");
+    mStage = from;
+    mVariant = 0;
+    mBadVariants.clear();
+    mAlike = true;
+    mAlikeLater = false;
+    mAlikeHits.clear();
+    mHits.clear();
+    mNearest.clear();
+    return true;
+}
+
+// He walks along a floor and one that hunts there is the end of him at every start: the map's way that is not over that one's floor comes before it is woken, drawn off
+// or gone nearer to (one that is after him follows him: that is another matter). What bars that way may be a thing an action changes (a well that leads elsewhere): then the never is about that
+bool Runner::RoundTheHuntersFloor(const Action& action, const View& view, const Bot::Answer& answer)
+{
+    Place place;
+    const Cell here = view.CellOf(Who::Abe());
+    if (action.WhoDoes().mKind != Who::Kind::eAbe || here < 0 || !action.Destination(place))
+    {
+        return false;
+    }
+    const Lines before = action.Do(view);
+    std::vector<DearEdge> held;
+    for (const Hunter& hunter : view.Hunters())
+    {
+        const auto stop = std::find_if(answer.mStops.begin(), answer.mStops.end(), [&hunter](const Bot::Answer::Stop& s) { return s.mByTlv == hunter.mGuid; });
+        const bool holds = hunter.mCell >= 0 && stop != answer.mStops.end() && !view.IsTrue(Hunts(hunter.mId));
+        for (std::size_t i = 0; holds && i < view.Map().Edges().size(); i++)
+        {
+            const Cell to = view.Map().Edges()[i].mTo;
+            if (view.StretchOf(to) == view.StretchOf(hunter.mCell) && view.ScreenOfCell(to) == view.ScreenOfCell(hunter.mCell))
+            {
+                held.push_back({});
+                held.back().mEdge = static_cast<s32>(i);
+                held.back().mStopper.mType = stop->mBy;
+                held.back().mStopper.mGuid = stop->mById;
+                held.back().mStopper.mTlv = stop->mByTlv;
+                held.back().mStopper.mObject = mAsk.StopperKey(stop->mBy, stop->mById, stop->mByTlv);
+                held.back().mStopper.mKey = KeyOf(held.back().mStopper);
+            }
+        }
+    }
+    if (held.empty())
+    {
+        return false;
+    }
+    std::vector<s32> dear = DearEdges();
+    std::transform(held.begin(), held.end(), std::back_inserter(dear), [](const DearEdge& edge) { return edge.mEdge; });
+    view.SetDearEdges(dear);
+    const bool open = !SameLines(before, action.Do(view));
+    const std::vector<s32> things = view.ThingsBefore(here, view.CellsOf(place));
+    view.SetDearEdges(DearEdges());
+    if (open)
+    {
+        mDearEdges.insert(mDearEdges.end(), held.begin(), held.end());
+        return AnotherWay(action, view);
+    }
+    if (things.empty() || !IsAboutThoseAlone(action, view, things))
+    {
+        return false;
+    }
+    mAsk.Log("[core] " + action.Text() + ": who hunts there holds that floor: first what bars the way round it");
+    return true;
 }
 
 } // namespace BotCore

@@ -14,6 +14,7 @@
 #include "Engine.hpp"
 #include "../relive_lib/GameObjects/Grenade.hpp"
 #include "../relive_lib/GameObjects/GasCountDown.hpp"
+#include "../relive_lib/SerializedObjectData.hpp"
 
 namespace AO {
 
@@ -108,6 +109,26 @@ void GameEnderController::VUpdate()
         default:
             return;
     }
+}
+
+void GameEnderController::VGetSaveState(SerializedObjectData& pSaveBuffer)
+{
+    GameEnderControllerSaveState data = {};
+    data.mTimer = mTimer;
+    data.mEndingIndex = mEndingIndex;
+    data.mStepIndex = mStepIndex;
+    data.mState = mState;
+    pSaveBuffer.Write(data);
+}
+
+void GameEnderController::CreateFromSaveState(SerializedObjectData& pBuffer, ResourceManager& resMan, BaseMap& map)
+{
+    const GameEnderControllerSaveState& state = *pBuffer.ReadTmpPtr<GameEnderControllerSaveState>();
+    GameEnderController* pEnder = relive_new GameEnderController(resMan, map);
+    pEnder->mTimer = state.mTimer;
+    pEnder->mEndingIndex = state.mEndingIndex;
+    pEnder->mStepIndex = state.mStepIndex;
+    pEnder->mState = state.mState;
 }
 
 void GameEnderController::GoTo(const StoryEnding::Step& step, bool first)

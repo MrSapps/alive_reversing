@@ -36,8 +36,7 @@ void Oracle::Begin(BaseMap& map, const Ask& ask)
         mAnswer.mVerdict = Verdict::eNoWay;
         return;
     }
-    const s32 reason = Checkpoint::CantSaveReason(map);
-    if (reason != 0)
+    if (!Checkpoint::CanSave(map) || !Checkpoint::TheDeadAreGone())
     {
         mAnswer.mVerdict = Verdict::eCantAsk;
         mCount.mCantAsk++;

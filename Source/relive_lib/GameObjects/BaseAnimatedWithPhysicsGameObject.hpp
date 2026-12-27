@@ -58,6 +58,7 @@ struct AnimationStateSaveState final : public SaveStateBase
     // How many bees are after it
     u32 mChaseCounter;
     AnimatedObjectSaveState mObject;
+    bool mDead; // (see BaseGameObject::IsSaved; not in a save from before it was kept)
 };
 
 enum class CameraPos : s16;

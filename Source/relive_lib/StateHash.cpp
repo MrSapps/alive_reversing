@@ -579,9 +579,8 @@ StateHash StateHash::Compute(BaseMap& map, bool perPart)
             {
                 for (auto& pTlv : cam->mTlvs.mTlvs)
                 {
-                    // A save keeps the flags of the TLVs with an attribute only: the others are as the path was loaded. A demo spawn
-                    // point and a slurg spawner (the game never makes it) make no object, so nothing reads their flags
-                    if (pTlv->mAttribute == relive::QuiksaveAttribute::eDoNothing_0 || pTlv->mTlvType == ReliveTypes::eDemoSpawnPoint || pTlv->mTlvType == ReliveTypes::eSlurgSpawner)
+                    // A demo spawn point and a slurg spawner (the game never makes it) make no object, so nothing reads their flags
+                    if (pTlv->mTlvType == ReliveTypes::eDemoSpawnPoint || pTlv->mTlvType == ReliveTypes::eSlurgSpawner)
                     {
                         continue;
                     }

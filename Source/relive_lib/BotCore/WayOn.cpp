@@ -5,6 +5,7 @@
 namespace BotCore {
 
 static const std::size_t kGoalsLookedAt = 3; // search: what is wanted next is looked at this far
+static const std::size_t kLookedShown = 400;  // packing: enough of what was asked for the log
 static const s32 kTurnsForAnAsk = 200;       // search: a bound against a Runner that thinks for ever without a question
 
 class WayOn::Port final : public AskPort
@@ -109,6 +110,7 @@ std::shared_ptr<Bot::Ask> WayOn::Next(const Bot::Answer* answer)
         mHarmed = mHarmed || std::any_of(answer->mStops.begin(), answer->mStops.end(), [](const Bot::Answer::Stop& stop) {
                       return stop.mKind == Bot::StopKind::eAbeDead || stop.mKind == Bot::StopKind::eAbeHurt || stop.mKind == Bot::StopKind::eDrivenDead;
                   });
+        mLooked += (mLooked.empty() ? "" : "; ") + mSaid + ": " + std::to_string(answer->mTried.size()) + " tried" + (answer->mStops.empty() ? "" : ", first stop " + std::string(ReliveTypeName(answer->mStops[0].mBy)));
     }
     while (mRunner || Begin(*now))
     {
@@ -129,6 +131,7 @@ std::shared_ptr<Bot::Ask> WayOn::Next(const Bot::Answer* answer)
         mRunner.reset(); // (it is stuck: what is wanted after that)
         mAt++;
     }
+    mPort->Say("[core] no way on from there, " + std::to_string(mAt) + " of " + std::to_string(mWanted.size()) + " goals looked at: " + (mLooked.empty() ? "nothing to ask" : mLooked.substr(0, kLookedShown)));
     return nullptr;
 }
 

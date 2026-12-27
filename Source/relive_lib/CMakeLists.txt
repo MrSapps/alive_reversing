@@ -994,6 +994,7 @@ SET(relive_lib_src
     BotCore/Exoddus/GlukkonPilot.cpp
     BotCore/Exoddus/Fly.cpp
     BotCore/Exoddus/FlyFind.cpp
+    BotCore/Exoddus/LeaveFart.cpp
     BotCore/Exoddus/Drink.cpp
     BotCore/Exoddus/Soothe.cpp
     BotCore/Exoddus/TakeGlukkon.cpp
@@ -1030,6 +1031,7 @@ SET(relive_lib_src
     BotCore/ViewExits.cpp
     BotCore/TalkFacts.cpp
     BotCore/Route.cpp
+    BotCore/LeadsOn.cpp
     BotCore/Maps.cpp
     BotCore/RunnerMoments.cpp
     BotCore/RunnerSame.cpp
@@ -1057,12 +1059,14 @@ SET(relive_lib_src
     BotCore/View.cpp
     BotCore/ViewCells.cpp
     BotCore/ViewWays.cpp
+    BotCore/OwnerFillUp.cpp
     BotCore/OwnerGoals.cpp
     BotCore/Order.cpp
     BotCore/OwnerWorth.cpp
     BotCore/RunnerNearer.cpp
     BotCore/RunnerStops.cpp
     BotCore/RunnerWays.cpp
+    BotCore/RunnerLandings.cpp
     BotCore/RunnerTried.cpp
     BotCore/RunnerAsk.cpp
     BotCore/Widen.cpp

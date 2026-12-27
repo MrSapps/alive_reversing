@@ -209,6 +209,8 @@ void Runner::NoteTheScreenOfItsSlig(const Action& action, const View& view)
     }
 }
 
+static const s32 kOfARow = 2; // search: cells: with no more than one between them he has nowhere to take off from the second
+
 // The mines of a row stop him together: a jump over it is another one when any of them is gone, so those that lie beside one that stopped him are named too
 void Runner::NoteTheRow(const View& view)
 {
@@ -219,7 +221,7 @@ void Runner::NoteTheRow(const View& view)
         for (const FloorMine& other : its == view.FloorMines().end() ? std::vector<FloorMine>() : view.FloorMines())
         {
             const Bot::NavNode& at = nodes[static_cast<std::size_t>(its->mCell)];
-            const bool beside = other.mCell >= 0 && view.StretchOf(other.mCell) == view.StretchOf(its->mCell) && std::abs(nodes[static_cast<std::size_t>(other.mCell)].mX - at.mX) <= Bot::NavGraph::GridStep(at.mHalf);
+            const bool beside = other.mCell >= 0 && view.StretchOf(other.mCell) == view.StretchOf(its->mCell) && std::abs(nodes[static_cast<std::size_t>(other.mCell)].mX - at.mX) <= kOfARow * Bot::NavGraph::GridStep(at.mHalf);
             if (beside && std::none_of(mStoppers.begin(), mStoppers.end(), [&other](const Never::Stopper& s) { return s.mTlv == other.mGuid; }))
             {
                 Never::Stopper stopper;

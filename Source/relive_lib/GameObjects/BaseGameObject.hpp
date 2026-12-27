@@ -98,9 +98,10 @@ public:
     // Sets what the last frame's drawing left on every object that is drawn (see Engine::RunFrame)
     static void MarkDrawnObjects();
 
-    // A link to another object as a save keeps it: its own id (RefreshId). None when the object is gone for good: an id out of the
-    // counter is never given out again (one a TLV made may be made again with its camera, that link is kept)
-    static Guid LinkToSave(const Guid& link);
+    // A link to another object as a save keeps it: its own id, which RefreshId finds it by. None when the object is gone for good: an id out of the
+    // counter is never given out again (one a TLV made may be made again with its camera, that link is kept). Who asks forgets it as well: the world
+    // is then the one its save makes
+    static Guid LinkToSave(Guid& link);
 
     // Looks for the links ResolveLink could not resolve again (their objects are made by the camera), then calls VPostRestoreFromTlv on every object
     static void PostRestoreAllFromTlv();
@@ -161,6 +162,8 @@ public:
     bool GetUpdatable() const { return mUpdatable; }
     void SetUpdatable(bool val) { mUpdatable = val; }
     bool GetDead() const { return mDead; }
+    // A save has it: it lives, or it is dead and still there because something is after it (mChaseCounter), which lets go of it once it sees that
+    bool IsSaved() const { return !mDead || mChaseCounter != 0; }
     void SetDead(bool val) { mDead = val; }
     bool GetDrawable() const { return mDrawable; }
     void SetDrawable(bool val) { mDrawable = val; }

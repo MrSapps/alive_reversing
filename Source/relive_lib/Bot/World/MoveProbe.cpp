@@ -287,7 +287,7 @@ bool MoveProbe::Step(BaseMap& map, bool betweenFrames)
             mPhase = Phase::eKeep;
             break;
         case Phase::eKeep:
-            if (Checkpoint::CanSave(map))
+            if (Checkpoint::CanSave(map) && Checkpoint::TheDeadAreGone())
             {
                 mClean.Save(map);
                 mPhase = Phase::eStand;
