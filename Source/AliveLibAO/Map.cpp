@@ -903,7 +903,7 @@ void Map::FinishPathTransition()
             break;
     }
 
-    // (null when it was deleted while the new path was loading: there is nobody to place there)
+    // (null once it is deleted: then there is nobody to place there)
     if (mAliveObj)
     {
         mAliveObj->VOnPathTransition(

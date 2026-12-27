@@ -216,7 +216,7 @@ public:
     // --- Camera/level transitions ---
 
     s16 SetActiveCameraDelayed(MapDirections direction, BaseAliveGameObject* pObj, s16 swapEffect);
-    // The object is being deleted: a screen change it asked for that has not begun is off
+    // The object is being deleted: the map lets go of it, and a screen change it asked for that has not begun is off
     void ForgetScreenChangeObject(const BaseAliveGameObject* pObj);
     Camera* GetCamera(CameraPos pos);
     Camera* Create_Camera(s16 xpos, s16 ypos, s32 a4);

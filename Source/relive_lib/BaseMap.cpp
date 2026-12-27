@@ -173,11 +173,16 @@ void BaseMap::ForgetScreenChangeObject(const BaseAliveGameObject* pObj)
     }
     mAliveObj = nullptr;
 
-    // A possessed Slig that dies in the frame it leaves the screen gives control back to Abe. When Abe is on the screen
-    // that is shown, SetActiveCam has nothing to change and leaves the Slig's own change pending: the camera stays with Abe.
+    // A possessed Slig that dies in the frame in which it leaves the screen gives control back to Abe. When Abe is on the screen that is
+    // shown SetActiveCam has nothing to change, and the Slig's own change was still to come. The screen stays with Abe.
     if (mCamState == CamChangeStates::eSliceCam_1 && mScreenChangeResume == ScreenChangeResume::eNone)
     {
         mCamState = CamChangeStates::eInactive_0;
+        gMap_bDoPurpleLightEffect = false;
+        // (where it would have gone: LevelChanged() and PathChanged() ask for these)
+        mNextLevel = mCurrentLevel;
+        mNextPath = mCurrentPath;
+        mNextCamera = mCurrentCamera;
     }
 }
 
