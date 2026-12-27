@@ -2,7 +2,6 @@
 
 #include "../Types.hpp"
 #include <string>
-#include "LevelGraph.hpp"
 #include "NavGraph.hpp"
 #include "World.hpp"
 #include "AbeState.hpp"

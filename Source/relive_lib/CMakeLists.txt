@@ -723,17 +723,13 @@ SET(relive_lib_src
     AutomationSpawn.cpp
     SpawnDump.hpp
     SpawnDump.cpp
-    Bot/Bot.hpp
     Bot/Actions/Items/Disarm.hpp
     Bot/World/DirectionalStandSpot.hpp
     Bot/World/WorldView.hpp
     Bot/Actions/Facts.hpp
     Bot/Moves/Hurry.hpp
-    Bot/Actions/Mudokons/Recruit.hpp
-    Bot/Actions/Sligs/FlierBomb.hpp
     Bot/Actions/Sligs/FlierClock.hpp
     Bot/Actions/TaskBase.hpp
-    Bot/Actions/TaskHelpers.hpp
     Bot/Moves/GoTo.hpp
     Bot/Planner/DomainHelpers.hpp
     Bot/Planner/EntityNames.cpp
@@ -818,7 +814,6 @@ SET(relive_lib_src
     Bot/World/Things.cpp
     Bot/BeatWay.hpp
     Bot/OpenPiece.hpp
-    Bot/BotRng.hpp
     Bot/GameView.hpp
     Bot/Goap.hpp
     Bot/Goap.cpp
@@ -950,27 +945,20 @@ SET(relive_lib_src
     BotCore/RunnerAsk.cpp
     BotCore/Widen.cpp
     BotCore/ViewPlaces.cpp
-    Bot/LevelGraph.hpp
-    Bot/LevelGraph.cpp
     Bot/NavGraph.hpp
     Bot/FartFlight.hpp
     Bot/FollowBelow.hpp
     Bot/Pilot.hpp
-    Bot/SligCycle.hpp
     Bot/ZWindow.hpp
     Bot/ZCrossing.hpp
     Bot/BombCycle.hpp
     Bot/BombCycle.cpp
-    Bot/Lookahead.hpp
     Bot/FlierFlight.hpp
     Bot/Pilot.cpp
-    Bot/Effect.hpp
-    Bot/Effect.cpp
     Bot/ThrowArc.hpp
     Bot/ThrowArc.cpp
     LineScript.cpp
     MudokonCounts.cpp
-    Bot/Facts/AbeMoves.hpp
     Bot/World/SligWays.cpp
     BotCore/GamePort.cpp
     WorldStatic.hpp
@@ -1257,7 +1245,6 @@ add_executable(relive_lib_tests
     tests/BotCoreLiveTests.cpp
     tests/BotCoreThrowTests.cpp
     tests/BotSligPilotTests.cpp
-    tests/BotAbeMovesTests.cpp
     tests/BotTestsShared.hpp
     tests/BinaryPathTests.cpp
     tests/GridSnapTests.cpp
@@ -1295,7 +1282,7 @@ target_include_directories(relive_lib_tests PRIVATE
     src
     ${CMAKE_BINARY_DIR}
 )
-target_compile_definitions(relive_lib_tests PRIVATE "RELIVE_ABE_MOVES_DIR=\"${CMAKE_CURRENT_SOURCE_DIR}/tests/abe_moves/\"" "RELIVE_SOUND_GOLD_DIR=\"${CMAKE_CURRENT_SOURCE_DIR}/tests/sound_gold\"" "_CRT_SECURE_NO_WARNINGS" "JSON_DISABLE_ENUM_SERIALIZATION=1" "GLEW_NO_GLU" "GLEW_STATIC" "SPNG_STATIC")
+target_compile_definitions(relive_lib_tests PRIVATE "RELIVE_SOUND_GOLD_DIR=\"${CMAKE_CURRENT_SOURCE_DIR}/tests/sound_gold\"" "_CRT_SECURE_NO_WARNINGS" "JSON_DISABLE_ENUM_SERIALIZATION=1" "GLEW_NO_GLU" "GLEW_STATIC" "SPNG_STATIC")
 target_link_libraries(relive_lib_tests PRIVATE relive_lib relive_ipc googletest SDL3::SDL3)
 add_dependencies(relive_lib_tests UpdateConfigHeader)
 if (MSVC)

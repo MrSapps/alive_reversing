@@ -23,8 +23,8 @@ struct World;
 struct AbeState;
 } // namespace Bot
 
-// The script's bot when the old bot is not built (RELIVE_BOT_OLD=OFF): it reads the world, keeps the map of each path, gives the Oracle its turns and
-// lets the Owner play the paths of the route (Route.hpp). No class Bot: nothing here plays a path that is not on it.
+// The script's bot: it reads the world, keeps the map of each path, gives the Oracle its turns and
+// lets the Owner play the paths of the route (Route.hpp). Nothing here plays a path that is not on it.
 namespace BotCore {
 
 class Owner;

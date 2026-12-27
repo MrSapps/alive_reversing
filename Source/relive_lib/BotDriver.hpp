@@ -8,8 +8,8 @@
 
 class BaseMap;
 
-// What Automation (the script runner) asks of the bot, whichever game's bot it is: Bot::Driver (Oddysee, Bot/BotDriver.cpp) or
-// BotAe::Driver (Exodus, BotAe/BotDriver.cpp). Plain types only: Automation knows nothing of either bot's namespace.
+// What Automation (the script runner) asks of the bot, which is BotCore::Host for both games. Plain types only:
+// Automation knows nothing of the bot's namespace.
 class IBotDriver
 {
 public:
@@ -87,5 +87,5 @@ public:
                           const std::function<std::string(const std::string&)>& loadFile, s32& step, std::string& out, std::string& error) = 0;
 
     static std::unique_ptr<IBotDriver> MakeAo(); // Bot/BotDriver.cpp
-    static std::unique_ptr<IBotDriver> MakeAe(); // BotAe/BotDriver.cpp
+    static std::unique_ptr<IBotDriver> MakeAe(); // BotCore/HostExodus.cpp
 };
