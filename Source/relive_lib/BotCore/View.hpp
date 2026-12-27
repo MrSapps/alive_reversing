@@ -252,6 +252,7 @@ private:
     std::vector<Cell> CellsToThrow(Place place) const;
     void NoteMudokon(const Bot::World& world, const Bot::NavGraph& map, const Bot::Entity& e);
     void NoteSwitches(const Bot::World& world);
+    void NoteOwnSwitches(const Bot::World& world);
     void NoteLever(const Bot::World& world, const Bot::NavGraph& map, const Bot::Entity& e);
     void NoteSteps(const Bot::World& world); // (ViewSingers.cpp)
     void NoteRingTargets(const Bot::World& world);
