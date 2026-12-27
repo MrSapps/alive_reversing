@@ -1122,10 +1122,16 @@ TEST(BotCoreShootBelow, WhoIsInTheWayIsWarned)
     const BotCore::Cell lands = map.NodeAt(550, 260, false);
     const BotCore::Drop drop{map.NodeAt(300, 160, false), false, view.StretchOf(map.NodeAt(300, 160, false)), view.StretchOf(lands), lands};
     const BotCore::Lines lines = BotCore::ShootBelow(5, target, {drop}).Do(view);
-    ASSERT_EQ(lines.size(), 2u);
+    ASSERT_EQ(lines.size(), 3u);
     const auto warns = [](const BotCore::Line& line) { return std::any_of(line.begin(), line.end(), [](const BotCore::Step& step) { return step.mBits == static_cast<u32>(Btn::eSpeak7); }); };
     EXPECT_TRUE(warns(lines[0])); // (to the left, where it is)
     EXPECT_FALSE(warns(lines[1]));
+    // (the last way: warned as the first, and the key is held until the target is dead or the Mudokon gets up: another Slig may stand before it)
+    EXPECT_TRUE(warns(lines[2]));
+    const auto hold = std::find_if(lines[2].begin(), lines[2].end(), [](const BotCore::Step& step) { return !step.mWhile.empty(); });
+    ASSERT_NE(hold, lines[2].end());
+    EXPECT_EQ(hold->mFact, BotCore::Dead(6));
+    EXPECT_EQ(hold->mWhile, (BotCore::Facts{BotCore::Ducks(7)}));
 }
 
 // It is called to the lever and told to wait there; which cell he calls it from is what a no is about
