@@ -206,6 +206,22 @@ public:
     void Motion_24_EndSingleStep();
 
 public:
+    // For the bot: how far it is with being there
+    enum class Presence : u8
+    {
+        eWaits, // for its switch: it is not drawn, and no chant takes it
+        eComes, // its switch has called it
+        eThere,
+        eDies,
+    };
+    Presence WhetherThere() const;
+    // For the bot: how far a jump carries it over a level floor (at full scale)
+    static s32 JumpLength();
+    const Guid& VTlvId() const override
+    {
+        return mTlvId;
+    }
+
     // For the bot: the switch that calls it in again once it is dead (0: none)
     s16 SpawnSwitchId() const
     {

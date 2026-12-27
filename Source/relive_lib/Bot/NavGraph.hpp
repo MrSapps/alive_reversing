@@ -94,6 +94,8 @@ struct NavFeature final
     s32 mD = 0;
     s32 mSwitch = 0;
     bool mStartClosed = false;
+    // A door that takes away what he has on him to throw (Path_Door::mClearThrowables)
+    bool mTakesThrowables = false;
     // A barrier that is a wall while it is shut (a slam door): a rock comes back off it
     bool mSolid = false;
     // A trap door of ones that take turns for good (TrapCycle): a floor some of the time whatever is done, so no switch
@@ -356,6 +358,17 @@ struct NavErrand final
     std::vector<Leg> mLegs;
 };
 
+// What held up a body that flew and is no line of the path (BotCore/Exoddus/FlyerPilot), while the path's gates were as this number of them says
+struct NavAirBar final
+{
+    bool mFart = false; // (a flying Slig is bigger and is stopped by other things)
+    u64 mSwitches = 0;
+    s32 mX1 = 0;
+    s32 mY1 = 0;
+    s32 mX2 = 0;
+    s32 mY2 = 0;
+};
+
 // Where Abe can stand in a path and how he gets from one place to the next. Built from the lines and features alone:
 // it is a guess at what the game allows, which the bot corrects by doing (see Bot::LearnEdge).
 class NavGraph final
@@ -415,6 +428,15 @@ public:
         mErrandsAsked.push_back({beast, switches});
         mErrands.erase(std::remove_if(mErrands.begin(), mErrands.end(), [beast](const NavErrand& e) { return e.mBeast == beast; }), mErrands.end());
         mErrands.insert(mErrands.end(), found.begin(), found.end());
+    }
+    const std::vector<NavAirBar>& AirBars() const { return mAirBars; }
+    void NoteAirBar(const NavAirBar& bar) const
+    {
+        const bool known = std::any_of(mAirBars.begin(), mAirBars.end(), [&bar](const NavAirBar& b) { return b.mFart == bar.mFart && b.mSwitches == bar.mSwitches && b.mX1 == bar.mX1 && b.mY1 == bar.mY1 && b.mX2 == bar.mX2 && b.mY2 == bar.mY2; });
+        if (!known)
+        {
+            mAirBars.push_back(bar);
+        }
     }
     // The rides hold only while the same switches keep their gates shut on the rails: with others they are asked again
     void RidesHoldWhileShut(const std::vector<s32>& switches) const
@@ -517,6 +539,7 @@ private:
     mutable std::map<std::pair<s32, s32>, s32> mOnce;
     mutable std::vector<NavRide> mRides;
     mutable std::vector<NavErrand> mErrands;
+    mutable std::vector<NavAirBar> mAirBars;
     mutable std::vector<std::pair<u32, u64>> mErrandsAsked;
     mutable u32 mErrandsWanted = 0;
     mutable std::vector<s32> mRideGates;

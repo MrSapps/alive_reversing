@@ -64,6 +64,9 @@ class ResourceManager;
 //   expect_objects <type> <count>
 //       Fail unless exactly that many live objects have that type name (as dump_objects shows it,
 //       e.g. eSlamDoor).
+//   expect_object_near <type> <x> <y> <range>
+//       Fail unless a live object with that type name (one that can be stood on or hit: a creature, a lift...) is within range of that
+//       world position on both x and y.
 //   expect_switch <id> <value>
 //       Fail unless that switch has that state.
 //   expect_controlled <type|none>
@@ -304,6 +307,7 @@ private:
     u32 mFrames = 0;
 
     // The current command's progress
+    bool mLoadedInThisTurn = false; // a load came to its end in this turn: no frame has run in the loaded world
     s32 mStep = 0;
     u32 mWaitUntilFrame = 0;
     // bot_wait_leave: the path it began on
@@ -364,6 +368,7 @@ private:
     StateHash mRestoreAtSaved;
     std::string mRestoreAtWhere;
 
+    void TakeBotTurn(BaseMap& map, bool betweenFrames);
     IBotDriver& TheBot();
     std::unique_ptr<IBotDriver> mBot;
     std::string mBotTracePath;

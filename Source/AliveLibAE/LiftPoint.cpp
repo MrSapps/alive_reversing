@@ -631,6 +631,11 @@ void LiftPoint::MoveObjectsOnLift(FP xVelocity)
 
 std::vector<BaseGameObject::NotStateMemory> LiftPoint::VNotStateMemory()
 {
+    if (!mHasPulley)
+    {
+        // The way its wheel would turn is set all the same, and nothing reads it
+        return {{&mLiftWheelAnim.mAnimRes, sizeof(mLiftWheelAnim.mAnimRes)}, {&mPulleyAnim, sizeof(mPulleyAnim)}};
+    }
     // An animation the lift never starts has the number of its resource, made when the object was
     return {{&mLiftWheelAnim.mAnimRes, sizeof(mLiftWheelAnim.mAnimRes)}, {&mPulleyAnim.mAnimRes, sizeof(mPulleyAnim.mAnimRes)}};
 }

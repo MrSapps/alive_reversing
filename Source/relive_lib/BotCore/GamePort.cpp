@@ -115,6 +115,20 @@ u64 GamePort::HunterKey(const Guid& id) const
     return 0;
 }
 
+// Who shot or bombed what he flies, by the game's own mark (BaseAliveGameObject::mHurtBy); null: it is no creature, or gone itself
+static const BaseAliveGameObject* WhoHitTheFlyer()
+{
+    for (s32 i = 0; sControlledCharacter && sControlledCharacter->mHurtBy.mSet && i < gBaseAliveGameObjects->Size(); i++)
+    {
+        const BaseAliveGameObject* pObj = gBaseAliveGameObjects->ItemAt(i);
+        if (pObj && pObj->mBaseGameObjectId == sControlledCharacter->mHurtBy.mId)
+        {
+            return pObj;
+        }
+    }
+    return nullptr;
+}
+
 // Who stands so near a portal that its birds fly off, by the game's own rule (BirdPortal::IsScaredAway); Abe only when nobody else does
 static const BaseAliveGameObject* WhoScares(const PortalSpot& spot, bool half)
 {
@@ -152,6 +166,10 @@ std::function<const BaseAliveGameObject*()> GamePort::WhoBreaks(const Fact& fact
             }
             return nullptr;
         };
+    }
+    if (fact.mKey == FlyerWhole().mKey)
+    {
+        return WhoHitTheFlyer;
     }
     if (KindOf(fact) != FactKind::eBirdsAt)
     {

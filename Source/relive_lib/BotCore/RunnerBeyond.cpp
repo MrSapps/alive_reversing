@@ -1,4 +1,5 @@
 #include "Runner.hpp"
+#include "../Bot/World/GameSide.hpp"
 #include <algorithm>
 
 // What a never of a mine says of the way behind it: a plan that does away with that one mine knows how many are left.
@@ -37,7 +38,7 @@ void Runner::NoteWhatLiesBeyond(const View& view)
     for (Never& never : mNevers)
     {
         const auto of = std::find_if(mOffers.All().begin(), mOffers.All().end(), [&never](const auto& offer) { return offer->Text() == never.mAction; });
-        if (!never.mLookedBeyond && of != mOffers.All().end())
+        if (!never.mLookedBeyond && of != mOffers.All().end() && Bot::GameSide::Now().CountsTheMinesBehind())
         {
             never.mLookedBeyond = true;
             never.mBeyond = Beyond(never, **of, view);

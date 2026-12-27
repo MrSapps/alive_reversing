@@ -13,8 +13,10 @@ std::string FactText(const Fact& fact)
     static const char* const names[] = {"?", "At", "Holds", "Switch", "Answered", "WaitsForAWord", "BirdsAt", "Following", "Rescued", "Dead", "StandsBy", "Changed", "Left", "In", "Calm", "First", "Ducks", "PortalOpen", "Thrown", "RidesWith", "StandsOn", "OnFloorOf", "Through", "WaitsAt", "ComesUpOn", "ComesBy", "WaitsBy", "Hunts", "ChantOver", "HangsBy", "Talk", "Beast"};
     static_assert(sizeof(names) / sizeof(names[0]) == static_cast<std::size_t>(FactKind::eCount), "a fact has no name");
     const u32 kind = static_cast<u32>(KindOf(fact));
-    const std::string name = kind < sizeof(names) / sizeof(names[0]) ? names[kind] : "?";
-    const bool slig = IsOfASlig(fact);
+    std::string name = kind < sizeof(names) / sizeof(names[0]) ? names[kind] : "?";
+    const bool shared = IsOfASlig(fact) && (KindOf(fact) == FactKind::eDucks || KindOf(fact) == FactKind::eThrough); // (two facts of one kind)
+    name = shared ? (KindOf(fact) == FactKind::eDucks ? "AtEase" : "Turned") : name;
+    const bool slig = IsOfASlig(fact) && !shared;
     if (KindOf(fact) == FactKind::eIn)
     {
         Who who;

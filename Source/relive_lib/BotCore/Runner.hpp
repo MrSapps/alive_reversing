@@ -127,6 +127,10 @@ private:
     static bool TurnsASwitch(const Action& action); bool TakesForGood(const Action& action) const; bool IsForGood(const Action& action) const; void OnlyWhileHeld(std::vector<Wanted>& wanted) const;
     static bool Leaves(const Action& action);
     void ChainFailed(const Bot::Answer& then, const View& view, s32 start);
+    void StrikeOutTheFirst(const Action& next, const Bot::Answer& then);
+    void AskAgainWhereItIsDone(const Action& action);
+    void WatchHimDown(Bot::Ask& ask, const View& view, const Action& action, std::size_t variant);
+    bool AnotherTurnsItFirst(const Action& action, const Bot::Answer& then, const View& view);
     static const Bot::Answer* FailedLink(const Bot::Answer& answer);
     static bool ByAHunter(const View& view, const Bot::Answer::Stop& stop);
     static bool ByOneOnItsOwnRound(const View& view, const Bot::Answer& answer);

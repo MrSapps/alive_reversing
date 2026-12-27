@@ -18,6 +18,8 @@ public:
         bool mPlays = false;    // the path is on the route
         std::string mNextLevel; // empty: the same one
         s32 mNextPath = -1;     // -1: not named, or the last
+        std::string mAfterLevel; // where the route goes on from the next one (path -1: not said)
+        s32 mAfterPath = -1;
         u32 mOnlyMud = 0;       // this Mudokon alone and no way out (for measuring one action)
     };
     // The profile's parts, when it has any, else the whole route

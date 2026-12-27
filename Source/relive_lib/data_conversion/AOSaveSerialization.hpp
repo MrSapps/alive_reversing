@@ -299,6 +299,7 @@ inline void to_json(nlohmann::json& j, const SaveData& p)
         {"death_gas_timer", p.mDeathGasTimer},
         {"current_controller_idx", p.mCurrentControllerIdx},
         {"save_buffer", p.field_2B0_pSaveBuffer},
+        {"lift_numbers", p.mLiftNumbers},
     };
     // What the count is of, written when something is carried (a save from before has none: it is the path's)
     if (p.mAbe_ThrowableType != PathThrowable::eNone)
@@ -377,6 +378,7 @@ inline void from_json(const nlohmann::json& j, SaveData& p)
     j.at("death_gas_timer").get_to(p.mDeathGasTimer);
     j.at("current_controller_idx").get_to(p.mCurrentControllerIdx);
     j.at("save_buffer").get_to(p.field_2B0_pSaveBuffer);
+    p.mLiftNumbers = j.value("lift_numbers", std::vector<s16>{});
 }
 
 

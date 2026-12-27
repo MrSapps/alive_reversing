@@ -581,6 +581,10 @@ static bool CheckCommand(const Automation::Command& command, std::string& error)
         return expectArgs(0, "checkpoint");
     }
 
+    if (name == "expect_object_near")
+    {
+        return expectArgs(4, "expect_object_near <type> <x> <y> <range>") && expectNumber(command.mArgs[1], -100000) && expectNumber(command.mArgs[2], -100000) && expectNumber(command.mArgs[3], 0);
+    }
     if (name == "expect_abe_near")
     {
         return expectArgs(3, "expect_abe_near <x> <y> <range>") && expectNumber(command.mArgs[0], -100000) && expectNumber(command.mArgs[1], -100000) && expectNumber(command.mArgs[2], 0);
@@ -957,6 +961,7 @@ Automation::Automation(FileSystem& fs, ResourceManager& resMan, std::vector<Comm
 
 Automation::Result Automation::Update(BaseMap& map, bool betweenFrames)
 {
+    mLoadedInThisTurn = false;
     // A modal (the pause menu, a movie) runs a frame of its own each loop iteration
     const bool frameTick = betweenFrames || map.GetActiveModal() != nullptr;
     // (the frames of the tries the game is asked are not frames of the run: it goes back to where it was after each)
@@ -989,13 +994,7 @@ Automation::Result Automation::Update(BaseMap& map, bool betweenFrames)
     // there would use the next input a frame early)
     if (mBot && !mRestoring)
     {
-        mBot->Turn(map, betweenFrames);
-        gPsxDisplay.mTrying = gPsxDisplay.mSkipDraw && mBot->OracleTrying();
-        static const u32 kLogEvery = 20000; // how often what the log has grown by is written
-        if (!mBotLogPath.empty() && ++mBotLogTurns % kLogEvery == 0)
-        {
-            SaveBotLog();
-        }
+        TakeBotTurn(map, betweenFrames);
     }
 
     if (!mClockStarted)
@@ -1046,6 +1045,17 @@ Automation::Result Automation::Update(BaseMap& map, bool betweenFrames)
     }
     LOG_INFO("[automation] script finished");
     return Result::eQuit;
+}
+
+void Automation::TakeBotTurn(BaseMap& map, bool betweenFrames)
+{
+    mBot->Turn(map, betweenFrames);
+    gPsxDisplay.mTrying = gPsxDisplay.mSkipDraw && mBot->OracleTrying();
+    static const u32 kLogEvery = 20000; // how often what the log has grown by is written
+    if (!mBotLogPath.empty() && ++mBotLogTurns % kLogEvery == 0)
+    {
+        SaveBotLog();
+    }
 }
 
 IBotDriver& Automation::TheBot()
@@ -1688,6 +1698,32 @@ bool Automation::RunCommand(const Command& command, BaseMap& map, bool betweenFr
         return true;
     }
 
+    if (name == "expect_object_near")
+    {
+        std::string found;
+        for (s32 i = 0; i < gBaseAliveGameObjects->Size(); i++)
+        {
+            const BaseAliveGameObject* pObj = gBaseAliveGameObjects->ItemAt(i);
+            if (!pObj)
+            {
+                break;
+            }
+            if (pObj->GetDead() || args[0] != TypeName(pObj->Type()))
+            {
+                continue;
+            }
+            const s32 x = FP_GetExponent(pObj->mXPos);
+            const s32 y = FP_GetExponent(pObj->mYPos);
+            if (std::abs(x - std::stoi(args[1])) <= std::stoi(args[3]) && std::abs(y - std::stoi(args[2])) <= std::stoi(args[3]))
+            {
+                return true;
+            }
+            found += " " + std::to_string(x) + ", " + std::to_string(y) + ";";
+        }
+        Fail(command, "no " + args[0] + " is near " + args[1] + ", " + args[2] + ", they are at:" + (found.empty() ? " (none)" : found));
+        return true;
+    }
+
     if (name == "expect_controlled")
     {
         const std::string type = sControlledCharacter ? TypeName(sControlledCharacter->Type()) : "none";
@@ -2087,7 +2123,14 @@ bool Automation::RunCommand(const Command& command, BaseMap& map, bool betweenFr
 
     if (name == "bot")
     {
-        TheBot().Start(command.mArgs[0]);
+        if (mStep == 0)
+        {
+            TheBot().Start(command.mArgs[0]);
+            // (straight after a load: the world was saved before the bot's turn, so its first one is in this very frame, as in the game that was saved)
+            mStep = mLoadedInThisTurn ? 1 : 0;
+            mStep == 1 ? TakeBotTurn(map, betweenFrames) : void();
+            return mStep == 0;
+        }
         return true;
     }
 
@@ -2389,6 +2432,7 @@ bool Automation::RunCommand(const Command& command, BaseMap& map, bool betweenFr
         if (betweenFrames && !map.mPendingSaveRestore && map.mCamState == BaseMap::CamChangeStates::eInactive_0 && gNumCamSwappers == 0)
         {
             mRestoring = false;
+            mLoadedInThisTurn = true;
             // The restored state itself, before any frame has run
             if (!mHashLogPath.empty())
             {

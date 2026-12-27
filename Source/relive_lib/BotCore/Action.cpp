@@ -17,6 +17,11 @@
 #include "Actions/DropOn.hpp"
 #include "Exoddus/AllOn.hpp"
 #include "Exoddus/BeastErrand.hpp"
+#include "Exoddus/PutAway.hpp"
+#include "Exoddus/SetItOn.hpp"
+#include "Exoddus/DrawOnPlate.hpp"
+#include "Exoddus/StepOn.hpp"
+#include "Exoddus/FedDash.hpp"
 #include "Exoddus/HangAside.hpp"
 #include "Exoddus/DropMud.hpp"
 #include "Exoddus/GoUnseen.hpp"
@@ -25,12 +30,19 @@
 #include "Exoddus/RideTo.hpp"
 #include "Exoddus/TeleportTo.hpp"
 #include "Exoddus/Fly.hpp"
+#include "Exoddus/LeaveFart.hpp"
 #include "Exoddus/Drink.hpp"
 #include "Exoddus/Soothe.hpp"
 #include "Exoddus/Heal.hpp"
 #include "Exoddus/TakeGlukkon.hpp"
 #include "Exoddus/Answer.hpp"
 #include "Exoddus/NakedButton.hpp"
+#include "Exoddus/CallGlukkon.hpp"
+#include "Exoddus/OrderPull.hpp"
+#include "Exoddus/OrderLift.hpp"
+#include "Exoddus/OrderFire.hpp"
+#include "Exoddus/CallHelp.hpp"
+#include "Exoddus/StepOnMine.hpp"
 #include "Actions/RunIn.hpp"
 #include "Actions/Sting.hpp"
 #include "Actions/Defuse.hpp"
@@ -38,6 +50,7 @@
 #include "Actions/BeShrykull.hpp"
 #include "Actions/Bring.hpp"
 #include "Exoddus/Gather.hpp"
+#include "Exoddus/SetToWork.hpp"
 #include "Exoddus/Work.hpp"
 #include "Actions/Rescue.hpp"
 #include "Actions/WaitItOut.hpp"
@@ -123,6 +136,35 @@ std::vector<Bot::Goap::Action> Offers::ForSearch(const View& view, const std::ve
     return out;
 }
 
+// (each of them looks for things that only Exoddus' paths have)
+static void FindInExoddus(const View& view, Offers& offers)
+{
+    Heal::Find(view, offers);
+    AllOn::Find(view, offers);
+    Vanish::Find(view, offers);
+    BeastErrand::Find(view, offers);
+    PutAway::Find(view, offers);
+    SetItOn::Find(view, offers);
+    HangAside::Find(view, offers);
+    GoUnseen::Find(view, offers);
+    RideTo::Find(view, offers);
+    TeleportTo::Find(view, offers);
+    Fly::Find(view, offers);
+    LeaveFart::Find(view, offers);
+    Drink::Find(view, offers);
+    Soothe::Find(view, offers);
+    TakeGlukkon::Find(view, offers);
+    Answer::Find(view, offers);
+    NakedButton::Find(view, offers);
+    CallGlukkon::Find(view, offers);
+    OrderPull::Find(view, offers);
+    OrderLift::Find(view, offers);
+    OrderFire::Find(view, offers);
+    CallHelp::Find(view, offers);
+    StepOnMine::Find(view, offers);
+    LeaveGlukkon::Find(view, offers);
+}
+
 // The table: every kind of action offers itself.
 void FindAll(const View& view, Offers& offers)
 {
@@ -153,20 +195,8 @@ void FindAll(const View& view, Offers& offers)
     Bring::Find(view, offers);
     Gather::Find(view, offers);
     Work::Find(view, offers);
-    AllOn::Find(view, offers);
-    Vanish::Find(view, offers);
-    BeastErrand::Find(view, offers);
-    HangAside::Find(view, offers);
-    GoUnseen::Find(view, offers);
-    RideTo::Find(view, offers);
-    TeleportTo::Find(view, offers);
-    Fly::Find(view, offers);
-    Drink::Find(view, offers);
-    Soothe::Find(view, offers);
-    Heal::Find(view, offers);
-    TakeGlukkon::Find(view, offers);
-    Answer::Find(view, offers);
-    NakedButton::Find(view, offers);
+    SetToWork::Find(view, offers);
+    FindInExoddus(view, offers);
     Exit::Find(view, offers);
     Go::Find(view, offers);
     TakeOver::Find(view, offers);
@@ -177,7 +207,21 @@ void FindAll(const View& view, Offers& offers)
     TakeThrowable::Find(view, offers);
     Throw::Find(view, offers);
     ThrowAway::Find(view, offers);
+    FedDash::Find(view, offers);
+    DrawOnPlate::Find(view, offers);
+    StepOn::Find(view, offers);
     BeShrykull::Find(view, offers);
+}
+
+// It turns the switch of the trap door he stands on: where he comes down is no place he was asked to stay in, the way on from there is asked instead
+bool Action::TakesHisFloorAway(const View& view) const
+{
+    const Cell here = view.CellOf(WhoDoes());
+    const s32 door = here < 0 || static_cast<std::size_t>(here) >= view.Map().Nodes().size() ? -1 : view.Map().Nodes()[static_cast<std::size_t>(here)].mTrapDoor;
+    const Facts changes = Changes();
+    return door >= 0 && std::any_of(changes.begin(), changes.end(), [&](const Fact& change) {
+               return KindOf(change) == FactKind::eSwitch && static_cast<s32>(IdOf(change)) == view.Map().Input().mFeatures[static_cast<std::size_t>(door)].mSwitch;
+           });
 }
 
 } // namespace BotCore

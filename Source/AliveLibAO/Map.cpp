@@ -506,6 +506,7 @@ void Map::ContinueLoadCamera()
     if (!mPendingBlyData.empty())
     {
         RestoreBlyData(mPendingBlyData);
+        RestoreLiftNumbers(mPendingLiftNumbers);
         mPendingBlyData.clear();
     }
 
@@ -1001,8 +1002,9 @@ std::vector<BinaryPath*> Map::PathsInIdOrder()
     return paths;
 }
 
-void Map::PendBlyData(const u8* pSaveData, u32 dataSize)
+void Map::PendBlyData(const u8* pSaveData, u32 dataSize, const std::vector<s16>& liftNumbers)
 {
+    mPendingLiftNumbers = liftNumbers;
     mPendingBlyData.assign(pSaveData, pSaveData + dataSize);
 }
 

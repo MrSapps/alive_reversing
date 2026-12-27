@@ -1,3 +1,4 @@
+#include "../Bot/World/GameSide.hpp"
 #include "View.hpp"
 #include "Line.hpp"
 #include "PortalWay.hpp"
@@ -136,7 +137,7 @@ Facts View::ShutGatesOn(Cell from, const std::vector<Cell>& to) const
     // (the way of one that follows: it walks, falls off a floor's end and rides; it jumps nothing, so no jump over the gate is its way round it)
     const Bot::NavGraph::EdgeCost any = LineCost(false, true);
     const auto follows = [&any](const Bot::NavEdge& edge) {
-        const bool goes = edge.mKind == Bot::EdgeKind::eWalk || edge.mKind == Bot::EdgeKind::eFall || edge.mKind == Bot::EdgeKind::eLift;
+        const bool goes = edge.mKind == Bot::EdgeKind::eWalk || edge.mKind == Bot::EdgeKind::eFall || edge.mKind == Bot::EdgeKind::eLift || (edge.mKind == Bot::EdgeKind::eRoll && !Bot::GameSide::Now().MudokonsStopAtLowCeilings());
         return goes ? any(edge) : kNoLine;
     };
     s32 total = 0;
@@ -172,7 +173,7 @@ std::vector<s32> View::ThingsBefore(Cell from, const std::vector<Cell>& to, bool
         for (const s32 at : edges)
         {
             const Bot::NavEdge& edge = mMap.Edges()[static_cast<std::size_t>(at)];
-            const s32 thing = PortalIsNotThere(edge) ? edge.mFeature : edge.mKind == Bot::EdgeKind::ePortal ? PortalWay::ThingBefore(mMap, edge, mGoneFeatures) : GoesElsewhereNow(edge) ? edge.mWell : DoorIsShut(edge) || GateIsShut(edge, trapDoors) ? edge.mFeature : LiftIsAway(edge) ? (edge.mShaft >= 0 ? edge.mShaft : LiftStopOf(edge)) : -1;
+            const s32 thing = PortalIsNotThere(edge) ? edge.mFeature : edge.mKind == Bot::EdgeKind::ePortal ? PortalWay::ThingBefore(mMap, edge, mGoneFeatures) : GoesElsewhereNow(edge) ? edge.mWell : edge.mKind == Bot::EdgeKind::eDoor && edge.mClear >= 0 && !IsGone(edge.mClear) ? edge.mClear : DoorIsShut(edge) || GateIsShut(edge, trapDoors) ? edge.mFeature : LiftIsAway(edge) ? (edge.mShaft >= 0 ? edge.mShaft : LiftStopOf(edge)) : -1;
             if (thing >= 0)
             {
                 things.push_back(thing);

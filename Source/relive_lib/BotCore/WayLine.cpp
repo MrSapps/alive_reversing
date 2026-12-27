@@ -1,5 +1,6 @@
 #include "Line.hpp"
-#include "IntoWell.hpp"
+#include "Hang.hpp"
+#include "Exoddus/IntoWell.hpp"
 #include "../Bot/World/GameSide.hpp"
 #include <algorithm>
 
@@ -111,6 +112,13 @@ static Cell OutOfATeleporter(const Bot::NavGraph& map, Line& line, const Bot::Na
     return roll.mFrom;
 }
 
+// How he goes down into a roll that begins in that cell: out of a run up to runUp, or from a stand (-1), where down may be the way to climb down
+static void BeginsIn(const Bot::NavGraph& map, Step& roll, Cell from, Cell runUp)
+{
+    roll.mRunUp = runUp;
+    roll.mWalksIn = runUp < 0 && Hang::DownClimbsDown(map, from);
+}
+
 // The edges of one floor in a row are ONE move by the gait, as far as the last of them; the edges of another kind are taken as the map says
 Line WayLine(const Bot::NavGraph& map, const std::vector<s32>& edges, Bot::Gait gait, const std::function<bool(u32)>& isOpen)
 {
@@ -164,7 +172,7 @@ Line WayLine(const Bot::NavGraph& map, const std::vector<s32>& edges, Bot::Gait 
             line.back().mWalksOn = true;
         }
         line.push_back(Step::MoveTo(map.Edges()[static_cast<std::size_t>(last)].mTo, by));
-        line.back().mRunUp = edge.mKind == Bot::EdgeKind::eRoll ? runUp : -1;
+        edge.mKind == Bot::EdgeKind::eRoll ? BeginsIn(map, line.back(), edge.mFrom, runUp) : void();
         runUp = -1, line.back().mRunsOn = gait == Bot::Gait::eRun && by == Bot::Gait::eRoll && RunsOutInto(map, edges, i + 1, edge.mLeft);
         const bool goesOn = i + 1 < edges.size() && !map.Nodes()[static_cast<std::size_t>(map.Edges()[static_cast<std::size_t>(last)].mTo)].mLow;
         if (by == Bot::Gait::eRoll && !line.back().mRunsOn && (edge.mKind == Bot::EdgeKind::eWalk || goesOn))
@@ -198,6 +206,9 @@ std::vector<Bot::LineStep> EdgeSteps(const Bot::NavEdge& edge, const Bot::NavNod
     // where the map puts it, by his pace: once he stands on that floor he walks the rest
     const Bot::LineStep pulledUp = holdUntil(Bot::Btn::eUp, ComesUpOn(edge.mTo));
     const Bot::LineStep standsThere = Bot::LineStep::Until(live(OnFloorOf(edge.mTo)), kUntilCap, FactText(OnFloorOf(edge.mTo)));
+    // (his hands are on a ledge of another floor than the map has him come to: up held brings him on to that one, never here)
+    Bot::LineStep landed = pulledUp;
+    landed.mInVain = [hangs = live(HangsBy(-1)), there = live(HangsBy(edge.mTo))]() { return hangs() && !there(); };
     auto add = [&out](const Bot::Prim& prim) {
         Bot::LineStep step;
         step.mPrim = prim;
@@ -213,7 +224,7 @@ std::vector<Bot::LineStep> EdgeSteps(const Bot::NavEdge& edge, const Bot::NavNod
         case Bot::EdgeKind::eHop:
             add(Bot::Prim::Face(edge.mLeft));
             add(edge.mKind == Bot::EdgeKind::eFall ? Bot::Prim::WalkOff(edge.mLeft) : Bot::Prim::Press(Bot::Btn::eHop));
-            out.push_back(pulledUp);
+            out.push_back(landed);
             out.push_back(standsThere);
             add(Bot::Prim::MoveTo(to.mX, Bot::Gait::eWalk));
             break;
@@ -237,7 +248,7 @@ std::vector<Bot::LineStep> EdgeSteps(const Bot::NavEdge& edge, const Bot::NavNod
             break;
         case Bot::EdgeKind::eRunJump:
             add(RunJumpOf(edge, to.mRide));
-            out.push_back(pulledUp);
+            out.push_back(landed);
             out.push_back(standsThere);
             add(Bot::Prim::MoveTo(to.mX, Bot::Gait::eWalk));
             break;

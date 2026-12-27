@@ -7,14 +7,15 @@
 // May know: the lever, its stand cells and what hangs on its switch (View).
 namespace BotCore {
 
+static const s32 kTimesToBeOff = 2; // search: dearer than to stay by the lock: that is tried first
 static const s32 kTimesForWhatGoes = 4; // search: a mine that goes about is worse than one that lies there: to do away with it (a ring fetched, and the blast) is tried first
 
 class PullLever final : public Action
 {
 public:
     // setsGoing: what it sets going that the ring can blow up; blast: he has the ring and does so in the same breath, when they are far from him (off their screen
-    // they are made anew, and come at him as he comes back)
-    PullLever(Who who, const Lever& lever, const std::vector<RingTarget>& setsGoing = {}, bool blast = false) : mWho(who), mLever(lever), mSetsGoing(setsGoing), mBlast(blast) {}
+    // they are made anew, and come at him as he comes back); leaves: a lock with a Scrab about, which he slaps and is off from as soon as it is broken
+    PullLever(Who who, const Lever& lever, const std::vector<RingTarget>& setsGoing = {}, bool blast = false, bool leaves = false) : mWho(who), mLever(lever), mSetsGoing(setsGoing), mBlast(blast), mLeaves(leaves) {}
     Who WhoDoes() const override
     {
         return mWho;
@@ -36,7 +37,7 @@ public:
     Facts Changes() const override;
     Facts ComesLater() const override; // (the spirit on its way; who comes out through the gate it opens)
     Lines Do(const View& view) const override;
-    s32 Cost(const Bot::NavGraph&) const override { return mSetsGoing.empty() || mBlast ? kRoughCost : kTimesForWhatGoes * kRoughCost; }
+    s32 Cost(const Bot::NavGraph&) const override { return (mSetsGoing.empty() || mBlast ? 1 : kTimesForWhatGoes) * (mLeaves ? kTimesToBeOff : 1) * kRoughCost; }
     std::string Text() const override;
     How DoneBy() const override { return mWho.mKind == Who::Kind::eSlig ? How::eTake : How::eAny; }
     bool MayBeItsEnd() const override { return mLever.mKind == Lever::Kind::eLever; }
@@ -44,8 +45,10 @@ public:
     static void Find(const View& view, Offers& offers); // every lever
 
 private:
+    static const Hunter* ScrabBy(const View& view, Cell cell);
     Cell AwayTo(const View& view) const;
-    Line Slap(const View& view, bool faceLeft) const;
+    Lines Slap(const View& view, bool faceLeft) const;
+    static void FindSlapAndLeave(const View& view, const Lever& lever, Offers& offers);
     Lines RingBells() const;
     Lines SayTheCode(Line line, const Fact& done) const;
     Lines Pull(const View& view) const;
@@ -58,6 +61,7 @@ private:
     Lever mLever;
     std::vector<RingTarget> mSetsGoing;
     bool mBlast;
+    bool mLeaves;
 };
 
 } // namespace BotCore

@@ -2,7 +2,7 @@
 
 #include "Facts.hpp"
 
-// What the game says of the things Abe throws (rocks, grenades, meat), read now from its own objects and counts: the facts Thrown(...) of Facts.hpp.
+// What the game says of the things Abe throws (rocks, grenades, meat, bones), read now from its own objects and counts: the facts Thrown(...) of Facts.hpp.
 // Nothing of a flight is reckoned: whether a throw hits is what the ask finds out.
 // May know: the game's throwables, its count of them (ThrowableArray), Abe's throwing motions (ThrowFacts.cpp only).
 namespace BotCore {
@@ -27,6 +27,8 @@ public:
     // The one to pick up: the first that lies, else the first that is still in the air (null: there is none). None that is eaten: the piece one eats is its own, not every piece while
     // one eats somewhere, for far from him the game lets it stand there in the middle of its meal
     static const Piece* ToPickUp(const std::vector<Piece>& out, const std::vector<Guid>& meals);
+    // That he has some, and how many: what is so no more once they are taken from him
+    static Facts OfWhatHeHas();
     // How many he has on him
     static s32 Carried();
 };

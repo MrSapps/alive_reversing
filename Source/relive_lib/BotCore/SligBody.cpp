@@ -9,12 +9,17 @@ extern s16 gNumCamSwappers; // Engine.cpp
 
 namespace BotCore {
 
+static bool IsABody(const BaseAliveGameObject& object)
+{
+    return object.Type() == ReliveTypes::eSlig || object.Type() == ReliveTypes::eGlukkon;
+}
+
 static BaseAliveGameObject* Find(const Guid& object)
 {
     for (s32 i = 0; gBaseAliveGameObjects && i < gBaseAliveGameObjects->Size(); i++)
     {
         BaseAliveGameObject* pObj = gBaseAliveGameObjects->ItemAt(i);
-        if (pObj && pObj->Type() == ReliveTypes::eSlig && pObj->mBaseGameObjectId == object)
+        if (pObj && IsABody(*pObj) && pObj->mBaseGameObjectId == object)
         {
             return pObj;
         }
@@ -58,6 +63,18 @@ static Bot::Move MoveOf(SligBody::Doing doing)
     }
 }
 
+// (of a Glukkon: GameSide::Held says what it does, by its own motions)
+static Bot::Move MoveOf(Bot::BodyDoing doing)
+{
+    switch (doing)
+    {
+        case Bot::BodyDoing::eStands: return Bot::Move::eIdle;
+        case Bot::BodyDoing::eMoves: return Bot::Move::eWalk;
+        case Bot::BodyDoing::eFalls: return Bot::Move::eAir;
+        default: return Bot::Move::eBusy;
+    }
+}
+
 Bot::AbeState SligBody::Read(BaseMap& map, const Guid& object)
 {
     Bot::AbeState s;
@@ -86,7 +103,7 @@ Bot::AbeState SligBody::Read(BaseMap& map, const Guid& object)
     s.mBoxBottom = box.h;
     s.mMotion = pSlig->VGetMotion(eMotionType::eCurrentMotion);
     s.mAnimFrame = static_cast<s16>(pSlig->GetAnimation().GetCurrentFrame());
-    s.mMove = MoveOf(DoingOf(s.mMotion));
+    s.mMove = pSlig->Type() == ReliveTypes::eSlig ? MoveOf(DoingOf(s.mMotion)) : MoveOf(Bot::GameSide::Now().Held().mDoing);
     s.mHealthFp = pSlig->mHealth.fpValue;
     if (!(pSlig->mHealth > FP_FromInteger(0)))
     {

@@ -29,6 +29,11 @@ void TakeOver::Find(const View& view, Offers& offers)
                     others.push_back(other.mId);
                 }
             }
+            // (nor a Glukkon that is on the screen: the game takes that one before any Slig)
+            for (const Glukkon& glukkon : view.Glukkons().mAll)
+            {
+                others.push_back(glukkon.mId);
+            }
             const bool byALever = std::any_of(view.Levers().begin(), view.Levers().end(), [&slig](const Lever& lever) { return lever.mSwitch == slig.mMadeBy; });
             offers.Add<TakeOver>(slig.mId, slig.StopperKey(), others, byALever ? slig.mMadeBy : 0);
         }

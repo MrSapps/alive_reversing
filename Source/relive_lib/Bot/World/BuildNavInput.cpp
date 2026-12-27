@@ -163,6 +163,7 @@ NavInput GameView::BuildNavInput(BinaryPath& path, s32 level, s32 pathId)
                     f.mB = t.mTargetDoorId;
                     f.mSwitch = t.mSwitchId;
                     f.mStartClosed = t.mStartState == relive::Path_Door::eClosed;
+                    f.mTakesThrowables = t.mClearThrowables;
                     // (AO: a temple's trial and hub doors are gone through at either scale: the game takes the TLV's
                     // rectangle alone (Abe.cpp), and the Paramonian Temple's hub has full-scale doors over its floors of
                     // the background, where Abe is at half scale)

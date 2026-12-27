@@ -19,6 +19,11 @@ namespace AO {
 
 std::vector<BaseGameObject::NotStateMemory> LiftPoint::VNotStateMemory()
 {
+    if (!mHasPulley)
+    {
+        // The way its wheel would turn is set all the same, and nothing reads it
+        return {{&mPulleyAnim, sizeof(mPulleyAnim)}};
+    }
     // The pulley's resource is a number made when it was
     return {{&mPulleyAnim.mAnimRes, sizeof(mPulleyAnim.mAnimRes)}};
 }

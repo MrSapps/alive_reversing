@@ -305,6 +305,12 @@ void Scrab::CreateFromSaveState(SerializedObjectData& pBuffer, ResourceManager& 
     }
 }
 
+std::vector<BaseGameObject::NotStateMemory> Scrab::VNotStateMemory()
+{
+    // The channels its sound plays on
+    return {{&field_160_sfx_bitmask, sizeof(field_160_sfx_bitmask)}};
+}
+
 void Scrab::VGetSaveState(SerializedObjectData& pSaveBuffer)
 {
     // An electrocuted one is saved too: the original left it out, as the electrocution holds a pointer to it
@@ -1544,7 +1550,8 @@ s16 Scrab::Brain_2_Fighting()
                 return Scrab_Brain_0_Patrol::eBrain0_Howling_4;
             }
 
-            if (pTarget->mBrainSubState != Brain_2_Fighting::eBrain2_Running_9 && mNextMotion == eScrabMotions::eNone_m1)
+            // (the one it has beaten may be gone by now)
+            if ((!pTarget || pTarget->mBrainSubState != Brain_2_Fighting::eBrain2_Running_9) && mNextMotion == eScrabMotions::eNone_m1)
             {
                 mBrainSubState = Brain_2_Fighting::eBrain2_InterruptVictoryStates_14;
                 mNextMotion = eScrabMotions::Motion_26_HowlBegin;

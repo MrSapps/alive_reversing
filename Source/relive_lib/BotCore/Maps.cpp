@@ -58,6 +58,19 @@ Bot::NavGraph& Maps::Of(BaseMap& map, s32 level, s32 path, bool saves, const std
     return *mMaps.back().mNav;
 }
 
+std::unique_ptr<Bot::NavGraph> Maps::OfAnother(BaseMap& map, const std::string& level, s32 path)
+{
+    const s32 here = static_cast<s32>(map.mCurrentLevel);
+    BinaryPath* itsPath = level.empty() || level == Bot::GameView::LevelName(here) ? map.GetPathResourceBlockPtr(static_cast<u32>(path)) : nullptr; // (another level's paths are not loaded)
+    if (itsPath == nullptr)
+    {
+        return nullptr;
+    }
+    auto made = std::make_unique<Bot::NavGraph>();
+    made->Build(Bot::GameView::BuildNavInput(*itsPath, here, path));
+    return made;
+}
+
 void Maps::OpenAgain(s32 level, s32 path)
 {
     for (const One& m : mMaps)

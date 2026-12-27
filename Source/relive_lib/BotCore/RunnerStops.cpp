@@ -131,4 +131,29 @@ void Runner::StopLedNowhere(const Action& stop, const View& view, const Bot::Ans
     mReplans--; // (the next cell of the same stop is no new plan: thirty of them left none for what else could be done from here)
 }
 
+static const s32 kOfARow = 2; // search: cells: with no more than one between them he has nowhere to take off from the second
+
+// The mines of a row stop him together: a jump over it is another one when any of them is gone, so those that lie beside one that stopped him are named too
+void Runner::NoteTheRow(const View& view)
+{
+    const std::vector<Bot::NavNode>& nodes = view.Map().Nodes();
+    for (std::size_t i = 0; i < mStoppers.size(); i++)
+    {
+        const auto its = std::find_if(view.FloorMines().begin(), view.FloorMines().end(), [&](const FloorMine& mine) { return mine.mGuid == mStoppers[i].mTlv && mine.mCell >= 0; });
+        for (const FloorMine& other : its == view.FloorMines().end() ? std::vector<FloorMine>() : view.FloorMines())
+        {
+            const Bot::NavNode& at = nodes[static_cast<std::size_t>(its->mCell)];
+            const bool beside = other.mCell >= 0 && view.FloorOf(other.mCell) == view.FloorOf(its->mCell) && std::abs(nodes[static_cast<std::size_t>(other.mCell)].mX - at.mX) <= kOfARow * Bot::NavGraph::GridStep(at.mHalf);
+            if (beside && std::none_of(mStoppers.begin(), mStoppers.end(), [&other](const Never::Stopper& s) { return s.mTlv == other.mGuid; }))
+            {
+                Never::Stopper stopper;
+                stopper.mType = ReliveTypes::eMine;
+                stopper.mGuid = stopper.mTlv = other.mGuid;
+                stopper.mKey = KeyOf(stopper);
+                mStoppers.push_back(stopper);
+            }
+        }
+    }
+}
+
 } // namespace BotCore

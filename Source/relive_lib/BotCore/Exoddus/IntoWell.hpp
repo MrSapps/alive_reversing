@@ -1,6 +1,6 @@
 #pragma once
 
-#include "Line.hpp"
+#include "../Line.hpp"
 
 // Into a well out of a run: he lets the run go a few cells before it, slides, and with up held the well has him as the slide comes over it: no stop, no walk of
 // the last cells. Where the slide did not end in it he walks the rest and goes in from there.

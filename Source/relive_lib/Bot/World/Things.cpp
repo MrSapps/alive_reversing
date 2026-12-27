@@ -488,7 +488,7 @@ void BuildEntities(BinaryPath& path, World& world)
                     e.mState = static_cast<s32>(t.mEmotion);
                     e.mBlind = t.mBlind;
                     e.mSick = t.mEmotion == relive::Path_Mudokon::Mud_TLV_Emotion::eSick;
-                    e.mMood = MoodOfATlv(t.mEmotion);
+                    e.mMood = t.mJob == relive::Path_Mudokon::MudJobs::eAngryWorker ? MudMood::eAngry : MoodOfATlv(t.mEmotion); // (Mudokon's constructor)
                     // (one that pulls the lever by it over and over until told sorry: Mudokon.cpp, Brain_8_AngryWorker)
                     e.mInputs[3] = t.mJob == relive::Path_Mudokon::MudJobs::eAngryWorker ? 1 : 0;
                     // (the switch that makes it angry once it is on, 20 frames on, once only: Mudokon.cpp's angry timer. The
