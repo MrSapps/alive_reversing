@@ -548,6 +548,64 @@ TEST(BotCoreRide, OnFootTwoJumpsAreTwoEdges)
     EXPECT_EQ(jumps, 2);
 }
 
+// Down to the beast with the bees of a lever: he may hop down, which is quicker and ends in a stand, or run off the floor's end and on. With bees by him who stands only struggles
+TEST(BotCoreRide, WithBeesByHimHeRunsOffTheFloor)
+{
+    NavInput in = FloorsWithABeast();
+    in.mLines[0] = Line(250, 160, 400, 160, 0);
+    MadeMove hop;
+    hop.mKind = MadeMove::Kind::eHop;
+    MadeMove off;
+    off.mKind = MadeMove::Kind::eStepOff;
+    NavGraph plain;
+    plain.Build(in);
+    const auto x = [&plain](s32 at, s32 y) { return plain.Nodes()[static_cast<std::size_t>(plain.NodeAt(at, y, false))].mX; };
+    for (MadeMove* move : {&hop, &off})
+    {
+        move->mX = x(390, 160);
+        move->mY = 160;
+        move->mToX = x(465, 260);
+        move->mLandX = move->mToX;
+        move->mToY = move->mLandY = 260;
+    }
+    hop.mTurns = 20;
+    off.mTurns = 37;
+    in.mMade = {hop, off};
+    in.mMeasured = true;
+    NavGraph map;
+    map.Build(in);
+    Entity nest;
+    nest.mKind = EntityKind::eBeeNest;
+    nest.mSwitch = 33;
+    Entity lever;
+    lever.mKind = EntityKind::eLever;
+    lever.mId = 12004;
+    lever.mSwitch = 33;
+    lever.mX1 = 290;
+    lever.mX2 = 310;
+    lever.mY1 = 120;
+    lever.mY2 = 160;
+    Entity honey;
+    honey.mKind = EntityKind::eHoney;
+    honey.mGuid = Guid::FromTlvId(Guid::FromString("{41-0-0-0}"));
+    World world;
+    world.mEntities = {nest, lever, honey};
+    world.mMount = BeastAt(590, 260);
+    world.mMount.mEating = true;
+    const BotCore::View view(world, AbeAt(300, 160), map);
+    BotCore::Offers offers;
+    BotCore::Sting::Find(view, offers);
+    ASSERT_EQ(offers.All().size(), 1u);
+    const BotCore::Lines lines = offers.All()[0]->Do(view);
+    ASSERT_FALSE(lines.empty());
+    const auto kinds = [&map](const BotCore::Line& line, EdgeKind kind) { return std::count_if(line.begin(), line.end(), [&](const BotCore::Step& step) { return step.mKind == BotCore::Step::Kind::eEdge && map.Edges()[static_cast<std::size_t>(step.mEdge)].mKind == kind; }); };
+    EXPECT_EQ(kinds(lines[0], EdgeKind::eHop), 0);
+    EXPECT_EQ(kinds(lines[0], EdgeKind::eFall), 1);
+    // (without bees the hop is his way: it is quicker)
+    const std::vector<s32> way = view.WayEdges(view.CellOf(BotCore::Who::Abe()), map.NodeAt(590, 260, false), true);
+    EXPECT_TRUE(std::any_of(way.begin(), way.end(), [&map](s32 edge) { return map.Edges()[static_cast<std::size_t>(edge)].mKind == EdgeKind::eHop; }));
+}
+
 // A way that would get off the beast and then hop a gap on his own feet rides over it instead: he gets off beyond it
 TEST(BotCoreRide, HeDoesNotGetOffTheBeastToJumpWhatItJumps)
 {

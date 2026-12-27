@@ -12,6 +12,21 @@ Facts Sting::Changes() const
     return changes;
 }
 
+// With bees by him who stands only struggles (Oddysee's Abe::Motion_140_BeesStruggling): a hop, which is from a stand to a stand, is what he does when there is no other way
+static Line WithoutAStop(const View& view, Cell here, Cell to)
+{
+    const std::vector<s32> known = view.DearEdges();
+    std::vector<s32> dear = known;
+    for (std::size_t i = 0; i < view.Map().Edges().size(); i++)
+    {
+        view.Map().Edges()[i].mKind == Bot::EdgeKind::eHop ? dear.push_back(static_cast<s32>(i)) : void();
+    }
+    view.SetDearEdges(dear);
+    const Line way = WayLine(view.Map(), view.WayEdges(here, to, true), Bot::Gait::eRun);
+    view.SetDearEdges(known);
+    return way;
+}
+
 // To the beast, and past it to either end of the floor it stands on: the bees take who is in their way
 Lines Sting::Do(const View& view) const
 {
@@ -35,7 +50,7 @@ Lines Sting::Do(const View& view) const
     Lines lines;
     for (const Cell cell : to)
     {
-        const Line way = WayLine(view.Map(), view.WayEdges(here, cell, true), Bot::Gait::eRun);
+        const Line way = WithoutAStop(view, here, cell);
         for (Line line : way.empty() ? Lines() : PullLever(Who::Abe(), mLever).Do(view))
         {
             line.insert(line.end(), way.begin(), way.end());
