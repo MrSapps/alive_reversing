@@ -20,6 +20,7 @@ root = os.path.abspath(sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.pat
 core = os.path.join(root, 'relive_lib', 'BotCore')
 bad = []
 total = 0
+classes = {} # name -> the file it is a class of: two of one name are one to the linker, and which of their members it keeps is luck
 for dirpath, _, files in os.walk(core):
     for f in files:
         if not f.endswith(('.cpp', '.hpp')):
@@ -30,6 +31,9 @@ for dirpath, _, files in os.walk(core):
         if not rel.startswith('Exoddus' + os.sep):
             total += len(lines)
         for n, l in enumerate(lines, 1):
+            named = re.match(r'(?:class|struct) (\w+)(?: final)?(?: : .*)?$', l) # (at the start of the line: not one inside another class)
+            if named and classes.setdefault(named.group(1), rel) != rel:
+                bad.append('%s:%d a second class %s, %s has one' % (rel, n, named.group(1), classes[named.group(1)]))
             if re.search(PLACES, l.split('//')[0], re.I) and not l.lstrip().startswith(('*', '/*')):
                 bad.append('%s:%d names a place of the game' % (rel, n))
             if re.search(GAME, l.split('//')[0]):

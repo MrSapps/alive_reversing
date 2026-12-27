@@ -28,7 +28,6 @@
 #include "Exoddus/Heal.hpp"
 #include "Exoddus/TakeGlukkon.hpp"
 #include "Exoddus/Answer.hpp"
-#include "Exoddus/Order.hpp"
 #include "Exoddus/NakedButton.hpp"
 #include "Actions/RunIn.hpp"
 #include "Actions/Sting.hpp"
@@ -160,7 +159,6 @@ void FindAll(const View& view, Offers& offers)
     Heal::Find(view, offers);
     TakeGlukkon::Find(view, offers);
     Answer::Find(view, offers);
-    Order::Find(view, offers);
     NakedButton::Find(view, offers);
     Exit::Find(view, offers);
     Go::Find(view, offers);

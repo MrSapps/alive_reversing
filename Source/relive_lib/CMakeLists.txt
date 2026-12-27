@@ -981,7 +981,6 @@ SET(relive_lib_src
     BotCore/Exoddus/Heal.cpp
     BotCore/Exoddus/TakeGlukkon.cpp
     BotCore/Exoddus/Answer.cpp
-    BotCore/Exoddus/Order.cpp
     BotCore/Exoddus/NakedButton.cpp
     BotCore/Actions/ShootBelow.cpp
     BotCore/Actions/EmptyKennel.cpp
