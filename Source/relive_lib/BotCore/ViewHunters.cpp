@@ -158,14 +158,15 @@ void View::NotePlates(const Bot::World& world)
 std::vector<Cell> View::Rests(Cell its, Cell in, bool offItsScreen, std::size_t most) const
 {
     std::map<std::pair<s32, s32>, std::pair<s32, Cell>> nearest; // the stretch of floor and the row of screens (a lift joins the floors it goes to) -> the frames there, the cell
-    for (std::size_t i = 0; in >= 0 && i < mMap.Nodes().size(); i++)
+    const std::vector<s32> framesTo = FramesFrom(in);
+    for (std::size_t i = 0; i < framesTo.size(); i++)
     {
         const Cell cell = static_cast<Cell>(i);
         const Bot::NavNode& node = mMap.Nodes()[i];
         const std::pair<s32, s32> stretch = {FloorOf(cell), node.mY / std::max(1, mMap.Input().mCamH)};
         const bool sameLevel = std::abs(node.mY - mMap.Nodes()[static_cast<std::size_t>(its)].mY) < Bot::NavGraph::GridStep(node.mHalf);
         const bool onIts = offItsScreen && ScreenOfCell(cell) == ScreenOfCell(its);
-        const s32 frames = sameLevel || node.mRide || onIts ? -1 : WalkFrames(in, cell);
+        const s32 frames = sameLevel || node.mRide || onIts ? -1 : framesTo[i];
         if (frames >= 0 && (nearest.count(stretch) == 0 || frames < nearest[stretch].first))
         {
             nearest[stretch] = {frames, cell};
