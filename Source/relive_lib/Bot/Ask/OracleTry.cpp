@@ -255,7 +255,7 @@ bool Oracle::LineTurn(BaseMap& map, const AbeState& abe, u32& bits)
         {
             mChain.mCheckpoint.Save(map);
             mChain.mStart = mTry.mStart;
-            mChain.mParts = StateHash::Compute(map, NamesDifferences()); // (once for every start: the parts, which name a difference, are the base's and the line's end's)
+            mChain.mParts = StateHash::Compute(map, true); // (a restore that is not exact ends the run: what differs is named then, and without the parts everything seemed to)
             mChain.mHash = mChain.mParts.mTotalNoAnimOrder;
         }
         mChain.mAsIf = stands && mChain.mStart == mTry.mStart ? mTry.mStart : mChain.mAsIf;
