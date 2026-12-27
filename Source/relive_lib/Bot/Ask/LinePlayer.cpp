@@ -62,7 +62,7 @@ bool LinePlayer::NextCommand(u32& bits)
             mStarted = false;
             return true;
         }
-        if (!mTimedOut && mTurn >= mHoldEnd)
+        if (!mTimedOut && (mTurn >= mHoldEnd || (step.mInVain && step.mInVain())))
         {
             mTimedOut = true;
             mTimedOutFact = step.mUntilName;

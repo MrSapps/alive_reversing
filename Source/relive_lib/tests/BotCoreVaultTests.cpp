@@ -559,6 +559,38 @@ TEST(BotCoreVault, ASlideThatEndsBesideTheWellIsWalkedToItsEnd)
     }
 }
 
+// Off the end of a floor he may catch a ledge that is not the one the map has him come to: up held then brings him on to that one, and on he jumps, up held, until he is
+// dead. The wait ends as soon as his hands are on it, alive, and the map learns the ledge from that. By a ledge of the right floor he is waited for
+TEST(BotCoreVault, TheWaitToLandEndsAtOnceWhenHeHangsFromAnotherLedge)
+{
+    for (const EdgeKind kind : {EdgeKind::eHop, EdgeKind::eFall, EdgeKind::eRunJump, EdgeKind::eHoistUp})
+    {
+        NavEdge edge;
+        edge.mKind = kind;
+        edge.mTo = 5;
+        for (const bool there : {false, true})
+        {
+            const std::vector<LineStep> steps = BotCore::EdgeSteps(edge, NavNode(), [there](const BotCore::Fact& fact) {
+                const bool hangs = fact == BotCore::HangsBy(-1) || (fact == BotCore::HangsBy(5) && there);
+                return std::function<bool()>([hangs]() { return hangs; });
+            });
+            const auto up = std::find_if(steps.begin(), steps.end(), [](const LineStep& step) { return step.mUntilBits == static_cast<u32>(Btn::eUp); });
+            ASSERT_NE(up, steps.end());
+            LinePlayer player;
+            player.Begin({*up});
+            s32 turns = 0;
+            for (u32 bits = 0; turns < 40 && !player.TimedOut(); turns++)
+            {
+                player.Turn(HeStandsAt(100), bits);
+            }
+            const bool inVain = !there && kind != EdgeKind::eHoistUp;
+            EXPECT_EQ(player.TimedOut(), inVain) << static_cast<s32>(kind) << there;
+            EXPECT_TRUE(!inVain || turns <= 2) << turns;
+            EXPECT_TRUE(!inVain || player.TimedOutFact() == BotCore::FactText(BotCore::ComesUpOn(5)));
+        }
+    }
+}
+
 // The last lock is slapped with a Scrab on his floor: he waits for the door on another floor, or here where nobody is about
 TEST(BotCoreVault, WithAHunterAboutHeWaitsForTheDoorOnAnotherFloor)
 {

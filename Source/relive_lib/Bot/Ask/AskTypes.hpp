@@ -59,6 +59,7 @@ struct LineStep final
     Prim mPrim;
     bool mHold = false;
     std::function<bool()> mUntil;
+    std::function<bool()> mInVain; // (of a wait) it can not come true any more: the try ends there, as if the wait had run out
     s32 mUntilMax = 0;
     u32 mUntilBits = 0;
     std::string mUntilName;

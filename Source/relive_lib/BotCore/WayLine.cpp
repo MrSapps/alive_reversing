@@ -201,6 +201,9 @@ std::vector<Bot::LineStep> EdgeSteps(const Bot::NavEdge& edge, const Bot::NavNod
     // where the map puts it, by his pace: once he stands on that floor he walks the rest
     const Bot::LineStep pulledUp = holdUntil(Bot::Btn::eUp, ComesUpOn(edge.mTo));
     const Bot::LineStep standsThere = Bot::LineStep::Until(live(OnFloorOf(edge.mTo)), kUntilCap, FactText(OnFloorOf(edge.mTo)));
+    // (his hands are on a ledge of another floor than the map has him come to: up held brings him on to that one, never here)
+    Bot::LineStep landed = pulledUp;
+    landed.mInVain = [hangs = live(HangsBy(-1)), there = live(HangsBy(edge.mTo))]() { return hangs() && !there(); };
     auto add = [&out](const Bot::Prim& prim) {
         Bot::LineStep step;
         step.mPrim = prim;
@@ -216,7 +219,7 @@ std::vector<Bot::LineStep> EdgeSteps(const Bot::NavEdge& edge, const Bot::NavNod
         case Bot::EdgeKind::eHop:
             add(Bot::Prim::Face(edge.mLeft));
             add(edge.mKind == Bot::EdgeKind::eFall ? Bot::Prim::WalkOff(edge.mLeft) : Bot::Prim::Press(Bot::Btn::eHop));
-            out.push_back(pulledUp);
+            out.push_back(landed);
             out.push_back(standsThere);
             add(Bot::Prim::MoveTo(to.mX, Bot::Gait::eWalk));
             break;
@@ -240,7 +243,7 @@ std::vector<Bot::LineStep> EdgeSteps(const Bot::NavEdge& edge, const Bot::NavNod
             break;
         case Bot::EdgeKind::eRunJump:
             add(RunJumpOf(edge, to.mRide));
-            out.push_back(pulledUp);
+            out.push_back(landed);
             out.push_back(standsThere);
             add(Bot::Prim::MoveTo(to.mX, Bot::Gait::eWalk));
             break;
