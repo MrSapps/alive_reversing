@@ -81,9 +81,14 @@ enum class OfTheBeast : u8
     eIn,
     eCame,
     eRidesStill,
-    eEats = eRidesStill + 5, // packing: behind the facts that are packed after eRidesStill (HoldsBeast and so on)
+    eHeld,
+    eReaches,
+    eHeReaches,
+    eHeStands,
+    eEats,
     eFreed,
     eStays,
+    eCharged,
 };
 // How far a talk is with a sentry, a Mudokon that sings or a door's lock, read from the game now (TalkFacts)
 enum class Talking : u8
@@ -221,12 +226,12 @@ inline Fact RidesStillAt(s32 x, s32 y)
     return {RidesStill().mKey, 2 + y * 65536 + x}; // packing
 }
 // He has taken over that Paramite or Scrab, and it is up to a key (it stands); 0: he holds none, he is himself again
-inline Fact HoldsBeast(u32 hunterId) { return {RidesStill().mKey + 1, static_cast<s32>(hunterId)}; }
-inline Fact HeReaches(s32 x, bool left) { return {RidesStill().mKey + 3, x * 2 + (left ? 1 : 0)}; } // packing: Abe himself has come to x, going that way
-inline Fact HeStands() { return {RidesStill().mKey + 4, 1}; } // packing: Abe himself is idle, he neither walks nor slides
-inline Fact BeastIsCharged() { return {RidesStill().mKey + 5, 1}; } // packing: the Scrab he holds has howled, and its next attack is the spin
+inline Fact HoldsBeast(u32 hunterId) { return OfBeast(OfTheBeast::eHeld, static_cast<s32>(hunterId)); }
+inline Fact HeReaches(s32 x, bool left) { return OfBeast(OfTheBeast::eHeReaches, x * 2 + (left ? 1 : 0)); } // packing: Abe himself has come to x, going that way
+inline Fact HeStands() { return OfBeast(OfTheBeast::eHeStands); } // packing: Abe himself is idle, he neither walks nor slides
+inline Fact BeastIsCharged() { return OfBeast(OfTheBeast::eCharged); } // packing: the Scrab he holds has howled, and its next attack is the spin
 // The one he holds has come to x, going that way
-inline Fact BeastReaches(s32 x, bool left) { return {RidesStill().mKey + 2, x * 2 + (left ? 1 : 0)}; } // packing
+inline Fact BeastReaches(s32 x, bool left) { return OfBeast(OfTheBeast::eReaches, x * 2 + (left ? 1 : 0)); } // packing
 Fact Through(u32 leverId);               // Abe stands on the floor under the trap door that lever opens
 Fact Turned(u32 wheelId, bool yes = true); // a Mudokon turns that wheel now
 Fact ComesBy(u32 mudId, u32 leverId);   // the Mudokon has come to that lever and waits for a word
