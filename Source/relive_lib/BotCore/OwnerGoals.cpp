@@ -116,6 +116,16 @@ bool Owner::ChooseGoal(const View& view)
     return true;
 }
 
+// Which of the ways out comes first: while the beast he rides lives in this path, one that he takes on it. Left behind it is gone, and what the next path has for
+// it he can not know. (The same way on foot is another of them: it is tried when he can not get out on the beast)
+std::size_t Owner::FirstOf(const View& view, const std::vector<s32>& exits)
+{
+    const std::vector<Bot::NavExit>& ways = view.Map().Exits();
+    const auto ridden = [&](s32 exit) { return ways[static_cast<std::size_t>(exit)].mNode >= 0 && view.Map().Nodes()[static_cast<std::size_t>(ways[static_cast<std::size_t>(exit)].mNode)].mRide; };
+    const auto first = view.IsTrue(BeastCame()) ? std::find_if(exits.begin(), exits.end(), ridden) : exits.end();
+    return first == exits.end() ? 0 : static_cast<std::size_t>(first - exits.begin());
+}
+
 // The way out, the next of them that has not failed. False when there is none left
 bool Owner::NextExit(const View& view)
 {
@@ -128,9 +138,10 @@ bool Owner::NextExit(const View& view)
         mPort.Log("[core] on to the next path: " + std::to_string(mParked.size()) + " goals stay parked, " + std::to_string(Wanted(view).size()) + " Mudokons stay behind");
     }
     mExitGoal = true;
-    mExit = mExits.front();
+    const std::size_t first = FirstOf(view, mExits);
+    mExit = mExits[first];
     Begin(view, Left(mExit), mFind, false);
-    mExits.erase(mExits.begin());
+    mExits.erase(mExits.begin() + static_cast<std::ptrdiff_t>(first));
     return true;
 }
 

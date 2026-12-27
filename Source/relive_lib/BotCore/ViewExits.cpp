@@ -7,7 +7,8 @@ namespace BotCore {
 
 // Where he stands to leave: at a door its own cell. An exit that is walked through takes him while he is still walking to a cell inside it, so nobody ever
 // stands there: it is the nearest cell on each side of it, on its floor (its own cell if the floor has no other)
-static std::vector<Cell> ExitCells(const Bot::NavGraph& map, std::size_t index)
+// (one that is ridden through too the map has again for the riding cells: each is a way out of its own, Owner::FirstOf)
+std::vector<Cell> CellsOfAnExit(const Bot::NavGraph& map, std::size_t index)
 {
     const Bot::NavExit& exit = map.Exits()[index];
     const Bot::NavFeature& way = map.Input().mFeatures[static_cast<std::size_t>(exit.mFeature)];
@@ -48,23 +49,6 @@ static std::vector<Cell> ExitCells(const Bot::NavGraph& map, std::size_t index)
         }
     }
     return cells.empty() ? std::vector<Cell>{exit.mNode} : cells;
-}
-
-// An exit that is walked through is ridden through too (the map has it again for the riding cells): its place is both, and the beast comes along
-std::vector<Cell> CellsOfAnExit(const Bot::NavGraph& map, std::size_t index)
-{
-    const Bot::NavExit& exit = map.Exits()[index];
-    std::vector<Cell> cells = ExitCells(map, index);
-    for (std::size_t i = 0; i < map.Exits().size(); i++)
-    {
-        const Bot::NavExit& other = map.Exits()[i];
-        if (other.mFeature == exit.mFeature && other.mNode >= 0 && other.mNode != exit.mNode && map.Nodes()[static_cast<std::size_t>(other.mNode)].mRide)
-        {
-            const std::vector<Cell> ridden = ExitCells(map, i);
-            cells.insert(cells.end(), ridden.begin(), ridden.end());
-        }
-    }
-    return cells;
 }
 
 // A well that leads there only with its switch the other way

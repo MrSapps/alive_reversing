@@ -1,6 +1,7 @@
 #include "BotTestsShared.hpp"
 #include "BotCore/Actions/Go.hpp"
 #include "BotCore/Line.hpp"
+#include "BotCore/Owner.hpp"
 #include "BotCore/Ride.hpp"
 #include "BotCore/View.hpp"
 #include "Bot/World.hpp"
@@ -302,18 +303,31 @@ TEST(BotCoreRide, HeLeavesAPathOnTheBeast)
     NavGraph map;
     map.Build(in);
     ASSERT_FALSE(map.Exits().empty());
-    const BotCore::Go go(BotCore::Who::Abe(), {BotCore::PlaceKind::eExit, 0});
+    // (it is two ways out: the one of who rides is asked first while the beast lives here, and the other when that one fails)
+    std::vector<s32> exits;
+    for (std::size_t i = 0; i < map.Exits().size(); i++)
+    {
+        exits.push_back(static_cast<s32>(i));
+    }
+    ASSERT_EQ(exits.size(), 2u);
     World world;
     world.mMount = BeastAt(500, 260);
     const BotCore::View with(world, AbeAt(300, 260), map);
+    const std::size_t first = BotCore::Owner::FirstOf(with, exits);
+    const BotCore::Go go(BotCore::Who::Abe(), {BotCore::PlaceKind::eExit, static_cast<u32>(first)});
     const BotCore::Cell ridden = go.EndCell(with, 0);
     ASSERT_GE(ridden, 0);
     EXPECT_TRUE(map.Nodes()[static_cast<std::size_t>(ridden)].mRide);
     const World nobody;
     const BotCore::View without(nobody, AbeAt(300, 260), map);
-    const BotCore::Cell walked = go.EndCell(without, 0);
-    ASSERT_GE(walked, 0);
-    EXPECT_FALSE(map.Nodes()[static_cast<std::size_t>(walked)].mRide);
+    EXPECT_EQ(BotCore::Owner::FirstOf(without, exits), 0u);
+    const BotCore::Go onFoot(BotCore::Who::Abe(), {BotCore::PlaceKind::eExit, static_cast<u32>(1 - first)});
+    for (const BotCore::View* view : {&without, &with})
+    {
+        const BotCore::Cell walked = onFoot.EndCell(*view, 0);
+        ASSERT_GE(walked, 0);
+        EXPECT_FALSE(map.Nodes()[static_cast<std::size_t>(walked)].mRide);
+    }
 }
 
 // Two running jumps the map has as one are one run: the second take-off goes into the jump's keys

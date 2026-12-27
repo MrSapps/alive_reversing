@@ -97,6 +97,8 @@ public:
     // A goal to do with a held Slig before it is let go (found from the nevers' stoppers; a test may name it)
     void AddWorth(const Fact& fact);
     static Facts OnTheWayTo(const View& view, Place place);
+    // The place in that list of the way out that comes first (public for the unit tests)
+    static std::size_t FirstOf(const View& view, const std::vector<s32>& exits);
 private:
     void LookAtHeld(const View& view);
     void NoteWorthOnTheWay(const View& view);
