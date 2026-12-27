@@ -16,6 +16,7 @@
 #include "Exoddus/AllOn.hpp"
 #include "Exoddus/BeastErrand.hpp"
 #include "Exoddus/PutAway.hpp"
+#include "Exoddus/SetItOn.hpp"
 #include "Exoddus/DrawOnPlate.hpp"
 #include "Exoddus/StepOn.hpp"
 #include "Exoddus/FedDash.hpp"
@@ -137,6 +138,7 @@ static void FindInExoddus(const View& view, Offers& offers)
     Vanish::Find(view, offers);
     BeastErrand::Find(view, offers);
     PutAway::Find(view, offers);
+    SetItOn::Find(view, offers);
     HangAside::Find(view, offers);
     GoUnseen::Find(view, offers);
     RideTo::Find(view, offers);

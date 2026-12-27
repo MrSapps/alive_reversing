@@ -96,7 +96,7 @@ void AeSide::ReadTheBeasts(Reading& reading)
         }
         if (e && type != ReliveTypes::eFleech && sControlledCharacter == pObj)
         {
-            world.mHeldBeast = {e->mId, FP_GetExponent(pObj->mXPos), FP_GetExponent(pObj->mYPos), BeastTakesAKey(*pObj)};
+            world.mHeldBeast = {e->mId, FP_GetExponent(pObj->mXPos), FP_GetExponent(pObj->mYPos), BeastTakesAKey(*pObj), type == ReliveTypes::eScrab && static_cast<::Scrab&>(*pObj).IsCharged()};
         }
         if (type == ReliveTypes::eScrab)
         {

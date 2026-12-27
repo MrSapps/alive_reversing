@@ -3,6 +3,7 @@
 #include "BotCore/Exoddus/BeastSurvey.hpp"
 #include "BotCore/Exoddus/HangAside.hpp"
 #include "BotCore/Exoddus/PutAway.hpp"
+#include "BotCore/Exoddus/SetItOn.hpp"
 #include "BotCore/View.hpp"
 #include "Bot/World.hpp"
 #include <algorithm>
@@ -213,6 +214,99 @@ TEST(BotCoreBeast, AScrabIsWalkedToOneSideOfAGateAndShutInThere)
     above.mEntities[0].mY1 -= 100;
     above.mEntities[0].mY2 -= 100;
     EXPECT_EQ(offered(above), 0u);
+}
+
+// Two Fleeches on a Scrab's floor behind a gate (Mudanchee's vault, path 4): he takes it over, has it howl and go through them in a spin, or run or walk in to the one or the other and
+// stamp until both are dead. The gate has to be open. One at half size at the back is not reached, nor is one on another floor; and no offer where no beast is taken over
+TEST(BotCoreBeast, AScrabIsSetOnTheFleechesOfItsFloor)
+{
+    NavInput in = AFloorWithAWeb();
+    in.mLines.push_back(Line(250, 160, 400, 160, 0));
+    NavFeature gate = Feature(FeatureKind::eBarrier, 400, 230, 424, 260);
+    gate.mSwitch = 161;
+    gate.mSolid = true;
+    gate.mStartClosed = true;
+    in.mFeatures.push_back(gate);
+    NavGraph map;
+    map.Build(in);
+    World world;
+    world.mBeastsAreTaken = true;
+    Entity scrab = MakeEntity(EntityKind::eScrab, 7, 540, 220, 560, 260);
+    Entity far = MakeEntity(EntityKind::eFleech, 8, 290, 240, 310, 260);
+    Entity near = MakeEntity(EntityKind::eFleech, 9, 340, 240, 360, 260);
+    Entity above = MakeEntity(EntityKind::eFleech, 10, 340, 140, 360, 160);
+    for (Entity* e : {&scrab, &far, &near, &above})
+    {
+        e->mGuid = Guid::NewGuid();
+    }
+    world.mEntities = {scrab, near, far, above};
+    AbeState abe;
+    abe.mValid = true;
+    abe.mOnGround = true;
+    abe.mMove = Move::eIdle;
+    abe.mPath = 1;
+    abe.mX = 465;
+    abe.mY = 260;
+    const BotCore::View view(world, abe, map);
+    BotCore::Offers offers;
+    BotCore::SetItOn::Find(view, offers);
+    ASSERT_EQ(offers.All().size(), 1u);
+    const BotCore::Action& kill = *offers.All()[0];
+    EXPECT_EQ(kill.Text(), "Have hunter#7 kill #8 #9");
+    World passed = world; // (they have gone past each other: it is the same action)
+    std::swap(passed.mEntities[1].mX1, passed.mEntities[2].mX1);
+    std::swap(passed.mEntities[1].mX2, passed.mEntities[2].mX2);
+    BotCore::Offers same;
+    BotCore::SetItOn::Find(BotCore::View(passed, abe, map), same);
+    ASSERT_EQ(same.All().size(), 1u);
+    EXPECT_EQ(same.All()[0]->Text(), kill.Text());
+    const auto has = [](const BotCore::Facts& facts, const BotCore::Fact& fact) { return std::find(facts.begin(), facts.end(), fact) != facts.end(); };
+    EXPECT_TRUE(has(kill.Needs(), BotCore::SwitchIs(161, 1)));
+    EXPECT_TRUE(has(kill.Needs(), BotCore::In(BotCore::Who::Abe(), {BotCore::PlaceKind::eSligScreen, 7})));
+    for (const Entity& prey : {far, near})
+    {
+        EXPECT_TRUE(has(kill.Changes(), BotCore::Dead(prey.mId)));
+        EXPECT_TRUE(has(kill.Changes(), BotCore::Changed(BotCore::NumberOfGuid(prey.mGuid))));
+    }
+    EXPECT_FALSE(has(kill.Changes(), BotCore::Dead(10)));
+    EXPECT_TRUE(has(kill.Changes(), BotCore::Fact{BotCore::CanVanish().mKey, 0}));
+    const BotCore::Lines lines = kill.Do(view);
+    ASSERT_EQ(lines.size(), 6u); // (two spins, then to each of the two by a run and by a walk)
+    for (std::size_t i = 0; i < lines.size(); i++)
+    {
+        const bool spins = i < 2;
+        const std::size_t goes = spins ? 4 : 1;
+        ASSERT_EQ(lines[i].size(), goes + 6) << i;
+        EXPECT_EQ(lines[i][0].mBits, Btn::eChant);
+        EXPECT_EQ(lines[i][goes].mBits, i < 4 ? Btn::eLeft | Btn::eRun : static_cast<u32>(Btn::eLeft)) << i;
+        EXPECT_EQ(lines[i][goes + 1].mBits, spins ? Btn::eLeft | Btn::eRun | Btn::eAction : static_cast<u32>(Btn::eAction)) << i;
+        EXPECT_EQ(lines[i][goes + 1].mFact, BotCore::Dead(8));
+        EXPECT_EQ(lines[i][goes + 2].mFact, BotCore::Dead(9));
+    }
+    EXPECT_EQ(lines[0][1].mBits, Btn::eSpeak1);
+    EXPECT_EQ(lines[0][2].mFact, BotCore::BeastIsCharged());
+    EXPECT_LT(lines[2][1].mFact.mValue, lines[3][1].mFact.mValue); // (the farther one first)
+    EXPECT_LT(lines[0][4].mFact.mValue, lines[1][4].mFact.mValue); // (the spin from nearer first)
+    EXPECT_GT(lines[0][4].mFact.mValue, lines[3][1].mFact.mValue); // (before the nearest of them)
+    // (the charge is the game's own flag, on the one he holds)
+    World held = world;
+    held.mHeldBeast = {7, 550, 260, true, false};
+    EXPECT_FALSE(BotCore::View::Live(held, abe, map, BotCore::BeastIsCharged()));
+    held.mHeldBeast.mCharged = true;
+    EXPECT_TRUE(BotCore::View::Live(held, abe, map, BotCore::BeastIsCharged()));
+    // (the game's turn knows a dead Fleech)
+    EXPECT_FALSE(BotCore::View::Live(world, abe, map, BotCore::Dead(8)));
+    World after = world;
+    after.mEntities[2].mGone = true;
+    EXPECT_TRUE(BotCore::View::Live(after, abe, map, BotCore::Dead(8)));
+    BotCore::Offers left;
+    BotCore::SetItOn::Find(BotCore::View(after, abe, map), left);
+    ASSERT_EQ(left.All().size(), 1u);
+    EXPECT_EQ(left.All()[0]->Text(), "Have hunter#7 kill #9");
+    world.mBeastsAreTaken = false;
+    BotCore::Offers none;
+    BotCore::SetItOn::Find(BotCore::View(world, abe, map), none);
+    EXPECT_TRUE(none.All().empty());
 }
 
 // Two floors, a Scrab on the upper one, he on the lower: he hangs from the ledge at its end until it is below

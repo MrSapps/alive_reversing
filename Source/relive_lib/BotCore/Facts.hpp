@@ -206,6 +206,7 @@ inline Fact RidesStillAt(s32 x, s32 y)
 inline Fact HoldsBeast(u32 hunterId) { return {RidesStill().mKey + 1, static_cast<s32>(hunterId)}; }
 inline Fact HeReaches(s32 x, bool left) { return {RidesStill().mKey + 3, x * 2 + (left ? 1 : 0)}; } // packing: Abe himself has come to x, going that way
 inline Fact HeStands() { return {RidesStill().mKey + 4, 1}; } // packing: Abe himself is idle, he neither walks nor slides
+inline Fact BeastIsCharged() { return {RidesStill().mKey + 5, 1}; } // packing: the Scrab he holds has howled, and its next attack is the spin
 // The one he holds has come to x, going that way
 inline Fact BeastReaches(s32 x, bool left) { return {RidesStill().mKey + 2, x * 2 + (left ? 1 : 0)}; } // packing
 Fact Through(u32 leverId);               // Abe stands on the floor under the trap door that lever opens

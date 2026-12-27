@@ -776,6 +776,7 @@ struct World final
         s32 mX = 0;
         s32 mY = 0;
         bool mStands = false;
+        bool mCharged = false; // (a Scrab) it has howled, and its next attack is the spin: the game's own flag
     };
     HeldBeast mHeldBeast;
     bool mBeastsAreTaken = false; // a chant takes a Scrab or a Paramite over (in Exoddus)
