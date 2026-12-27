@@ -89,6 +89,7 @@ enum class OfTheBeast : u8
     eFreed,
     eStays,
     eCharged,
+    eLives,
 };
 // How far a talk is with a sentry, a Mudokon that sings or a door's lock, read from the game now (TalkFacts)
 enum class Talking : u8
@@ -215,6 +216,7 @@ Fact OnFloorOf(Cell cell);                // Abe stands on the stretch of floor 
 Fact OfBeast(OfTheBeast what, s32 value = 1);
 inline Fact BeastBy() { return OfBeast(OfTheBeast::eBy); }                      // the beast stands still on his screen: it hears a word
 inline Fact BeastCame() { return OfBeast(OfTheBeast::eCame); } // the beast is alive in this path (its bell has brought it, or it came along)
+inline Fact BeastLives() { return OfBeast(OfTheBeast::eLives); } // the same, on its way or in the air too
 inline Fact RidesStill() { return OfBeast(OfTheBeast::eRidesStill); } // he sits on the beast and it stands: the down key gets him off
 inline Fact BeastEats() { return OfBeast(OfTheBeast::eEats); } // it is at its honey and hears nobody
 inline Fact BeastFreed() { return OfBeast(OfTheBeast::eFreed); } // bees have driven it from its honey, and it stands and listens

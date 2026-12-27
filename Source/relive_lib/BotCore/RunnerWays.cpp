@@ -60,7 +60,7 @@ void Runner::NoteDyingEdges(const Action& action, const View& view, const Bot::A
             const bool onTheFloor = floor <= stop.mPrim && stop.mPrim < begins && ByAHunter(view, stop);
             // (birds that the way itself scares off, before the chant that needs them: round that edge first)
             const bool scares = stop.mKind == Bot::StopKind::eKeepBroken && stop.mKeep >= 0 && static_cast<std::size_t>(stop.mKeep) < mKeepFacts.size() && KindOf(mKeepFacts[static_cast<std::size_t>(stop.mKeep)]) == FactKind::eBirdsAt;
-            if (edge && (scares || stop.mKind != Bot::StopKind::eKeepBroken) && !known && (onTheFloor || (begins <= stop.mPrim && stop.mPrim < ends && DiedIn(view.Map(), view.Map().Edges()[static_cast<std::size_t>(step.mEdge)], stop))))
+            if (edge && (scares || stop.mHarm || stop.mKind != Bot::StopKind::eKeepBroken) && !known && (onTheFloor || (begins <= stop.mPrim && stop.mPrim < ends && DiedIn(view.Map(), view.Map().Edges()[static_cast<std::size_t>(step.mEdge)], stop))))
             {
                 DearEdge dear;
                 dear.mEdge = step.mEdge;

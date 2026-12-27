@@ -110,9 +110,7 @@ std::shared_ptr<Bot::Ask> WayOn::Next(const Bot::Answer* answer)
     if (answer)
     {
         mPort->Answered(*answer);
-        mHarmed = mHarmed || std::any_of(answer->mStops.begin(), answer->mStops.end(), [](const Bot::Answer::Stop& stop) {
-                      return stop.mKind == Bot::StopKind::eAbeDead || stop.mKind == Bot::StopKind::eAbeHurt || stop.mKind == Bot::StopKind::eDrivenDead;
-                  });
+        mHarmed = mHarmed || std::any_of(answer->mStops.begin(), answer->mStops.end(), [](const Bot::Answer::Stop& stop) { return stop.Harms(); });
         mLooked += (mLooked.empty() ? "" : "; ") + mSaid + ": " + std::to_string(answer->mTried.size()) + " tried" + (answer->mStops.empty() ? "" : ", first stop " + std::string(ReliveTypeName(answer->mStops[0].mBy)));
     }
     while (mRunner || Begin(*now))

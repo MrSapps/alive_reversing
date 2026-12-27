@@ -30,10 +30,14 @@ void Runner::AddKeeps(Bot::Ask& ask, const View& view, const Action& action, boo
 {
     if (!then)
     {
-        mKeepNames.clear();
         mKeepFacts.clear();
     }
-    for (const Fact& keep : then ? action.Keeps(view) : KeepsOf(view, action))
+    Facts keeps = then ? action.Keeps(view) : KeepsOf(view, action);
+    if (view.Map().Input().mRide)
+    {
+        keeps.push_back(BeastLives()); // (it is his like a Mudokon he leads, and dead it is gone for good: no bell brings another)
+    }
+    for (const Fact& keep : keeps)
     {
         // (a kept fact holds until the line has done what it was for: the Mudokon the portal took is no longer with him, and the portal is gone)
         std::function<bool()> live = LiveOf(view, keep);
@@ -47,10 +51,9 @@ void Runner::AddKeeps(Bot::Ask& ask, const View& view, const Action& action, boo
         ask.mKeeps.push_back({[live, ends]() {
                                   return live() || std::any_of(ends.begin(), ends.end(), [](const std::function<bool()>& end) { return end(); });
                               },
-                              FactText(keep), mAsk.WhoBreaks(keep), key.Value()});
+                              FactText(keep), mAsk.WhoBreaks(keep), key.Value(), keep == BeastLives()});
         if (!then)
         {
-            mKeepNames.push_back(FactText(keep));
             mKeepFacts.push_back(keep);
         }
     }

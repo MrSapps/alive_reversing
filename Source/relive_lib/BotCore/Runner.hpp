@@ -249,9 +249,8 @@ private:
     std::vector<DearEdge> mDearEdges;
     std::vector<Bar> mBarred;        // the cells the game said no from (BarThisCell)
     std::vector<std::pair<Place, Place>> mApart; // going into the first no way ended in the second, though they share cells (GiveUpTheWishes)
-    std::vector<std::string> mKeepNames; // the facts the last ask kept, by the number a stop names
     s32 mKilledAtBegin = 0; // the kills when the goal began: more in the played game is the end (like a death)
-    std::vector<Fact> mKeepFacts; // the facts the last ask kept, as mKeepNames has them
+    std::vector<Fact> mKeepFacts; // the facts the last ask kept, by the number a stop names
     bool mNeedBroke = false; // a fact the next action needs broke in a try of this step of the plan
     bool mScaredThere = false; // it was a portal's doves, and somebody other than him scares them off (GamePort::WhoBreaks)
     bool mCalmWishes = true; // (the Slig wishes are given up on their own: mWishes is the next action's needs)

@@ -8,6 +8,7 @@
 #include "Engine.hpp"
 #include "Input.hpp"
 #include "Abe.hpp"
+#include "Bullet.hpp"
 #include "../relive_lib/Collisions.hpp"
 #include "Sfx.hpp"
 #include "../relive_lib/GameObjects/Gibs.hpp"
@@ -145,6 +146,7 @@ void Elum::VOnTlvCollision(TlvIterator tlvIterator)
 
 bool Elum::VTakeDamage(BaseGameObject* pFrom)
 {
+    const HurtGuard hurtGuard(*this, pFrom, pFrom->Type() == ReliveTypes::eBullet ? static_cast<const Bullet*>(pFrom)->Shooter() : nullptr); // (who did it, for the bot)
     switch (pFrom->Type())
     {
         case ReliveTypes::eBullet:

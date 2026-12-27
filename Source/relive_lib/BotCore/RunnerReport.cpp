@@ -125,9 +125,7 @@ void Runner::LogAnswer(const Bot::Answer& answer)
     {
         if (shown++ < kStopsLogged)
         {
-            stops += " [start " + std::to_string(stop.mStart) + " kind " + std::to_string(static_cast<s32>(stop.mKind)) + " " + ReliveTypeName(stop.mBy) + " step " + std::to_string(stop.mPrim) + " frame " + std::to_string(stop.mFrame) + (stop.mFact.empty() ? "" : " " + stop.mFact) +
-                     (stop.mKind == Bot::StopKind::eKeepBroken && stop.mKeep >= 0 && static_cast<std::size_t>(stop.mKeep) < mKeepNames.size() ? " broke " + mKeepNames[static_cast<std::size_t>(stop.mKeep)] : std::string()) +
-                     (stop.mFact.empty() ? std::string() : " (" + stop.mFact + ")") + " at " + std::to_string(stop.mX) + "," + std::to_string(stop.mY) + "]";
+            stops += " [start " + std::to_string(stop.mStart) + " kind " + std::to_string(static_cast<s32>(stop.mKind)) + " " + ReliveTypeName(stop.mBy) + " step " + std::to_string(stop.mPrim) + " frame " + std::to_string(stop.mFrame) + (stop.mFact.empty() ? "" : (stop.mKind == Bot::StopKind::eKeepBroken ? " broke " : " ") + stop.mFact) + " at " + std::to_string(stop.mX) + "," + std::to_string(stop.mY) + "]";
         }
     }
     const bool first = mTracesShown.empty();

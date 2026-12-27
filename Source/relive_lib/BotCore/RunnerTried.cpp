@@ -89,7 +89,7 @@ void Runner::NoteNearest(const Bot::Answer& answer)
     {
         const Near near{mVariant, stop.mStart, static_cast<s32>(mLastLine.size()) - stop.mPrim, stop.mFrame - stop.mStart};
         const bool known = std::any_of(mNearest.begin(), mNearest.end(), [&near](const Near& n) { return n.mVariant == near.mVariant && std::abs(n.mStart - near.mStart) <= kCloseUp; });
-        if (stop.mPrim > 0 && Widen::TheGameStoppedIt(stop.mKind) && mCloseUp < 0 && !known)
+        if (stop.mPrim > 0 && Widen::TheGameStoppedIt(stop) && mCloseUp < 0 && !known)
         {
             mNearest.push_back(near);
         }

@@ -2238,6 +2238,88 @@ TEST(BotCoreRunner, ALineToANearCellWhereTheNextActionDiesIsNotPlayedAndTheFarCe
     (void)farPasses;
 }
 
+// He goes to the near cell, and the next action from there breaks what it keeps. ride: the path has a beast to ride. harm: what broke is one whose loss is harm. The length of the line of the
+// second ask (2: the near cell's again, he goes there to ask from it; 3: the far cell's), and what the first ask and the one chained to it keep
+struct BrokenKeep final
+{
+    std::size_t mSecondLine = 0;
+    std::vector<Bot::Keep> mKeeps;
+    std::vector<Bot::Keep> mThenKeeps;
+};
+static BrokenKeep TheNextActionBreaksAKeep(bool ride, bool harm)
+{
+    Bot::NavInput in;
+    in.mRide = ride;
+    Bot::NavGraph map;
+    map.Build(in);
+    TablePort port;
+    BotCore::Offers offers;
+    const BotCore::Place place{BotCore::PlaceKind::eHello, 3001};
+    BotCore::Runner runner(port, offers, [&](const BotCore::View&, BotCore::Offers& o) {
+        o.Add<FakeGo>(place);
+        o.Add<FakeAction>("Hello", BotCore::Facts{BotCore::In(BotCore::Who::Abe(), place)}, BotCore::Facts{BotCore::Rescued(7)}, 5u);
+    });
+    BrokenKeep seen;
+    port.mRespond = [&seen, harm](const Bot::Ask& ask, Bot::Answer& answer) {
+        answer = Bot::Answer();
+        answer.mVerdict = Bot::Verdict::ePass;
+        if (ask.mThen && seen.mSecondLine == 0)
+        {
+            seen.mKeeps = ask.mKeeps;
+            seen.mThenKeeps = ask.mThen->mKeeps;
+            Bot::Answer::Stop stop;
+            stop.mKind = Bot::StopKind::eKeepBroken;
+            stop.mPrim = 3;
+            stop.mHarm = harm;
+            answer.mThenAnswer = std::make_shared<Bot::Answer>();
+            answer.mThenAnswer->mStops.push_back(stop);
+            answer.mThenAnswer->mTried.push_back({0, false});
+        }
+        seen.mSecondLine = ask.mLine.size();
+    };
+    BotCore::View view(map);
+    BotCore::Mudokon mud;
+    mud.mId = 3001;
+    mud.mTalkCells = {10, 20};
+    view.Add(mud);
+    view.Refresh();
+    runner.Begin(view, {BotCore::Rescued(7)});
+    for (int i = 0; i < 20 && port.mLineLens.size() < 2; i++)
+    {
+        runner.Step(view);
+    }
+    EXPECT_EQ(runner.Count().mSteps, 0) << AllOf(port);
+    return seen;
+}
+
+static bool KeepsTheBeast(const std::vector<Bot::Keep>& keeps)
+{
+    return std::any_of(keeps.begin(), keeps.end(), [](const Bot::Keep& keep) { return keep.mHarm && keep.mName == BotCore::FactText(BotCore::BeastLives()); });
+}
+
+// The beast he rides is his: the line and the action that is to follow it both keep it alive
+TEST(BotCoreRunner, TheNextActionKeepsTheBeastToo)
+{
+    const BrokenKeep seen = TheNextActionBreaksAKeep(true, true);
+    EXPECT_TRUE(KeepsTheBeast(seen.mKeeps));
+    EXPECT_TRUE(KeepsTheBeast(seen.mThenKeeps));
+}
+
+// Where nothing is ridden an ask keeps what it did
+TEST(BotCoreRunner, WithNoBeastNothingIsKept)
+{
+    const BrokenKeep seen = TheNextActionBreaksAKeep(false, true);
+    EXPECT_TRUE(seen.mKeeps.empty());
+    EXPECT_TRUE(seen.mThenKeeps.empty());
+}
+
+// The line passes and the beast dies in what follows: he does not go there to ask from it (as he does where nothing that broke is harm), the far cell is asked
+TEST(BotCoreRunner, ALineThatKillsTheBeastHasFailed)
+{
+    EXPECT_EQ(TheNextActionBreaksAKeep(true, true).mSecondLine, 3u);
+    EXPECT_EQ(TheNextActionBreaksAKeep(true, false).mSecondLine, 2u);
+}
+
 // "Draw off" is to change the Scrab that stops "Pass"; after it "Pass" fails still. ended: by that Scrab, else another one ends him and what "Draw off" changes only bars the way
 static void PlansTwoInVain(bool ended)
 {

@@ -167,6 +167,7 @@ struct Keep final
     std::string mName;
     std::function<const BaseAliveGameObject*()> mWho; // (when the game says who broke it: the Slig that has the birds scattered)
     u64 mKey = 0; // what tells it from another in the same world (0: nothing)
+    bool mHarm = false; // to lose it is harm like his own (the beast he rides)
 };
 
 // Whose body the line drives. Abe's own (the default: mDriven nil) or another's, a Slig he has taken over, by its object id. The judge looks at
@@ -270,8 +271,11 @@ struct Answer final
         bool mHangs = false; // his hands were on a ledge
         // The line was done and its goal true before it (a stop in the tail)
         bool mInTail = false;
-        // eFactNotTrue: the name given to the fact; ePilotFailed: the pilot's own reason; eLeftPath: where to
+        // eFactNotTrue, eKeepBroken: the name given to the fact; ePilotFailed: the pilot's own reason; eLeftPath: where to
         std::string mFact;
+        bool mHarm = false; // eKeepBroken: Keep::mHarm of it
+        // It was the end of him, of the body he drives or of what must not be lost, or it hurt him
+        bool Harms() const { return mHarm || mKind == StopKind::eAbeDead || mKind == StopKind::eAbeHurt || mKind == StopKind::eDrivenDead; }
     };
     std::vector<Stop> mStops;
     // Of the first failed try, if the ask wanted it: what Abe did, a row for each change of the step of the line, his move or his motion

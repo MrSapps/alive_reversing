@@ -23,7 +23,7 @@ struct Widen final
     // Every start tried stopped alike before the line began (he was hurt standing), by a kept fact in the first frame, or in the same step the same number of
     // turns after its start whatever the start (then it is no matter of timing): a wider span of starts can not
     // help, the action itself is wrong
-    static bool TheGameStoppedIt(Bot::StopKind kind);
+    static bool TheGameStoppedIt(const Bot::Answer::Stop& stop);
     static bool TheGameSaidNo(Bot::StopKind kind);
     static bool IsFault(const Bot::Answer& answer);
     // A kept fact broke while he still stood, in the same frame whatever the start: it ends by itself and nothing he does has a part in it. That frame, else -1

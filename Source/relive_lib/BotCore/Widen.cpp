@@ -62,9 +62,9 @@ s32 Widen::TriesOf(const Bot::Starts& starts)
 
 // Something of the game stopped the try: he or a Mudokon was hurt, killed or lost. That is the game's answer, never the action's own fault,
 // however alike the starts were stopped: a Slig on its beat shoots him at the same place for many starts in a row.
-bool Widen::TheGameStoppedIt(Bot::StopKind kind)
+bool Widen::TheGameStoppedIt(const Bot::Answer::Stop& stop)
 {
-    return kind == Bot::StopKind::eAbeHurt || kind == Bot::StopKind::eAbeDead || kind == Bot::StopKind::eMudokonKilled || kind == Bot::StopKind::eMudokonGone;
+    return (stop.Harms() && stop.mKind != Bot::StopKind::eDrivenDead) || stop.mKind == Bot::StopKind::eMudokonKilled || stop.mKind == Bot::StopKind::eMudokonGone;
 }
 
 // The line was played and the game did not do it, or killed the body he drives: that way does not work from here. Not a fault of the action either
@@ -88,7 +88,7 @@ bool Widen::IsFault(const Bot::Answer& answer)
     const s32 step = usual.mStart - first.mStart;
     for (const Bot::Answer::Stop& stop : answer.mStops)
     {
-        if (TheGameStoppedIt(stop.mKind))
+        if (TheGameStoppedIt(stop))
         {
             return false;
         }

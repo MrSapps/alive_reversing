@@ -172,6 +172,24 @@ TEST(BotCoreRide, TheBeastHearsHimStandingOnHisScreenAndLetsHimOnOnTheSpot)
     EXPECT_FALSE(BotCore::View::Live(world, abe, map, BotCore::BeastBy()));
 }
 
+// It lives wherever it is in the path, in the air too, where no cell has it; dead, or left behind in another path, it does not
+TEST(BotCoreRide, TheBeastLivesInTheAirToo)
+{
+    NavGraph map;
+    map.Build(FloorsWithABeast());
+    World world;
+    world.mMount = BeastAt(1500, 420);
+    world.mMount.mIdle = false;
+    const AbeState abe = AbeAt(300, 260);
+    EXPECT_FALSE(BotCore::View::Live(world, abe, map, BotCore::BeastCame()));
+    EXPECT_TRUE(BotCore::View::Live(world, abe, map, BotCore::BeastLives()));
+    world.mMount.mLive = false;
+    EXPECT_FALSE(BotCore::View::Live(world, abe, map, BotCore::BeastLives()));
+    world.mMount = BeastAt(400, 260);
+    world.mMount.mPath = 4;
+    EXPECT_FALSE(BotCore::View::Live(world, abe, map, BotCore::BeastLives()));
+}
+
 // On: it is waited for, called while it is not where he stands, and the action key. Off: down, once it stands.
 TEST(BotCoreRide, OnIsACallAndTheActionKeyAndOffIsDown)
 {

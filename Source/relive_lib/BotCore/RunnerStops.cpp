@@ -53,7 +53,7 @@ void Runner::NoteNearestFromTheStop(const std::vector<Bot::Answer::Stop>& stops)
     {
         const Near near{mFromStop.mVariant, stop.mStart, -stop.mPrim, stop.mFrame - stop.mStart};
         const Near& best = mFromStop.mNearest;
-        if (stop.mPrim > 0 && Widen::TheGameStoppedIt(stop.mKind) && (best.mLived == 0 || near.mStepsLeft < best.mStepsLeft || (near.mStepsLeft == best.mStepsLeft && near.mLived > best.mLived)))
+        if (stop.mPrim > 0 && Widen::TheGameStoppedIt(stop) && (best.mLived == 0 || near.mStepsLeft < best.mStepsLeft || (near.mStepsLeft == best.mStepsLeft && near.mLived > best.mLived)))
         {
             mFromStop.mNearest = near;
         }
