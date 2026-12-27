@@ -25,8 +25,22 @@ bool Owner::FillsUpFirst(const View& view) const
            std::none_of(mParked.begin(), mParked.end(), [](const Parked& parked) { return parked.mGoal.mFact == Thrown(Throwing::eCarries); });
 }
 
+// The way out on the beast was given up, and on foot he has got to the other one: what barred the first may be gone by now, and out there he is without it for good
+bool Owner::LeavesTheBeast(const View& view) const
+{
+    return mExitGoal && !mRidesOnceMore && mRunner && mRunner->NextLeaves() && RidesInstead(view, mExit, mWaysOut);
+}
+
 void Owner::PutOffTheWayOut(const View& view)
 {
+    if (LeavesTheBeast(view))
+    {
+        mPort.Log("[core] about to walk out and leave the beast behind: the way out on it is asked once more");
+        mRidesOnceMore = true;
+        mExits = mWaysOut;
+        NextExit(view);
+        return;
+    }
     if (const Parked* nearer = NearerNow(view))
     {
         TurnBackFor(*nearer);

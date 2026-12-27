@@ -5286,6 +5286,65 @@ TEST(BotCoreOwner, HeFillsUpBeforeHeLeaves)
     }
 }
 
+// Out on the beast is barred, so he goes on foot, and clears the bar on his way: before he walks out the way on the beast is asked again. Once: barred still, he walks
+TEST(BotCoreOwner, BeforeHeWalksOutWithoutTheBeastTheWayOutOnItIsAskedOnceMore)
+{
+    Bot::NavInput in;
+    in.mCamW = 1000;
+    in.mCamH = 1000;
+    in.mPath = 3;
+    in.mRide = true;
+    in.mLines.push_back(Line(0, 100, 700, 100, 0));
+    Bot::NavFeature way = Feature(Bot::FeatureKind::ePathExit, 480, 40, 500, 104);
+    way.mDestPath = 20;
+    in.mFeatures.push_back(way);
+    Bot::NavGraph map;
+    map.Build(in);
+    ASSERT_EQ(map.Exits().size(), 2u);
+    Bot::World world;
+    world.mMount.mLive = true;
+    world.mMount.mPath = 3;
+    world.mMount.mX = 300;
+    world.mMount.mY = 100;
+    Bot::AbeState abe;
+    abe.mValid = true;
+    abe.mOnGround = true;
+    abe.mMove = Bot::Move::eIdle;
+    abe.mX = 100;
+    abe.mY = 100;
+    const BotCore::Fact cleared = BotCore::SwitchIs(5, 1);
+    for (const bool barredStill : {false, true})
+    {
+        BotCore::View view(world, abe, map);
+        view.PretendAt(BotCore::Who::Abe(), 3);
+        ASSERT_TRUE(view.IsTrue(BotCore::BeastCame()));
+        const s32 ridden = static_cast<s32>(BotCore::Owner::FirstOf(view, {0, 1}));
+        TablePort port;
+        BotCore::Owner owner(port, [&](const BotCore::View& now, BotCore::Offers& o) {
+            o.Add<FakeAction>("Clear", BotCore::Facts{}, BotCore::Facts{cleared}, 3u);
+            o.Add<FakeAction>("Walk out", BotCore::Facts{cleared}, BotCore::Facts{BotCore::Left(1 - ridden)}, 4u);
+            if (now.IsTrue(cleared) && !barredStill)
+            {
+                o.Add<FakeAction>("Ride out", BotCore::Facts{}, BotCore::Facts{BotCore::Left(ridden)}, 5u);
+            }
+        });
+        std::vector<std::size_t> played; // the lines, by their length
+        port.mRespond = [&](const Bot::Ask& ask, Bot::Answer& answer) {
+            answer = Bot::Answer();
+            answer.mVerdict = Bot::Verdict::ePass;
+            answer.mStart = ask.mStarts.mFirst;
+            const std::size_t line = ask.mLine.size();
+            played.push_back(line);
+            view.SetTrue(line == 3u ? cleared : BotCore::Left(line == 5u ? ridden : 1 - ridden));
+        };
+        owner.Enter(view, -1, 20, false, 0);
+        for (int i = 0; i < 20 && owner.Step(view) == BotCore::Turn::eAsking; i++)
+        {
+        }
+        EXPECT_EQ(played, (std::vector<std::size_t>{3u, barredStill ? 4u : 5u})) << barredStill << port.Said();
+    }
+}
+
 // A throw that takes his last stone
 class FakeThrow final : public FakeAction
 {

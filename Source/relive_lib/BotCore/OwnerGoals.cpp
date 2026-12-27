@@ -55,7 +55,7 @@ void Owner::Begin(const View& view, const Fact& goal, const Runner::Finder& find
     mRunner->SetMindsMudokons(mSaves);
     mRunner->SetSpared(mScript.StillToTake(view));
     mRunner->Begin(view, {goal});
-    mRunner->SetPause([this](const View& v) { return PauseForWorth(v) || NearerNow(v) || FillsUpFirst(v); });
+    mRunner->SetPause([this](const View& v) { return PauseForWorth(v) || NearerNow(v) || LeavesTheBeast(v) || FillsUpFirst(v); });
     mRunner->SetAfterwards([this](const View& there) {
         std::vector<Runner::Wanted> after;
         for (const Goal& next : mScript.Open(there, Wanted(there)))

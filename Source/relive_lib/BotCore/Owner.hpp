@@ -57,6 +57,8 @@ private:
     static bool IsRidden(const View& view, s32 exit); // the way out of who rides
     bool mCameOnFoot = true; // he was in no well when the path began (a well throws him to where no way out need be)
     bool mAskedHowHeCame = false;
+    bool LeavesTheBeast(const View& view) const;
+    bool mRidesOnceMore = false; // the ridden way out that was given up has been asked again: once, while he is in the path
     s32 mCameInBy = -1; // the way out he walked in by: beyond it is where he has just been, so it is the last one asked
     bool GoOnFromStuck(const View& view);
     void Park(const Goal& goal, const std::string& reason, const View& view);
