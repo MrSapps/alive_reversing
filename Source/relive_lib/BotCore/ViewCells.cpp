@@ -6,13 +6,13 @@
 
 namespace BotCore {
 
-// Every cell of the screen a Slig is on that he can chant in: not on the beast
-static std::vector<Cell> CellsOfScreen(const Bot::NavGraph& map, s32 camera)
+// Every cell of the screen a Slig is on that he can chant in: not on the beast; onHisFeet: nor where he can only lie
+static std::vector<Cell> CellsOfScreen(const Bot::NavGraph& map, s32 camera, bool onHisFeet = false)
 {
     std::vector<Cell> cells;
     for (std::size_t i = 0; i < map.Nodes().size(); i++)
     {
-        if (!map.Nodes()[i].mRide && map.CameraOf(map.Nodes()[i].mX, map.Nodes()[i].mY) == camera)
+        if (!map.Nodes()[i].mRide && !(onHisFeet && map.Nodes()[i].mLow) && map.CameraOf(map.Nodes()[i].mX, map.Nodes()[i].mY) == camera)
         {
             cells.push_back(static_cast<Cell>(i));
         }
@@ -268,7 +268,7 @@ std::vector<Cell> View::CellsOfAll(Place place) const
             return step ? LeverStandCells(*step) : !lever ? std::vector<Cell>() : place.mKind == PlaceKind::eLeverStand ? LeverStandCells(*lever) : CellsBesideLever(mMap, *lever);
         }
         case PlaceKind::eSligScreen:
-            return mAir.ScreenOf(place.mId) >= 0 ? CellsOfScreen(mMap, mAir.ScreenOf(place.mId)) : sligOf(place.mId) && sligOf(place.mId)->mCamera >= 0 ? SligScreenCells(mMap, *sligOf(place.mId)) : mGlukkons.ScreenOf(place.mId) >= 0 ? CellsOfScreen(mMap, mGlukkons.ScreenOf(place.mId)) : CellOfThing(mHunters, place.mId) >= 0 ? CellsOfScreen(mMap, ScreenOfCell(CellOfThing(mHunters, place.mId))) : std::vector<Cell>();
+            return mAir.ScreenOf(place.mId) >= 0 ? CellsOfScreen(mMap, mAir.ScreenOf(place.mId)) : sligOf(place.mId) && sligOf(place.mId)->mCamera >= 0 ? SligScreenCells(mMap, *sligOf(place.mId)) : mGlukkons.ScreenOf(place.mId) >= 0 ? CellsOfScreen(mMap, mGlukkons.ScreenOf(place.mId)) : CellOfThing(mHunters, place.mId) >= 0 ? CellsOfScreen(mMap, ScreenOfCell(CellOfThing(mHunters, place.mId)), true) : std::vector<Cell>();
         case PlaceKind::eShootFrom:
             return CellOfThing(mKennels, place.mId) >= 0 ? BeforeKennelCells(mMap, CellOfThing(mKennels, place.mId)) : ShootFromCells(mMap, sligOf(place.mId) ? sligOf(place.mId)->mFloorCell : CellOfThing(mHunters, place.mId));
         case PlaceKind::eGiver:

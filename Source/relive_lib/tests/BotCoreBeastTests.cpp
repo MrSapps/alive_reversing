@@ -6,6 +6,7 @@
 #include "BotCore/Exoddus/SetItOn.hpp"
 #include "BotCore/View.hpp"
 #include "Bot/World.hpp"
+#include "Collisions.hpp"
 #include <algorithm>
 
 // Exoddus: a Paramite or a Scrab he takes over with a chant pulls what he does not come to.
@@ -133,6 +134,7 @@ TEST(BotCoreBeast, ItIsTakenOverHasTheRingPulledAndIsLetGo)
 TEST(BotCoreBeast, AScrabIsWalkedToOneSideOfAGateAndShutInThere)
 {
     NavInput in = AFloorWithAWeb();
+    in.mLines.push_back(Line(250, 160, 610, 160, 0)); // (another floor, over it)
     NavFeature gate = Feature(FeatureKind::eBarrier, 500, 230, 524, 260);
     gate.mSwitch = 162;
     gate.mSolid = true;
@@ -214,6 +216,88 @@ TEST(BotCoreBeast, AScrabIsWalkedToOneSideOfAGateAndShutInThere)
     above.mEntities[0].mY1 -= 100;
     above.mEntities[0].mY2 -= 100;
     EXPECT_EQ(offered(above), 0u);
+}
+
+// The lever is a screen away from the beast, and a timer turns the gate after the lever's switch (Mudanchee's vault, path 4, behind its first door): he takes the beast over where it
+// is, walks it to an end of its floor, lets it go, runs to the lever and pulls. The lever keeps to the side the beast is on then (Lever::mShutsIn)
+TEST(BotCoreBeast, AScrabIsPutAsideAndTheLeverIsAScreenAway)
+{
+    NavInput in = AFloorWithAWeb();
+    in.mCamW = 180;
+    NavFeature gate = Feature(FeatureKind::eBarrier, 500, 230, 524, 260);
+    gate.mSwitch = 168;
+    gate.mSolid = true;
+    in.mFeatures = {gate};
+    NavGraph map;
+    map.Build(in);
+    World world;
+    world.mBeastsAreTaken = true;
+    Entity scrab = MakeEntity(EntityKind::eScrab, 7, 440, 220, 460, 260);
+    scrab.mGuid = Guid::NewGuid();
+    Entity lever = MakeEntity(EntityKind::eLever, 20, map.Nodes()[2].mX - 5, 220, map.Nodes()[2].mX + 5, 260);
+    lever.mGuid = Guid::NewGuid();
+    lever.mSwitch = 166;
+    Entity timer = MakeEntity(EntityKind::eSwitchLogic, 21, 0, 0, 10, 10);
+    timer.mHoldOnly = true;
+    timer.mInputs[0] = 166;
+    timer.mSwitch = 168;
+    world.mEntities = {scrab, lever, timer};
+    AbeState abe;
+    abe.mValid = true;
+    abe.mOnGround = true;
+    abe.mMove = Move::eIdle;
+    abe.mPath = 1;
+    abe.mX = 400;
+    abe.mY = 260;
+    const BotCore::View view(world, abe, map);
+    ASSERT_EQ(view.Levers().size(), 1u);
+    EXPECT_EQ(view.Levers()[0].mShutsIn, std::vector<u32>{BotCore::NumberOfGuid(scrab.mGuid)});
+    BotCore::Offers offers;
+    BotCore::PutAway::Find(view, offers);
+    ASSERT_EQ(offers.All().size(), 2u); // (from the lever too, for when the beast comes there)
+    const BotCore::Action& aside = *offers.All()[1];
+    EXPECT_GT(aside.Cost(map), offers.All()[0]->Cost(map));
+    EXPECT_EQ(aside.Text(), "Put hunter#7 aside, then run to lever#20");
+    ASSERT_EQ(aside.Needs().size(), 1u);
+    EXPECT_EQ(aside.Needs()[0], BotCore::In(BotCore::Who::Abe(), {BotCore::PlaceKind::eSligScreen, 7}));
+    const BotCore::Lines lines = aside.Do(view);
+    ASSERT_GE(lines.size(), 2u);
+    EXPECT_EQ(lines[0].front().mBits, Btn::eChant);
+    EXPECT_EQ(lines[0].back().mFact, BotCore::SwitchIs(168, 1)); // (the timer has turned the gate)
+    const BotCore::Cell end = aside.EndCell(view, 1);
+    ASSERT_GE(end, 0);
+    const std::vector<BotCore::Lever::Stand>& stands = view.Levers()[0].mStands;
+    EXPECT_TRUE(std::any_of(stands.begin(), stands.end(), [end](const BotCore::Lever::Stand& stand) { return stand.mCell == end; }));
+    // (shut already: no offer)
+    World shut = world;
+    shut.mSwitches[168] = 1;
+    BotCore::Offers none;
+    BotCore::PutAway::Find(BotCore::View(shut, abe, map), none);
+    EXPECT_TRUE(none.All().empty());
+}
+
+// He chants for a beast on his feet only: where he can but lie is no place for it
+TEST(BotCoreBeast, HeDoesNotChantForABeastLyingInATunnel)
+{
+    NavInput in = AFloorWithAWeb();
+    in.mLines.push_back(Line(250, 220, 330, 220, static_cast<s32>(eLineTypes::eCeiling_3))); // (too low to stand under)
+    NavGraph map;
+    map.Build(in);
+    World world;
+    world.mBeastsAreTaken = true;
+    Entity scrab = MakeEntity(EntityKind::eScrab, 7, 440, 220, 460, 260);
+    scrab.mGuid = Guid::NewGuid();
+    world.mEntities = {scrab};
+    AbeState abe;
+    abe.mValid = true;
+    abe.mPath = 1;
+    abe.mX = 400;
+    abe.mY = 260;
+    const BotCore::View view(world, abe, map);
+    const std::vector<BotCore::Cell> cells = view.CellsOf({BotCore::PlaceKind::eSligScreen, 7});
+    EXPECT_FALSE(cells.empty());
+    EXPECT_TRUE(std::none_of(cells.begin(), cells.end(), [&map](BotCore::Cell cell) { return map.Nodes()[static_cast<std::size_t>(cell)].mLow; }));
+    EXPECT_TRUE(std::any_of(map.Nodes().begin(), map.Nodes().end(), [](const NavNode& node) { return node.mLow; }));
 }
 
 // Two Fleeches on a Scrab's floor behind a gate (Mudanchee's vault, path 4): he takes it over, has it howl and go through them in a spin, or run or walk in to the one or the other and
