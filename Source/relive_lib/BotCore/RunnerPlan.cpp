@@ -253,6 +253,9 @@ void Runner::BeginStep()
             mStage = resume->second;
             mHits = mResumeHits[resume->first]; // (the wider starts may all come after what ends him where he waits)
             mResumeStage.erase(resume);
+            // (it was only behind the others, and none of them is of use)
+            const Action& action = *mOffers.All()[static_cast<std::size_t>(mPlan.mSteps[mAt])];
+            mBehindTheOthers.count(action.Text()) != 0 ? void(TakesTheLastResort(action)) : void();
         }
     }
 }
