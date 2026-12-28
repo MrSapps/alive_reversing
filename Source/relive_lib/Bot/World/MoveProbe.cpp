@@ -223,13 +223,15 @@ void MoveProbe::AddWells(std::vector<Move>& moves) const
         {
             continue;
         }
-        // (not where that is out of the path: some lead to a screen another level has not got)
+        // (not where that is out of the path, nor where another of its switch leads out then, for it may throw him into that one: some name a screen the other level has not got)
         const NavFeature& well = mMap.Input().mFeatures[static_cast<std::size_t>(edge.mWell)];
-        if (!NavGraph::WellLeadsOut(well, false))
+        const std::vector<NavFeature>& all = mMap.Input().mFeatures;
+        const auto leadsOut = [&](bool on) { return std::any_of(all.begin(), all.end(), [&](const NavFeature& f) { return f.mSwitch == well.mSwitch && NavGraph::WellLeadsOut(f, on); }) || NavGraph::WellLeadsOut(well, on); };
+        if (!leadsOut(false))
         {
             moves.push_back({Kind::eWell, false, edge.mFrom});
         }
-        if (well.mSwitch > 1 && !NavGraph::WellLeadsOut(well, true))
+        if (well.mSwitch > 1 && !leadsOut(true))
         {
             moves.push_back({Kind::eWellOn, false, edge.mFrom});
         }
