@@ -3801,6 +3801,37 @@ TEST(BotCoreWayOn, WhatWasJustDoneIsNoWayOn)
     }
 }
 
+// What stopped a look for the way on, and in which world and when, is in the log: the ones who read it see whether he had a chance there at all
+TEST(BotCoreWayOn, WhatStopsALookIsInTheLog)
+{
+    Bot::NavGraph map;
+    LookingPort port(map);
+    BotCore::Offers offers;
+    const BotCore::Fact switched = BotCore::SwitchIs(5, 1);
+    const auto pull = [&](const BotCore::View&, BotCore::Offers& o) { o.Add<FakeAction>("Pull", BotCore::Facts{}, BotCore::Facts{switched}, 4u); };
+    const BotCore::Runner learned(port, offers, pull);
+    BotCore::WayOn wayOn(port, {{switched, pull}}, learned, {});
+    ASSERT_NE(wayOn.Next(nullptr), nullptr);
+    Bot::Answer answer;
+    answer.mVerdict = Bot::Verdict::eNoWay;
+    for (const s32 start : {8, 0})
+    {
+        Bot::Answer::Stop died;
+        died.mStart = start;
+        died.mKind = Bot::StopKind::eAbeDead;
+        died.mFrame = 10 + start / 8;
+        died.mPrim = 0;
+        died.mX = 212;
+        died.mY = 101;
+        answer.mStops.push_back(died);
+        answer.mTried.push_back({start, false});
+    }
+    port.mFrame = 865;
+    wayOn.Next(&answer);
+    const std::string expected = "looked from f=865: verdict 1, 2 tried, start 8 kind 2 " + std::string(ReliveTypeName(ReliveTypes::eNone)) + " step 0 frame 11 at 212,101, the last at frame 11";
+    EXPECT_TRUE(Logged(port, expected)) << port.Said();
+}
+
 // It goes along one edge of the map
 class FakeWay final : public FakeAction
 {

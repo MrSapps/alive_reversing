@@ -45,6 +45,7 @@ public:
     std::unique_ptr<View> Look() override { return mGame.Look(); }
     void Log(const std::string&) override {} // (what it tries is nobody's story: the one who asks says what came of it)
     void Say(const std::string& text) { mGame.Log(text); }
+    u32 WorldOf() const { return mGame.Frame(); } // the frame the look begins in
     std::shared_ptr<Bot::Ask> Taken() { return std::move(mAsk); }
     // Hunters are with him: a line after which they have him all the same (fed one, and the other comes) is no way on
     void SetStays(bool stays) { mStays = stays; }
@@ -98,6 +99,20 @@ bool WayOn::Begin(const View& now)
     return true;
 }
 
+// What came of one question: the verdict, where and when the first start was stopped, and how long the one that lived longest did (frames from the world it was asked in)
+static std::string EndsText(const Bot::Answer& answer)
+{
+    const std::string head = "verdict " + std::to_string(static_cast<s32>(answer.mVerdict)) + ", " + std::to_string(answer.mTried.size()) + " tried";
+    if (answer.mStops.empty())
+    {
+        return head;
+    }
+    const Bot::Answer::Stop& first = answer.mStops[0];
+    const auto latest = std::max_element(answer.mStops.begin(), answer.mStops.end(), [](const Bot::Answer::Stop& a, const Bot::Answer::Stop& b) { return a.mFrame < b.mFrame; });
+    return head + ", start " + std::to_string(first.mStart) + " kind " + std::to_string(static_cast<s32>(first.mKind)) + " " + ReliveTypeName(first.mBy) + " step " + std::to_string(first.mPrim) + " frame " + std::to_string(first.mFrame) +
+           " at " + std::to_string(first.mX) + "," + std::to_string(first.mY) + ", the last at frame " + std::to_string(latest->mFrame);
+}
+
 std::shared_ptr<Bot::Ask> WayOn::Next(const Bot::Answer* answer)
 {
     const std::unique_ptr<View> now = mPort->Look();
@@ -114,6 +129,7 @@ std::shared_ptr<Bot::Ask> WayOn::Next(const Bot::Answer* answer)
     {
         mPort->Answered(*answer);
         mHarmed = mHarmed || std::any_of(answer->mStops.begin(), answer->mStops.end(), [](const Bot::Answer::Stop& stop) { return stop.Harms(); });
+        mPort->Say("[core] looked from f=" + std::to_string(mPort->WorldOf()) + ": " + EndsText(*answer));
         mLooked += (mLooked.empty() ? "" : "; ") + mSaid + ": " + std::to_string(answer->mTried.size()) + " tried" + (answer->mStops.empty() ? "" : ", first stop " + std::string(ReliveTypeName(answer->mStops[0].mBy)));
     }
     while (mRunner || Begin(*now))
