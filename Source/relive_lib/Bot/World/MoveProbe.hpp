@@ -3,6 +3,7 @@
 #include "../Ask/LinePlayer.hpp"
 #include "../Checkpoint.hpp"
 #include "../NavGraph.hpp"
+#include "../../BinaryPath.hpp"
 #include <memory>
 #include <string>
 #include <vector>
@@ -72,6 +73,7 @@ private:
     void Next(bool whole);
     void Stands(const AbeState& abe);
     void Hangs(const AbeState& abe, u32& bits);
+    bool IsShown(BinaryPath& path, const BinaryPath::CamEntry* camera) const; // the path has a screen there, and the data a picture of it
     bool GoesOut(BaseMap& map, const AbeState& abe) const;
     void Watch(BaseMap& map, const AbeState& abe);
 
@@ -84,6 +86,8 @@ private:
     s32 mStill = 0; // turns he has been at rest
     LinePlayer mPlayer;
     bool mLineOver = false;
+    std::vector<s32> mNoPicture; // the path's cameras the data has no picture of
+    bool mMovedThings = false; // he stood on a lift or a trap door in this move, or turned a switch: the path is put back as it was before the next one
     s32 mTurnedSwitch = 0; // the switch of the well he goes into (0: none was turned for this move), and what it was before
     s32 mSwitchWas = 0;
     bool mHung = false;

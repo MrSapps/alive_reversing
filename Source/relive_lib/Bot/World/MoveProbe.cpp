@@ -223,8 +223,13 @@ void MoveProbe::AddWells(std::vector<Move>& moves) const
         {
             continue;
         }
-        moves.push_back({Kind::eWell, false, edge.mFrom});
-        if (mMap.Input().mFeatures[static_cast<std::size_t>(edge.mWell)].mSwitch > 1)
+        // (not where that is out of the path: some lead to a screen another level has not got)
+        const NavFeature& well = mMap.Input().mFeatures[static_cast<std::size_t>(edge.mWell)];
+        if (!NavGraph::WellLeadsOut(well, false))
+        {
+            moves.push_back({Kind::eWell, false, edge.mFrom});
+        }
+        if (well.mSwitch > 1 && !NavGraph::WellLeadsOut(well, true))
         {
             moves.push_back({Kind::eWellOn, false, edge.mFrom});
         }
@@ -244,6 +249,7 @@ void MoveProbe::TurnTheWell(const Move& move)
     const s32 switchId = well ? mMap.Input().mFeatures[static_cast<std::size_t>(its->mWell)].mSwitch : 0;
     if (switchId > 1)
     {
+        mMovedThings = true;
         mTurnedSwitch = switchId;
         mSwitchWas = SwitchStates_Get(static_cast<u16>(switchId));
         SwitchStates_Set(static_cast<u16>(switchId), move.mKind == Kind::eWellOn ? 1 : 0);
@@ -296,9 +302,10 @@ void MoveProbe::Next(bool whole)
 {
     Input().mAutomationInput = 0;
     mAt++;
-    mPhase = whole ? Phase::eStand : Phase::eStartAnew;
+    mPhase = whole && !mMovedThings ? Phase::eStand : Phase::eStartAnew;
     mTurns = 0;
     mStill = 0;
+    mMovedThings = false;
 }
 
 // He was put in the cell: once he stands there and faces the side the move is to (of a turn: the other one) it begins
@@ -344,6 +351,11 @@ void MoveProbe::Hangs(const AbeState& abe, u32& bits)
     bits = abe.Hangs() ? (down ? Btn::eDown : Btn::eUp) : bits;
 }
 
+bool MoveProbe::IsShown(BinaryPath& path, const BinaryPath::CamEntry* camera) const
+{
+    return camera && !camera->mName.empty() && std::find(mNoPicture.begin(), mNoPicture.end(), static_cast<s32>(path.CameraNameAsInteger(camera->mName.c_str()))) == mNoPicture.end();
+}
+
 // He goes out of the path, or off its screens: the move is over before the game has the next path in (a door asks there for the one it leads to)
 bool MoveProbe::GoesOut(BaseMap& map, const AbeState& abe) const
 {
@@ -360,7 +372,7 @@ bool MoveProbe::GoesOut(BaseMap& map, const AbeState& abe) const
     }
     BinaryPath& path = *map.GetPathResourceBlockPtr(static_cast<u32>(mPath));
     const BinaryPath::CamEntry* camera = abe.mX < 0 || abe.mY < 0 ? nullptr : path.CameraAt(abe.mX / path.Geometry()->mGridWidth, abe.mY / path.Geometry()->mGridHeight);
-    return !camera || camera->mName.empty();
+    return !IsShown(path, camera);
 }
 
 void MoveProbe::Watch(BaseMap& map, const AbeState& abe)
@@ -372,6 +384,7 @@ void MoveProbe::Watch(BaseMap& map, const AbeState& abe)
         Next(false);
         return;
     }
+    mMovedThings = mMovedThings || GameSide::Now().Abe()->BaseAliveGameObject_PlatformId.IsValid();
     u32 bits = 0;
     if (!mLineOver)
     {
@@ -423,6 +436,14 @@ bool MoveProbe::Step(BaseMap& map, bool betweenFrames)
         case Phase::eEmptyThePath:
             mText = "path " + GameView::LevelName(static_cast<s32>(map.mCurrentLevel)) + "/" + std::to_string(map.mCurrentPath) + " " + map.GetPathResourceBlockPtr(static_cast<u32>(map.mCurrentPath))->LayoutHash() + "\n";
             EmptyThePath(map);
+            for (auto& camera : map.GetPathResourceBlockPtr(static_cast<u32>(map.mCurrentPath))->GetCameras())
+            {
+                const s32 number = camera->mName.empty() ? -1 : static_cast<s32>(map.GetPathResourceBlockPtr(static_cast<u32>(map.mCurrentPath))->CameraNameAsInteger(camera->mName.c_str()));
+                if (number >= 0 && !GameSide::Now().Abe()->GetResMan().HasCam(map.mCurrentLevel, static_cast<u32>(map.mCurrentPath), static_cast<u32>(number)))
+                {
+                    mNoPicture.push_back(number);
+                }
+            }
             mLevel = static_cast<s32>(map.mCurrentLevel);
             mPath = map.mCurrentPath;
             mPhase = Phase::eKeep;
@@ -449,7 +470,7 @@ bool MoveProbe::Step(BaseMap& map, bool betweenFrames)
             BinaryPath& path = *map.GetPathResourceBlockPtr(static_cast<u32>(map.mCurrentPath));
             const BinaryPath::CamEntry* camera = path.CameraAt(node.mX / path.Geometry()->mGridWidth, (node.mY - 5) / path.Geometry()->mGridHeight); // packing: on the floor, not under it
             // (nor one the data has no picture of: the game can not show it)
-            if (!camera || camera->mName.empty() || !GameSide::Now().Abe()->GetResMan().HasCam(map.mCurrentLevel, static_cast<u32>(map.mCurrentPath), static_cast<u32>(path.CameraNameAsInteger(camera->mName.c_str()))))
+            if (!IsShown(path, camera))
             {
                 Note(move, "no screen there", node.mX, node.mY, node.mHalf);
                 Next(true);
