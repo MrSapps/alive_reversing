@@ -249,10 +249,10 @@ Lines ThrowAway::Do(const View& view) const
     {
         for (const u32 aim : {static_cast<u32>(Bot::Btn::eLeft), static_cast<u32>(Bot::Btn::eRight)})
         {
-            Line line = {Step::MoveTo(cell), Step::Face(aim == Bot::Btn::eLeft)};
-            for (s32 i = 0; i < mNumber; i++)
+            Line line;
+            for (s32 i = 0; i < mNumber; i++) // (each from where he stands and is up again: the blast of the one before may have knocked him down)
             {
-                line.insert(line.end(), {Step::Hold(Bot::Btn::eThrow, 1), Step::HoldUntil(Bot::Btn::eThrow | aim, Thrown(Throwing::eLetsGo)), Step::Until(Thrown(Throwing::eBusy, false))});
+                line.insert(line.end(), {Step::MoveTo(cell), Step::Face(aim == Bot::Btn::eLeft), Step::Hold(Bot::Btn::eThrow, 1), Step::HoldUntil(Bot::Btn::eThrow | aim, Thrown(Throwing::eLetsGo)), Step::Until(Thrown(Throwing::eBusy, false))});
             }
             lines.push_back(line);
         }

@@ -7176,12 +7176,71 @@ TEST(BotCoreOwner, HeFillsUpBeforeHeLeaves)
     }
 }
 
+// How many he wants with him is a matter of what the sack gives: with less than two of three of that he fills up (Rupture Farms on the way back: with one, two and five left he went by a
+// sack that gives nine, and the next path took three to six)
+TEST(BotCoreOwner, WithLessThanTwoOfThreeOfWhatTheSackGivesHeFillsUp)
+{
+    for (const s32 carried : {1, 2, 5, 6, 8})
+    {
+        Bot::NavInput in;
+        in.mCamW = 1000;
+        in.mCamH = 1000;
+        in.mLines.push_back(Line(0, 100, 700, 100, 0));
+        Bot::NavFeature way = Feature(Bot::FeatureKind::ePathExit, 480, 40, 500, 104);
+        way.mDestPath = 20;
+        in.mFeatures.push_back(way);
+        Bot::NavGraph map;
+        map.Build(in);
+        TablePort port;
+        BotCore::Facts nine = {BotCore::Thrown(BotCore::Throwing::eCarries)};
+        for (u32 number = 1; number <= 9; number++)
+        {
+            nine.push_back(BotCore::CarriesSoMany(number));
+        }
+        BotCore::Owner owner(port, [&](const BotCore::View&, BotCore::Offers& o) {
+            o.Add<FakeAction>("Take", BotCore::Facts{}, nine, 4u);
+            o.Add<FakeAction>("Out", BotCore::Facts{}, BotCore::Facts{BotCore::Left(0)}, 5u);
+        });
+        BotCore::View view(map);
+        BotCore::Giver sack;
+        sack.mId = 3;
+        sack.mSack = true;
+        sack.mGives = 9;
+        view.Add(sack);
+        view.PretendAt(BotCore::Who::Abe(), 5);
+        view.SetTrue(nine[0]);
+        for (s32 number = 1; number <= carried; number++)
+        {
+            view.SetTrue(BotCore::CarriesSoMany(static_cast<u32>(number)));
+        }
+        std::vector<std::size_t> played; // the lines, by their length
+        port.mRespond = [&](const Bot::Ask& ask, Bot::Answer& answer) {
+            answer = Bot::Answer();
+            answer.mVerdict = Bot::Verdict::ePass;
+            answer.mStart = ask.mStarts.mFirst;
+            played.push_back(ask.mLine.size());
+            for (const BotCore::Fact& fact : ask.mLine.size() == 4u ? nine : BotCore::Facts{BotCore::Left(0)})
+            {
+                view.SetTrue(fact);
+            }
+        };
+        owner.Enter(view, -1, 20, false, 0);
+        for (int i = 0; i < 12 && owner.Step(view) == BotCore::Turn::eAsking; i++)
+        {
+        }
+        EXPECT_EQ(played, carried < 6 ? (std::vector<std::size_t>{4u, 5u}) : (std::vector<std::size_t>{5u})) << carried;
+    }
+}
+
 // It is only a wish: what is in the way of it is not fed or drawn off for it, he leaves (Paramonia's temple, path 9 of the escape: the way out was open, he went back for what a sack gives,
-// past Paramites that he meant to feed, and had no way from there any more). With nothing on him he goes round what is in the way, as ever
+// past Paramites that he meant to feed, and had no way from there any more). With nothing on him he goes round what is in the way, as ever.
+// So he does for the wish where a lever turns it off (Rupture Farms on the way back, path 14: a mine, and its lever on his way)
 TEST(BotCoreOwner, WithOneOnHimHeLetsTheFillUpGoAtTheFirstNever)
 {
-    for (const bool hasOne : {true, false})
+    enum class Case : u8 { eOne, eNone, eOneAndALever };
+    for (const Case now : {Case::eOne, Case::eNone, Case::eOneAndALever})
     {
+        const bool hasOne = now != Case::eNone;
         Bot::NavInput in;
         in.mCamW = 1000;
         in.mCamH = 1000;
@@ -7196,7 +7255,9 @@ TEST(BotCoreOwner, WithOneOnHimHeLetsTheFillUpGoAtTheFirstNever)
         TablePort port;
         BotCore::Owner owner(port, [&](const BotCore::View&, BotCore::Offers& o) {
             o.Add<FakeAction>("Take", BotCore::Facts{}, BotCore::Facts{carries, BotCore::CarriesSoMany(2)}, 4u);
-            o.Add<FakeAction>("Feed", BotCore::Facts{}, BotCore::Facts{BotCore::Changed(BotCore::NumberOfGuid(paramite))}, 6u);
+            BotCore::Facts changes = {BotCore::Changed(BotCore::NumberOfGuid(paramite))};
+            now == Case::eOneAndALever ? changes.push_back(BotCore::SwitchIs(140, 1)) : void();
+            o.Add<FakeAction>(now == Case::eOneAndALever ? "Lever" : "Feed", BotCore::Facts{}, changes, 6u);
             o.Add<FakeAction>("Out", BotCore::Facts{}, BotCore::Facts{BotCore::Left(0)}, 5u);
         });
         BotCore::View view(map);
@@ -7226,9 +7287,9 @@ TEST(BotCoreOwner, WithOneOnHimHeLetsTheFillUpGoAtTheFirstNever)
         {
         }
         EXPECT_NE(std::find(asked.begin(), asked.end(), 4u), asked.end()) << port.Said();
-        EXPECT_EQ(std::find(asked.begin(), asked.end(), 6u) == asked.end(), hasOne) << port.Said();
+        EXPECT_EQ(std::find(asked.begin(), asked.end(), 6u) == asked.end(), now == Case::eOne) << port.Said();
         ASSERT_FALSE(asked.empty());
-        EXPECT_TRUE(!hasOne || asked.back() == 5u) << port.Said();
+        EXPECT_TRUE(now != Case::eOne || asked.back() == 5u) << port.Said();
     }
 }
 

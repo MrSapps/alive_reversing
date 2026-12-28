@@ -17,16 +17,15 @@ static bool SomebodyHasHim(const View& view)
            });
 }
 
-// What he wants of a giver before he leaves: something to throw, or more than the last one he has where something here gives more at a take (no fact: nothing). With two or more on
-// him he goes on: to throw all that away for a few more costs time, and what lies on the way to the giver costs some of it
+// What he wants of a giver before he leaves: something to throw, or two of three of what one here gives at a take (no fact: nothing). With that many on him he goes on: to throw it all away
+// for a few more costs time, and what lies on the way to the giver costs some of it
+static const s32 kPartHeMayLack = 3; // search: one of three (as many as a path took that he came into with too few)
 static Fact MoreToThrow(const View& view)
 {
-    if (!view.IsTrue(Thrown(Throwing::eCarries)))
-    {
-        return view.Givers().empty() ? Fact() : Thrown(Throwing::eCarries);
-    }
-    const bool gives = std::any_of(view.Givers().begin(), view.Givers().end(), [](const Giver& giver) { return giver.mGives > 1; });
-    return gives && !view.IsTrue(CarriesSoMany(2)) ? CarriesSoMany(2) : Fact();
+    s32 most = 0;
+    std::for_each(view.Givers().begin(), view.Givers().end(), [&most](const Giver& giver) { most = std::max(most, giver.mGives); });
+    const Fact wanted = view.IsTrue(Thrown(Throwing::eCarries)) ? CarriesSoMany(static_cast<u32>(most - most / kPartHeMayLack)) : Thrown(Throwing::eCarries);
+    return most > (view.IsTrue(Thrown(Throwing::eCarries)) ? 1 : 0) && !view.IsTrue(wanted) ? wanted : Fact();
 }
 
 // The way out leads into another level: the game empties his pockets at that door (both games, Abe as the level has changed), so nothing taken here is his any more
@@ -39,7 +38,7 @@ static bool LeavesTheLevel(const View& view, s32 exit)
     return in.mLevel >= 0 && to >= 0 && to != in.mLevel;
 }
 
-// The next thing he does is leave, he has nothing to throw or his last one, and what gives more is not out of his reach. What he fetched may go into what lies before the very
+// The next thing he does is leave, he has little or nothing to throw, and what gives more is not out of his reach. What he fetched may go into what lies before the very
 // way out: then he goes again, as long as there is less left to throw at each time
 bool Owner::FillsUpFirst(const View& view) const
 {
@@ -87,7 +86,7 @@ void Owner::PutOffTheWayOut(const View& view)
     }
     if (FillsUpFirst(view))
     {
-        mPort.Log("[core] the way out is open and he has nothing to throw or his last one: first what this path gives | carries " + std::to_string(view.Carried()));
+        mPort.Log("[core] the way out is open and he has little or nothing to throw: first what this path gives | carries " + std::to_string(view.Carried()));
         mTargetsWhenFilled = view.Targets().size();
         mExits.insert(mExits.begin(), mExit);
         mExitGoal = false;

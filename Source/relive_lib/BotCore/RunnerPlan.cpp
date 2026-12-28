@@ -75,7 +75,8 @@ void Runner::Replan(const View& view)
         MakePlan(view, true);
     }
     PlanWithoutWhatHeJumps(view);
-    mPlan.mFound = mPlan.mFound && !(mOnlyAWish && mCount.mNevers > 0);
+    const auto lever = [this](s32 step) { const Action& action = *mOffers.All()[static_cast<std::size_t>(step)]; return TurnsASwitch(action) && action.DoneBy() == How::eAny; }; // (past what a lever he pulls himself turns off a wish goes on)
+    mPlan.mFound = mPlan.mFound && !(mOnlyAWish && mCount.mNevers > 0 && std::none_of(mPlan.mSteps.begin(), mPlan.mSteps.end(), lever));
     mHavePlan = mPlan.mFound;
     mAt = 0;
     BeginStep();

@@ -62,7 +62,7 @@ public:
     };
     void SetAfterwards(std::function<std::vector<Wanted>(const View&)> afterwards) { mAfterwards = std::move(afterwards); }
     void SetPause(std::function<bool(const View&)> pause) { mPause = std::move(pause); } // (yes at a boundary: the next action is not begun this turn, the owner looks at what the game holds)
-    void SetRounds(class Rounds* rounds) { mRounds = rounds; } void SetOnlyAWish() { mOnlyAWish = true; } // (nothing depends on it: at the first never of its way it is let go, and nothing is fed or drawn off for it)
+    void SetRounds(class Rounds* rounds) { mRounds = rounds; } void SetOnlyAWish() { mOnlyAWish = true; } // (nothing depends on it: at the first never of its way it is let go, but for a lever that turns off what is in the way)
     // Nothing is asked or played: the line before has been done and verified, the next action not begun (where a goal may be put in its place)
     bool AtBoundary() const { return mTicket == 0 && !mVerify; }
     // The next step of the plan takes him out of the path
