@@ -287,7 +287,7 @@ TEST(BotCoreRunner, WhenTheGameCanNotBeAskedHeStandsAndAsksAgainNextTurn)
     EXPECT_EQ(scene.mPort.mPuts, 1);
 }
 
-// The cheapest action has no line from where he stands: he plans again. The game gets a turn for that, but not while he lands on the floor of one that hunts
+// The cheapest action has no line from where he stands: he plans again. The game gets a turn for that, but not while he lands on the floor of one that hunts, where there is something to run on to
 class HasNoLine final : public BotCore::Action
 {
 public:
@@ -308,7 +308,13 @@ TEST(BotCoreRunner, LandingBesideAHunterHePlansAgainInTheSameTurn)
     in.mLines = {Line(250, 260, 610, 260, 0), Line(250, 160, 610, 160, 0)};
     Bot::NavGraph map;
     map.Build(in);
-    for (const auto& [here, lands] : std::vector<std::pair<bool, bool>>{{true, true}, {true, false}, {false, true}})
+    struct Case final
+    {
+        bool mHere;
+        bool mLands;
+        bool mPlate;
+    };
+    for (const auto& [here, lands, plate] : {Case{true, true, true}, Case{true, false, true}, Case{false, true, true}, Case{true, true, false}})
     {
         TablePort port;
         port.mLands = lands;
@@ -327,9 +333,10 @@ TEST(BotCoreRunner, LandingBesideAHunterHePlansAgainInTheSameTurn)
         slog.mAsleep = true;
         slog.mCell = map.NodeAt(500, here ? 260 : 160, false); // (his floor, or the one over it)
         view.Add(slog);
+        plate ? view.AddStep(BotCore::Lever()) : void();
         runner.Begin(view, {BotCore::Rescued(7)});
         EXPECT_EQ(runner.Step(view), BotCore::Turn::eAsking);
-        EXPECT_EQ(port.mPuts, here && lands ? 1 : 0);
+        EXPECT_EQ(port.mPuts, here && lands && plate ? 1 : 0);
         runner.Step(view);
         EXPECT_GE(port.mPuts, 1);
     }
