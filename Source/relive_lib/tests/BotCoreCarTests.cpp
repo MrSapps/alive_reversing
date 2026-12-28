@@ -1,6 +1,7 @@
 #include "BotTestsShared.hpp"
 #include "BotCore/Action.hpp"
 #include "BotCore/Exoddus/RideTo.hpp"
+#include "BotCore/Exoddus/SligTeleport.hpp"
 #include "BotCore/Exoddus/TeleportThere.hpp"
 #include "BotCore/Exoddus/TeleportTo.hpp"
 #include "BotCore/Exoddus/TrackSurvey.hpp"
@@ -332,6 +333,35 @@ TEST(BotCoreCar, ATeleportersLeverTakesHimToAPlaceHisFeetDoNotReach)
     BotCore::TeleportThere::Find(asleep, past);
     ASSERT_EQ(past.All().size(), 1u);
     EXPECT_EQ(past.All()[0]->Changes(), BotCore::Facts{BotCore::Changed(77)});
+    // (a Slig he may hold on the low floor, and a lever on the upper one: it goes by the teleporter too, pulls the lever in it and is there. One that is up there walks)
+    for (const bool low : {true, false})
+    {
+        World both = world;
+        Entity upper = MakeEntity(EntityKind::eLever, 11, map.Nodes()[static_cast<std::size_t>(lands)].mX - 20, 136, map.Nodes()[static_cast<std::size_t>(lands)].mX + 20, 160);
+        upper.mSwitch = 31;
+        both.mEntities.push_back(upper);
+        BotCore::View held(both, HeAt(300, 260), map);
+        BotCore::Sligger slig;
+        slig.mId = 4000;
+        slig.mDrivable = true;
+        slig.mFloorCell = low ? map.NodeAt(425, 260, false) : lands;
+        ASSERT_GE(slig.mFloorCell, 0);
+        held.Add(slig);
+        held.Refresh();
+        BotCore::Offers over;
+        BotCore::SligTeleport::Find(held, over);
+        const auto up = std::find_if(over.All().begin(), over.All().end(), [](const auto& offer) { return offer->Text() == "Slig teleports by lever#9 to place 2#11"; });
+        EXPECT_EQ(up != over.All().end(), low);
+        if (low)
+        {
+            EXPECT_EQ((*up)->Needs(), BotCore::Facts{BotCore::Holds(4000)});
+            held.PretendAt(BotCore::Who::Slig(4000), slig.mFloorCell);
+            const BotCore::Lines sent = (*up)->Do(held);
+            ASSERT_FALSE(sent.empty());
+            const auto presses = std::count_if(sent[0].begin(), sent[0].end(), [](const BotCore::Step& step) { return step.mKind == BotCore::Step::Kind::ePress; });
+            EXPECT_EQ(presses, 1);
+        }
+    }
     // (the lever's other side is outside the teleporter: he walks into it first, in the same line)
     const BotCore::Cell outside = far.Levers()[0].mStands.back().mCell;
     ASSERT_EQ(BotCore::TeleportTo::Lands(far, far.Levers()[0], outside), -1);

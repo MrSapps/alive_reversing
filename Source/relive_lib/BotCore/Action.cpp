@@ -33,6 +33,7 @@
 #include "Exoddus/RideTo.hpp"
 #include "Exoddus/RunOut.hpp"
 #include "Exoddus/TeleportOn.hpp"
+#include "Exoddus/SligTeleport.hpp"
 #include "Exoddus/TeleportThere.hpp"
 #include "Exoddus/TeleportTo.hpp"
 #include "Exoddus/Fly.hpp"
@@ -158,6 +159,7 @@ static void FindInExoddus(const View& view, Offers& offers)
     RideTo::Find(view, offers);
     TeleportTo::Find(view, offers);
     TeleportThere::Find(view, offers);
+    SligTeleport::Find(view, offers);
     TeleportOn::Find(view, offers);
     Fly::Find(view, offers);
     LeaveFart::Find(view, offers);
