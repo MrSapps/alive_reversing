@@ -11,10 +11,11 @@ namespace BotCore {
 class WayOn final
 {
 public:
+    static constexpr s32 kLastLinkThatGoesOn = 3; // search: a line, the way on, what comes after that, and after that (Oracle::kChainDeep: no question comes after the third)
     // (playedOn: the line that passes is kept, to be played on with the line before it; he can not stay where that one ends. over: the cell he did it in,
     // which he is over when that moment has him in the air: a ring he has jumped up to. done: what he did there: to do it over again, a lever that turns back, is no
-    // way on. link: which question of the chain its own are, the line he is asked for being the first, 0)
-    WayOn(AskPort& port, const std::vector<Runner::Wanted>& wanted, const Runner& learned, const std::vector<std::string>& done, bool playedOn = false, Cell over = -1, s32 link = 1);
+    // way on. link: which question of the chain its own are, the line he is asked for being 0: a step he can not stay at the end of is looked on from as far as the last)
+    WayOn(AskPort& port, const std::vector<Runner::Wanted>& wanted, const Runner& learned, const std::vector<std::string>& done, bool playedOn = false, Cell over = -1, s32 link = kLastLinkThatGoesOn);
     ~WayOn();
     // The next question, from the answer to the last one (null: the first). Null: there is nothing more to ask
     std::shared_ptr<Bot::Ask> Next(const Bot::Answer* answer);
@@ -38,7 +39,6 @@ private:
         std::shared_ptr<Bot::Ask> mAsk;
         std::string mAction;
     };
-    static constexpr s32 kLastLinkThatGoesOn = 3; // search: a line, the way on, what comes after that, and after that (Oracle::kChainDeep: no question comes after the third)
     std::unique_ptr<Port> mPort;
     std::vector<Runner::Wanted> mWanted;
     std::size_t mAt = 0;

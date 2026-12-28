@@ -45,7 +45,7 @@ std::unique_ptr<WayOn> Runner::WayOnFromHere(bool playedOn, bool whenHunted)
     mPlaysAll = mPlaysAll || (playedOn && mChainAction);
     const Action* done = mChainAction ? mChainAction : mAt < mPlan.mSteps.size() ? mOffers.All()[static_cast<std::size_t>(mPlan.mSteps[mAt])].get() : nullptr;
     const std::string also = done ? done->DoesAlso() : std::string();
-    return std::make_unique<WayOn>(mAsk, wanted, *this, also.empty() ? std::vector<std::string>{done ? done->Text() : InHand()} : std::vector<std::string>{done->Text(), also}, playedOn, over, mChainAction ? 2 : 1);
+    return std::make_unique<WayOn>(mAsk, wanted, *this, also.empty() ? std::vector<std::string>{done ? done->Text() : InHand()} : std::vector<std::string>{done->Text(), also}, playedOn, over, mGoesOnWithoutAStay ? 1 : WayOn::kLastLinkThatGoesOn);
 }
 
 // The next action of the plan, when it has one way: asked from the cell the line ends in

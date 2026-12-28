@@ -38,19 +38,21 @@ bool Runner::DiedInTheLastWait(const Action& action, const Bot::Answer& answer, 
     return !answer.mStops.empty() && TurnsASwitch(action) && ((!action.ComesLater().empty() && inIt(*std::min_element(answer.mStops.begin(), answer.mStops.end(), [](const Bot::Answer::Stop& a, const Bot::Answer::Stop& b) { return a.mStart < b.mStart; }))) || std::all_of(answer.mStops.begin(), answer.mStops.end(), inIt));
 }
 
-// He lives through the turns after the switch he is watched for, and at the end of them he is as good as dead: whatever he does from there, he is dead sooner than those turns
-// were long. They were his to go in: the switch is asked again without them, and the way on is looked for from the very moment it is turned. For the step in hand only
+// Nothing passes after the switch at any moment, and he lives through the turns after it he is watched for only to be as good as dead at the end of them: whatever he does from there,
+// he is dead sooner than those turns were long. They were his to go in: the switch is asked again without them, and the way on is looked for from the very moment it is turned, also
+// past the end of a step he can not stay at. So too where the turns were his end by themselves. Once, and for the step in hand only: whatever passes without this comes first
 bool Runner::AsksFromTheMoment(const Action& action, const View& view)
 {
     const s32 watched = action.TakesHisFloorAway(view) ? 0 : Widen::Tail();
-    if (mEndsBeforeTheWait || mChainAction || !TurnsASwitch(action) || mWayOn->LastEnd() < 0 || mWayOn->LastEnd() >= watched)
+    const bool asGoodAsDead = mWayOn->LastEnd() >= 0 && mWayOn->LastEnd() < watched;
+    if (mGoesOnWithoutAStay || mChainAction || !TurnsASwitch(action) || !(mEndsBeforeTheWait || asGoodAsDead))
     {
         return false;
     }
-    mEndsBeforeTheWait = true;
+    mEndsBeforeTheWait = mGoesOnWithoutAStay = true;
     mLater = mMoments = 0;
     mWayOnEnds.clear();
-    mAsk.Log("[core] after " + action.Text() + " he is watched for " + std::to_string(watched) + " turns and has " + std::to_string(mWayOn->LastEnd()) + " left to live: asked without them, and the way on from that moment is played on with it");
+    mAsk.Log("[core] after " + action.Text() + " he is watched for " + std::to_string(watched) + " turns and has " + std::to_string(mWayOn->LastEnd()) + " left to live: asked without them, and the way on from that moment is played on with it, stay or no stay");
     return true;
 }
 

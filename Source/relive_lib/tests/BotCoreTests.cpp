@@ -3912,10 +3912,11 @@ public:
         const BotCore::Fact wanted = BotCore::Rescued(7);
         const auto step = [this, wanted](const BotCore::View&, BotCore::Offers& o) { o.Add<FakeAction>("Step " + std::to_string(mDone + 1), BotCore::Facts{}, BotCore::Facts{wanted}, 4u); };
         const BotCore::Runner learned(mPort, mOffers, step);
-        mLook = std::make_unique<BotCore::WayOn>(mPort, std::vector<BotCore::Runner::Wanted>{{wanted, step}}, learned, std::vector<std::string>{}, true);
+        mLook = std::make_unique<BotCore::WayOn>(mPort, std::vector<BotCore::Runner::Wanted>{{wanted, step}}, learned, std::vector<std::string>{}, true, -1, mFrom);
         return Passes([this](const Bot::Answer* answer) { return mLook->Next(answer); }, 1);
     }
     std::function<Bot::Verdict(s32 link, bool watched)> mVerdict;
+    s32 mFrom = 1;
     Bot::NavGraph mMap;
     TablePort mPort;
     BotCore::Offers mOffers;
@@ -3948,6 +3949,16 @@ TEST(BotCoreWayOn, AStepHeCanNotStayAtTheEndOfIsNoWayOnWhenNothingComesAfterIt)
     const Bot::Answer last;
     ASSERT_EQ(game.mLook->Ended(last).mStops.size(), 1u);
     EXPECT_EQ(game.mLook->Ended(last).mStops[0].mFrame, 100);
+}
+
+// And where the look was not asked to go on past such a step, it is none (the first look at a switch: later moments and other ways come first)
+TEST(BotCoreWayOn, ALookThatDoesNotGoOnTakesNoStepHeCanNotStayAtTheEndOf)
+{
+    StepsWithAHunter game;
+    game.mFrom = BotCore::WayOn::kLastLinkThatGoesOn;
+    game.mVerdict = [](s32, bool watched) { return watched ? Bot::Verdict::eCantStay : Bot::Verdict::ePass; };
+    EXPECT_FALSE(game.Look());
+    EXPECT_TRUE(std::none_of(game.mAsks.begin(), game.mAsks.end(), [](const Bot::Ask& ask) { return ask.mOnlyWithThen; }));
 }
 
 // A step that is stopped on its way, or one that leaves him where he can stay, asks nothing more than before
