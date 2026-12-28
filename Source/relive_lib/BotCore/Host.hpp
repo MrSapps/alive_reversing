@@ -45,6 +45,7 @@ public:
         return Order::Parse(text, mOrder, error);
     }
     void Turn(BaseMap& map, bool betweenFrames) override;
+    void OnStuck(std::function<void(BaseMap&)> tell) override { mTellStuck = std::move(tell); }
     bool OracleTrying() override;
     State GetState() override;
     std::string Why() override;
@@ -90,6 +91,7 @@ private:
     std::string mWhy;
     std::string mEnd; // the core's own report when it is done
     std::string mLog;
+    std::function<void(BaseMap&)> mTellStuck;
     std::unique_ptr<Bot::World> mWorld;
     std::unique_ptr<Bot::AbeState> mAbe;
     Maps mMaps;
