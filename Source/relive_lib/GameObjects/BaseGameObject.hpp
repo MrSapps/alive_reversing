@@ -10,6 +10,7 @@
 extern u32 sGnFrame;
 
 struct BasePrimitive;
+struct MadeBy;
 
 struct SaveStateBase;
 struct GameSpeakListenerSaveState;
@@ -210,6 +211,11 @@ public:
     virtual const Guid& VTlvId() const
     {
         return mBaseGameObjectTlvInfo;
+    }
+    // What made it, for what hurts in the name of another thing (see MadeBy); none for the rest
+    virtual const MadeBy* VMadeBy() const
+    {
+        return nullptr;
     }
     Guid mBaseGameObjectId;                  // AE
     Guid mBaseGameObjectTlvInfo;                 // AE
