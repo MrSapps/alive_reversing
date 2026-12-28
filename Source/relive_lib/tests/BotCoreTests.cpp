@@ -4714,6 +4714,86 @@ TEST(BotCoreRunner, AWayThatEndsWhereEveryWayOnIsTheEndOfHimComesAfterAllOthers)
     EXPECT_EQ(SaysWhereEveryWayOnIsTheEndOfHim(false), "played unasked;put off;last resort;");
 }
 
+// A way down from a ledge with no way back up, and nobody near him as he comes down
+class DropsTo final : public FakeAction
+{
+public:
+    DropsTo(BotCore::Cell end, const BotCore::Fact& there) : FakeAction("Drop", BotCore::Facts{}, BotCore::Facts{there}, 4u), mEnd(end) {}
+    bool Destination(BotCore::Place& place) const override
+    {
+        place = {BotCore::PlaceKind::eHello, 7};
+        return true;
+    }
+    BotCore::Cell EndCell(const BotCore::View&, std::size_t) const override { return mEnd; }
+
+private:
+    BotCore::Cell mEnd;
+};
+
+// Which lines were asked, and whether what comes after them was looked for: every way on from below is the end of him
+static std::string AsksOfADropIntoATrap(bool another)
+{
+    Bot::NavInput in;
+    in.mLines.push_back(Line(250, 160, 350, 160, 0));
+    in.mLines.push_back(Line(300, 260, 610, 260, 0));
+    Bot::NavGraph map;
+    map.Build(in);
+    const BotCore::Cell up = map.NodeAt(275, 160, false);
+    const BotCore::Cell down = map.NodeAt(475, 260, false);
+    const BotCore::Fact there = BotCore::In(BotCore::Who::Abe(), {BotCore::PlaceKind::eHello, 7});
+    TablePort port;
+    port.mLook = [&map, down]() {
+        auto now = std::make_unique<BotCore::View>(map);
+        now->PretendAt(BotCore::Who::Abe(), down);
+        return now;
+    };
+    BotCore::Offers offers;
+    BotCore::Runner runner(port, offers, [&](const BotCore::View&, BotCore::Offers& o) {
+        o.Add<DropsTo>(down, there);
+        another ? o.Add<FakeAction>("Other", BotCore::Facts{BotCore::SwitchIs(5, 1)}, BotCore::Facts{there}, 3u) : void();
+        another ? o.Add<FakeAction>("Pull", BotCore::Facts{}, BotCore::Facts{BotCore::SwitchIs(5, 1)}, 2u) : void();
+    });
+    runner.SetAfterwards([](const BotCore::View&) {
+        return std::vector<BotCore::Runner::Wanted>{{BotCore::Rescued(7), [](const BotCore::View&, BotCore::Offers& o) { o.Add<FakeAction>("On", BotCore::Facts{}, BotCore::Facts{BotCore::Rescued(7)}, 5u); }}};
+    });
+    std::string says;
+    bool done = false;
+    port.mRespond = [&](const Bot::Ask& ask, Bot::Answer& answer) {
+        answer = Bot::Answer();
+        answer.mVerdict = Bot::Verdict::ePass;
+        done = ask.mLine.size() != 4u || !ask.mMakeThen;
+        const std::string name = ask.mLine.size() == 4u ? "drop" : "pull";
+        const std::string said = name + (ask.mMakeThen ? " looked beyond;" : " played;");
+        says += says.size() >= said.size() && says.compare(says.size() - said.size(), said.size(), said) == 0 ? "" : said;
+        for (std::shared_ptr<Bot::Ask> then = ask.mLine.size() == 4u && ask.mMakeThen ? ask.mMakeThen(nullptr) : nullptr; then; then = ask.mMakeThen(answer.mThenAnswer.get()))
+        {
+            answer.mThenAnswer = std::make_shared<Bot::Answer>();
+            answer.mThenAnswer->mVerdict = Bot::Verdict::eNoWay;
+            Bot::Answer::Stop stop;
+            stop.mKind = Bot::StopKind::eAbeDead;
+            stop.mFrame = 78;
+            answer.mThenAnswer->mStops.push_back(stop);
+            answer.mThenAnswer->mTried.push_back({0, false});
+        }
+    };
+    BotCore::View view(map);
+    view.PretendAt(BotCore::Who::Abe(), up);
+    runner.Begin(view, {there});
+    for (int i = 0; i < 400 && !done; i++)
+    {
+        runner.Step(view);
+    }
+    return says;
+}
+
+// Beyond a drop he can not go back over he is for good, as after a switch: what comes after it is looked for before it is played. Where that is the end of him, the longer plan comes
+// first; with no other he goes all the same, for the look asks few starts and may be wrong
+TEST(BotCoreRunner, ADropWithNoWayBackIsLookedBeyondBeforeItIsPlayed)
+{
+    EXPECT_EQ(AsksOfADropIntoATrap(false), "drop looked beyond;drop played;");
+    EXPECT_EQ(AsksOfADropIntoATrap(true).substr(0, 24), "drop looked beyond;pull ");
+}
+
 // What was seen to pass from the end of the line before at one start alone: he is two frames later there, so the starts around it are asked frame by frame
 TEST(BotCoreRunner, AStartSeenToPassIsLookedForFrameByFrame)
 {

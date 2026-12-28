@@ -116,7 +116,7 @@ private:
     s32 NextMoment(s32 start);
     bool ThrowsBeforeHeTakes(const Action& action, const View& view, const Bot::Answer& then); bool BodyHasNoWayOn(const Action& action, const View& view, const Bot::Answer& then, bool harmed);
     void WayOnFailed(const Bot::Answer& then, const View& view, s32 start); bool DoesItOtherwise(const Action& action, const View& view);
-    bool SomebodyIsAfterHim() const; static void WithoutTheWait(Bot::Ask& ask, const Action& action, const View& view); bool AsksFromTheMoment(const Action& action, const View& view); bool DropsHimRunning(const Action& action, const View& view); bool FirstWhoHadHim(const Action& action, const Bot::Answer& then, const View& view);
+    bool SomebodyIsAfterHim() const; static void WithoutTheWait(Bot::Ask& ask, const Action& action, const View& view); bool AsksFromTheMoment(const Action& action, const View& view); bool DropsHimRunning(const Action& action, const View& view); bool FirstWhoHadHim(const Action& action, const Bot::Answer& then, const View& view); s32 OneWayEdge(const Action& action, const View& view); bool GoesAnotherWayFirst(const Action& action, const Bot::Answer& then, const View& view);
     const Never* NeedOf(const Action& stop) const;
     static s32 CellsLeft(const Action& action, const View& view, const std::vector<Bot::Answer::Stop>& hits);
     static bool IsPast(const Never& need, const Action& action, const View& view, const std::vector<Bot::Answer::Stop>& hits);
@@ -228,7 +228,7 @@ private:
     std::vector<Never::Stopper> mStoppers; // everything that stopped a try of this step of the plan, with how often
     std::set<std::string> mNothingToChange; // the actions whose early never left no plan, from where he stands
     std::set<std::string> mNoOtherLevel; // actions whose place has no way to a cell on another level (Bar::mGuess), until a line is played
-    std::map<std::string, std::pair<std::size_t, s32>> mLastResorts; // an action -> the way and the width of it that pass, and then every way on is the end of him: from where he stands
+    std::map<std::string, std::pair<std::size_t, s32>> mLastResorts; std::set<std::string> mBehindTheOthers; std::map<std::pair<Cell, Cell>, s32> mOneWay; // an action -> the way and the width of it that pass, and then every way on is the end of him: from where he stands
     std::map<std::string, s32> mResumeStage; // an action whose early never was let go: the width it goes on at
     std::map<std::string, std::vector<Bot::Answer::Stop>> mResumeHits; // and where its tries had ended on the way
     std::map<std::pair<std::string, u32>, u64> mLeverTried; // (action, stopper) -> the stopper's state key then: planned around once; tried for good only once changed since (and still stopping)

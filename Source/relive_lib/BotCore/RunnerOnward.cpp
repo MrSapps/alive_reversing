@@ -120,7 +120,7 @@ void Runner::Put(const View& view, const Action& action)
     const bool leaves = Leaves(action); // (what is wanted here ends with it)
     if (!ask.mThen && !mNoWayOnAsked && (forGood || (action.WhoDoes().mKind == Who::Kind::eAbe && !action.WaitsThere() && !leaves)))
     {
-        ask.mMakeThen = WayOnFromTheEnd(forGood, false);
+        ask.mMakeThen = WayOnFromTheEnd(forGood || OneWayEdge(action, view) >= 0, false); // (beyond a drop he can not go back over he is for good as well)
     }
     if (mEndsBeforeTheWait)
     {
@@ -199,7 +199,7 @@ void Runner::WayOnFailed(const Bot::Answer& then, const View& view, s32 start)
         AnotherTurnsItFirst(action, then, view) ? void() : AskAgainWhereItIsDone(action);
         return;
     }
-    if (harmed && (AsksFromTheMoment(action, view) || DoesItOtherwise(action, view) || (!TurnsASwitch(action) && !mChainAction && PutsItOff(action))))
+    if (harmed && (GoesAnotherWayFirst(action, then, view) || AsksFromTheMoment(action, view) || DoesItOtherwise(action, view) || (!TurnsASwitch(action) && !mChainAction && PutsItOff(action))))
     {
         return;
     }
