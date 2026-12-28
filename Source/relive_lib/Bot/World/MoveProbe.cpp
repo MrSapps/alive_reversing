@@ -159,7 +159,7 @@ void MoveProbe::AddRunJumps(std::vector<Move>& moves) const
             for (const bool left : {false, true})
             {
                 const s32 stand = CellsBack(mMap, static_cast<s32>(i), left, cells);
-                if (stand >= 0)
+                if (stand >= 0 && !mMap.Nodes()[static_cast<std::size_t>(stand)].mLow) // (where he can not stand he begins no run)
                 {
                     moves.push_back({Kind::eRunJump, left, stand, n.mX});
                 }

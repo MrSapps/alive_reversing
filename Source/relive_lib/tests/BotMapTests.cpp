@@ -4,6 +4,7 @@
 #include "BotCore/View.hpp"
 #include "BotCore/Prices.hpp"
 #include "../AliveLibAE/FootSwitch.hpp"
+#include "Collisions.hpp"
 #include "ResourceManager.hpp"
 #include <algorithm>
 
@@ -311,6 +312,79 @@ TEST(BotMap, AShortRunUpIsAWayOnlyWhereAFullRunEndsTheSame)
         const auto shorts = std::count_if(map.Edges().begin(), map.Edges().end(), [&](const NavEdge& e) { return e.mKind == EdgeKind::eRunJump && map.Nodes()[static_cast<std::size_t>(e.mFrom)].mX == shorter.mX; });
         EXPECT_EQ(shorts, off == 0 ? 1 : 0);
         EXPECT_GE(jumps, 1);
+    }
+}
+
+// The probe stood him up in a tunnel and had him run out of it. He rolls there: his full run is the longest from where he can stand (the Board Room's path 6, from the
+// mouth of each tunnel over three mines). With no ceiling there the longer run is the full one
+TEST(BotMap, ARunUpFromUnderALowCeilingIsNoFullRun)
+{
+    for (const bool low : {false, true})
+    {
+        NavInput in = AFloorOverAnother();
+        in.mLines.push_back(Line(1300, 40, 1600, 40, 0));
+        NavGraph plain;
+        plain.Build(in);
+        const auto x = [&plain](s32 at, s32 y) { return plain.Nodes()[static_cast<std::size_t>(plain.NodeAt(at, y, false))].mX; };
+        MadeMove mouth;
+        mouth.mKind = MadeMove::Kind::eRunJump;
+        mouth.mTakeOff = x(490, 260);
+        mouth.mX = mouth.mTakeOff - 25;
+        mouth.mY = 260;
+        mouth.mToX = x(1400, 40);
+        mouth.mToY = 40;
+        mouth.mTurns = 56;
+        MadeMove inside = mouth;
+        inside.mX = mouth.mTakeOff - 75;
+        inside.mToX += 25;
+        inside.mTurns = 149;
+        in.mMeasured = true;
+        in.mMade = {mouth, inside};
+        if (low)
+        {
+            in.mLines.push_back(Line(inside.mX - 30, 220, mouth.mX - 20, 220, static_cast<s32>(eLineTypes::eCeiling_3)));
+        }
+        NavGraph map;
+        map.Build(in);
+        ASSERT_EQ(map.Nodes()[static_cast<std::size_t>(map.NodeAt(inside.mX, 260, false))].mLow, low);
+        ASSERT_FALSE(map.Nodes()[static_cast<std::size_t>(map.NodeAt(mouth.mX, 260, false))].mLow);
+        std::vector<NavEdge> jumps;
+        std::copy_if(map.Edges().begin(), map.Edges().end(), std::back_inserter(jumps), [](const NavEdge& e) { return e.mKind == EdgeKind::eRunJump && e.mMeasured && e.mX2 == 0; });
+        ASSERT_EQ(jumps.size(), 1u) << low;
+        const MadeMove& his = low ? mouth : inside;
+        EXPECT_EQ(map.Nodes()[static_cast<std::size_t>(jumps[0].mFrom)].mX, his.mX);
+        EXPECT_EQ(map.Nodes()[static_cast<std::size_t>(jumps[0].mTo)].mX, his.mToX);
+        EXPECT_EQ(jumps[0].mCost, his.mTurns);
+    }
+}
+
+// Out of a tunnel he was seen to run on along the floor with no landing: no edge, and what the map reckons of that jump goes too, for it was not made
+TEST(BotMap, NoRunningJumpBeginsUnderALowCeiling)
+{
+    for (const bool low : {false, true})
+    {
+        NavInput in = AFloorOverAnother();
+        in.mLines.push_back(Line(1300, 40, 1600, 40, 0));
+        NavGraph plain;
+        plain.Build(in);
+        MadeMove run;
+        run.mKind = MadeMove::Kind::eRunJump;
+        run.mX = plain.Nodes()[static_cast<std::size_t>(plain.NodeAt(440, 260, false))].mX;
+        run.mY = 260;
+        run.mTakeOff = run.mX + 25;
+        run.mToX = plain.Nodes()[static_cast<std::size_t>(plain.NodeAt(1400, 40, false))].mX;
+        run.mToY = 40;
+        run.mTurns = 53;
+        in.mMeasured = true;
+        in.mMade = {run};
+        if (low)
+        {
+            in.mLines.push_back(Line(run.mX - 30, 220, run.mX + 5, 220, static_cast<s32>(eLineTypes::eCeiling_3)));
+        }
+        NavGraph map;
+        map.Build(in);
+        const auto jumps = std::count_if(map.Edges().begin(), map.Edges().end(), [&run](const NavEdge& e) { return e.mKind == EdgeKind::eRunJump && e.mX == run.mTakeOff; });
+        EXPECT_EQ(jumps, low ? 0 : 1);
     }
 }
 

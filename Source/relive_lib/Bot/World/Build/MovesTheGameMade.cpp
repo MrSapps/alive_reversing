@@ -137,15 +137,22 @@ void NavGraph::DropWhatTheGameHasTried(std::vector<NavEdge>& edges) const
     edges.erase(std::remove_if(edges.begin(), edges.end(), isTried), edges.end());
 }
 
+// A running jump the probe began where he can not stand: it put him there on his feet all the same, and no game does (he rolls there). It is no move of his
+static bool BeganUnderALowCeiling(const NavGraph& map, const MadeMove& move)
+{
+    const s32 cell = map.NodeAt(move.mX, move.mY, move.mHalf);
+    return move.mKind == MadeMove::Kind::eRunJump && cell >= 0 && map.Nodes()[static_cast<std::size_t>(cell)].mLow;
+}
+
 // Where a running jump ends hangs on how he comes to its take-off, and he comes from wherever he stood: of the run-ups to one take-off the longest the game has
 // made is what a run from farther off does too. A shorter one that ends elsewhere is another jump, and no way (null: not a running jump)
-static const MadeMove* AtFullRun(const std::vector<MadeMove>& moves, const MadeMove& jump)
+static const MadeMove* AtFullRun(const NavGraph& map, const std::vector<MadeMove>& moves, const MadeMove& jump)
 {
     const auto runUp = [](const MadeMove& move) { return std::abs(move.mTakeOff - move.mX); };
     const MadeMove* longest = nullptr;
     for (const MadeMove& move : moves)
     {
-        const bool same = move.mKind == MadeMove::Kind::eRunJump && jump.mKind == move.mKind && move.mEnd != MadeMove::End::eNotSeen && move.mTakeOff == jump.mTakeOff && move.mY == jump.mY && move.mHalf == jump.mHalf && move.mLeft == jump.mLeft;
+        const bool same = move.mKind == MadeMove::Kind::eRunJump && jump.mKind == move.mKind && move.mEnd != MadeMove::End::eNotSeen && move.mTakeOff == jump.mTakeOff && move.mY == jump.mY && move.mHalf == jump.mHalf && move.mLeft == jump.mLeft && !BeganUnderALowCeiling(map, move);
         longest = same && (!longest || runUp(move) > runUp(*longest)) ? &move : longest;
     }
     return longest;
@@ -156,7 +163,7 @@ bool NavGraph::EdgeOfAMove(const MadeMove& move, const std::map<s32, std::vector
 {
     edge.mFrom = NodeAt(move.mX, move.mY, move.mHalf);
     edge.mTo = move.Lands() ? NodeAt(move.mToX, move.mToY, move.mToHalf) : -1;
-    if (!move.Crosses() || edge.mFrom < 0 || edge.mTo < 0 || edge.mFrom == edge.mTo || WalksThereToo(walks, edge.mFrom, edge.mTo))
+    if (!move.Crosses() || edge.mFrom < 0 || edge.mTo < 0 || edge.mFrom == edge.mTo || BeganUnderALowCeiling(*this, move) || WalksThereToo(walks, edge.mFrom, edge.mTo))
     {
         return false;
     }
@@ -172,7 +179,7 @@ bool NavGraph::EdgeOfAMove(const MadeMove& move, const std::map<s32, std::vector
     edge.mHung = edge.mKind == EdgeKind::eFall && pullsUp;
     edge.mFeature = BarrierBetween(from.mX, to.mX, from.mY, from.mHalf);
     edge.mFeature = edge.mFeature < 0 && pullsUp && !edge.mHung ? LedgeOf(to) : edge.mFeature;
-    const MadeMove* full = AtFullRun(mInput.mMade, move);
+    const MadeMove* full = AtFullRun(*this, mInput.mMade, move);
     if (full && (full->mEnd != move.mEnd || NodeAt(full->mToX, full->mToY, full->mToHalf) != edge.mTo))
     {
         return false;
