@@ -290,7 +290,7 @@ bool Runner::DropStop(const Action& action, s32 stage)
     }
     mAsk.Log("[core] " + action.Text() + ": no way to stop there: " + need->mAction + " does without");
     mNoStopAt[need->mAction] = need->mCellsLeft;
-    mResumeStage[need->mAction] = stage;
+    mCalmBroke ? void(mSeenAtStops.insert({need->mAction, false})) : void(); mResumeStage[need->mAction] = stage;
     mNevers.erase(need);
     mHavePlan = false;
     return true;

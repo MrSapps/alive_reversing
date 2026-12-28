@@ -159,7 +159,7 @@ private:
     std::vector<FailedLine> mFailedLines; // of this step of the plan
     void BeginStep();
     bool PutsItOff(const Action& action); // (RunnerLastResort.cpp)
-    bool TakesTheLastResort(const Action& action);
+    bool TakesTheLastResort(const Action& action); bool BeforeAnotherHelps(const Action& action, const View& view); bool StopWhereHeIsSeen(const Action& action, const View& view, const Bot::Answer& answer);
     void CheckBudget(const Bot::Answer& answer, const View& view);
     bool OnlyKeepsStopped() const;
     bool ViewIsWhole(const View& view);
@@ -246,7 +246,7 @@ private:
     std::vector<Bot::Answer::Stop> mAlikeHits; // one of each such ask
     std::vector<Bot::Answer::Stop> mHits;      // every try of this step that something of the game ended on the way
     std::map<std::string, s32> mStopsMade;     // an action -> how often its way was cut (StopOnTheWay)
-    std::map<std::string, s32> mNoStopAt;      // an action -> the cells of its way that were left where no stop was of use: another is looked for once a try gets farther
+    std::map<std::string, bool> mSeenAtStops; std::map<std::string, s32> mNoStopAt;      // an action -> the cells of its way that were left where no stop was of use: another is looked for once a try gets farther
     std::vector<DearEdge> mDearEdges;
     std::vector<Bar> mBarred;        // the cells the game said no from (BarThisCell)
     std::vector<std::pair<Place, Place>> mApart; // going into the first no way ended in the second, though they share cells (GiveUpTheWishes)

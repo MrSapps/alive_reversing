@@ -120,9 +120,10 @@ static Cell OutOfATeleporter(const Bot::NavGraph& map, Line& line, const Bot::Na
     return roll.mFrom;
 }
 
-static bool HoistsDownFrom(const Bot::NavGraph& map, Cell cell)
+// (down is another matter there than to crouch: he climbs down from the ledge, or takes the rope of the lift he stands on)
+static bool DownTakesHim(const Bot::NavGraph& map, Cell cell)
 {
-    const auto look = [&map, cell]() { return std::any_of(map.Edges().begin(), map.Edges().end(), [cell](const Bot::NavEdge& e) { return e.mFrom == cell && e.mKind == Bot::EdgeKind::eHoistDown; }) ? 1 : 0; };
+    const auto look = [&map, cell]() { return std::any_of(map.Edges().begin(), map.Edges().end(), [cell](const Bot::NavEdge& e) { return e.mFrom == cell && (e.mKind == Bot::EdgeKind::eHoistDown || e.mKind == Bot::EdgeKind::eLift); }) ? 1 : 0; };
     return map.Once(Bot::NavGraph::Known::eHoistsDown, cell, look) != 0;
 }
 
@@ -145,10 +146,10 @@ Line WayLine(const Bot::NavGraph& map, const std::vector<s32>& edges, Bot::Gait 
             i++;
         }
         const s32 last = edges[i];
-        // A stretch he can only roll (no room to stand) stays a roll; the walks are by the gait asked, but for a roll from a ledge, where to crouch is to climb
-        // down (he runs it), and one of a cell or two, which is no roll (it carries him further). Where the way begins with one that is a dash (above)
+        // A stretch he can only roll (no room to stand) stays a roll; the walks are by the gait asked, but for a roll from a ledge or a lift, where down is not to
+        // crouch (he runs it), and one of a cell or two, which is no roll (it carries him further). Where the way begins with one that is a dash (above)
         const bool isShort = i + 1 - first < kCellsOfARoll;
-        const bool noRoll = gait == Bot::Gait::eRoll && (isShort || HoistsDownFrom(map, edge.mFrom));
+        const bool noRoll = gait == Bot::Gait::eRoll && (isShort || DownTakesHim(map, edge.mFrom));
         const Bot::Gait by = edge.mKind == Bot::EdgeKind::eRoll ? Bot::Gait::eRoll : noRoll ? Bot::Gait::eRun : gait;
         if (noRoll && isShort && first == 0 && edge.mKind == Bot::EdgeKind::eWalk && Dash(line, map, edge, i + 1 < edges.size() ? edges[i + 1] : -1))
         {

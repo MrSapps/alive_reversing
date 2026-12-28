@@ -1867,6 +1867,37 @@ TEST_F(BotCoreWays, WhoStandsOnTheScreensOfTheWayToAPlaceIsNamed)
     EXPECT_EQ(BotCore::Owner::OnTheWayTo(view, {BotCore::PlaceKind::eLeverStand, 9}), (BotCore::Facts{BotCore::Dead(8001), BotCore::Dead(8003)}));
 }
 
+// A roll that would begin on a lift: down takes its rope there, he does not crouch. He runs that stretch; from beside the lift he rolls (FeeCo's path 4: past the Sligs by a roll, down two
+// lifts, and there he stood)
+TEST_F(BotCoreWays, FromALiftHeRunsWhereHeWouldRoll)
+{
+    NavInput in;
+    in.mCamW = 1024;
+    in.mCamH = 480;
+    in.mLines.push_back(Line(250, 260, 450, 260, 0));
+    in.mLines.push_back(Line(250, 440, 450, 440, 0));
+    NavFeature here = Feature(FeatureKind::eLiftStop, 450, 260, 524, 280);
+    here.mA = 1;
+    NavFeature below = Feature(FeatureKind::eLiftStop, 450, 440, 524, 460);
+    in.mFeatures = {here, below};
+    NavGraph map;
+    map.Build(in);
+    const auto lift = std::find_if(map.Edges().begin(), map.Edges().end(), [&map](const NavEdge& e) { return e.mKind == EdgeKind::eLift && map.Nodes()[static_cast<std::size_t>(e.mFrom)].mY >= 440; });
+    ASSERT_NE(lift, map.Edges().end());
+    const s32 far = map.NodeAt(300, 440, false);
+    ASSERT_GE(far, 0);
+    const BotCore::View view(map);
+    for (const bool onIt : {true, false})
+    {
+        const s32 from = onIt ? lift->mFrom : map.NodeAt(425, 440, false);
+        const std::vector<s32> way = view.WayEdges(from, far);
+        ASSERT_FALSE(way.empty());
+        const BotCore::Line line = BotCore::WayLine(map, way, Gait::eRoll);
+        ASSERT_FALSE(line.empty());
+        EXPECT_EQ(line[0].mGait == Gait::eRun, onIt) << from;
+    }
+}
+
 // One the held Slig gets to only by a lift is not worth it, though it stands on his way: the lift would stay down there, and it is his way too. With no Slig held,
 // or with one that is down there already, it is named
 TEST_F(BotCoreWays, WhoWouldCostHimTheLiftIsNotWorthTheHeldSlig)

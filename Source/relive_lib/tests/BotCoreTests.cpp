@@ -6951,6 +6951,78 @@ TEST(BotCoreRunner, DovesThatSomebodyByThePortalScaresAreNotGivenUp)
     }
 }
 
+// A Slig that does not know of him sees him on every way to a stop, and the way without a stop is his end at every start. Then, last of all, the stops are asked without that wish: seen he
+// may still get to one and be out of its sight (FeeCo's path 4: behind the last crate he waited for a moment at which two Sligs look away, for ever)
+TEST(BotCoreRunner, StopsWhereASligSeesHimAreAskedForLastOfAll)
+{
+    Bot::NavInput in;
+    in.mPath = 5;
+    in.mCamW = 1024;
+    in.mCamH = 480;
+    in.mLines.push_back(Line(250, 110, 610, 110, 0));
+    Bot::NavGraph map;
+    map.Build(in);
+    Bot::World world;
+    Bot::SligAt slig;
+    slig.mId = 5002;
+    slig.mGuid = Guid::NewGuid();
+    world.mSligs = {slig};
+    Bot::AbeState abe;
+    abe.mValid = true;
+    abe.mOnGround = true;
+    abe.mMove = Bot::Move::eIdle;
+    abe.mPath = in.mPath;
+    abe.mX = 275;
+    abe.mY = 110;
+    BotCore::View view(world, abe, map);
+    ASSERT_EQ(view.CalmSligs().size(), 1u);
+    BotCore::Mudokon mud;
+    mud.mId = 7;
+    mud.mCell = map.NodeAt(600, 110, false);
+    ASSERT_GE(mud.mCell, 0);
+    mud.mTalkCells = {mud.mCell};
+    view.Add(mud);
+    view.Refresh();
+    TablePort port;
+    BotCore::Offers offers;
+    const BotCore::Fact there = BotCore::In(BotCore::Who::Abe(), {BotCore::PlaceKind::eHello, 7});
+    BotCore::Runner runner(port, offers, [&](const BotCore::View& now, BotCore::Offers& o) {
+        BotCore::Go::Find(now, o);
+        o.Add<FakeAction>("Blind it", BotCore::Facts{}, BotCore::Facts{BotCore::Changed(BotCore::NumberOfGuid(slig.mGuid))}, 5u);
+    });
+    bool seenAtAStop = false;
+    port.mRespond = [&](const Bot::Ask& ask, Bot::Answer& answer) {
+        seenAtAStop = seenAtAStop || (ask.mKeeps.empty() && runner.InHand().find("Go to place 7#") != std::string::npos);
+        answer = Bot::Answer();
+        answer.mVerdict = Bot::Verdict::eNoWay;
+        for (int i = 0; i < 3; i++)
+        {
+            Bot::Answer::Stop stop;
+            stop.mStart = ask.mStarts.mFirst + i * 8;
+            stop.mKind = ask.mKeeps.empty() ? Bot::StopKind::eAbeDead : Bot::StopKind::eKeepBroken;
+            stop.mBy = ReliveTypes::eSlig;
+            stop.mByTlv = slig.mGuid;
+            stop.mById = slig.mGuid;
+            stop.mKeep = ask.mKeeps.empty() ? -1 : 0;
+            stop.mPrim = 0;
+            stop.mX = 485;
+            stop.mY = 110;
+            stop.mFrame = 40 + i * i * 20;
+            answer.mStops.push_back(stop);
+            answer.mTried.push_back({stop.mStart, false});
+        }
+    };
+    runner.Begin(view, {there});
+    for (int i = 0; i < 1500 && !Logged(port, "never: Go to place 0#7") && runner.Step(view) != BotCore::Turn::eStuck; i++)
+    {
+    }
+    ASSERT_TRUE(Logged(port, "never: Go to place 0#7"));
+    // (once with the wish, given up; then once more, and those asks have none to keep)
+    const auto cuts = std::count_if(port.mLogs.begin(), port.mLogs.end(), [](const std::string& log) { return log.find("cells to stop in first") != std::string::npos; });
+    EXPECT_EQ(cuts, 2);
+    EXPECT_TRUE(seenAtAStop);
+}
+
 // He dies in the jump of the nearest way, so another way is asked, and what the next action needs breaks on that one. When that wish is given up the nearest way is asked
 // again first: with the wish it may not have been seen how far it leads
 TEST(BotCoreRunner, WithTheWishGivenUpTheFirstWayIsAskedAgain)

@@ -77,6 +77,7 @@ bool Runner::VerifyPassedLine(const View& view, Turn& turn)
     mOneWay.clear();
     mNoOtherLevel.clear();
     mNoStopAt.clear();
+    mSeenAtStops.clear();
     mStopsMade.clear(); // (where a way could not be cut from the last place it may be from this one, and one that had no way round it there may have one)
     mDearEdges.erase(std::remove_if(mDearEdges.begin(), mDearEdges.end(), [](const DearEdge& dear) { return !dear.mGoneRound.empty(); }), mDearEdges.end());
     FreeTheBarsOf(done);

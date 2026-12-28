@@ -107,6 +107,21 @@ std::function<std::shared_ptr<Bot::Ask>(const Bot::Answer*)> Runner::OnFromTheSt
     };
 }
 
+// The last of all: no way there at any start, and the stops on it were given up because a Slig that did not know of him saw him on the way to each. Seen he may still get to one, and be out
+// of its sight there: they are asked once more without that wish
+bool Runner::StopWhereHeIsSeen(const Action& action, const View& view, const Bot::Answer& answer)
+{
+    const auto stops = mSeenAtStops.find(action.Text());
+    if (stops == mSeenAtStops.end() || stops->second)
+    {
+        return false;
+    }
+    stops->second = true;
+    mNoStopAt.erase(action.Text());
+    mStopsMade.erase(action.Text());
+    return StopOnTheWay(action, view, answer);
+}
+
 // Nothing from the stop got through: he goes there all the same when one got farther, else the cell is no use
 void Runner::StopLedNowhere(const Action& stop, const View& view, const Bot::Answer& then)
 {
