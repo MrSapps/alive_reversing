@@ -1356,6 +1356,8 @@ if (RELIVE_PYTHON3 AND NOT WIN32)
     add_test(NAME bot_gate_guard
         COMMAND "${RELIVE_PYTHON3}" gate_guard.py
         WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}/Source/Tools/bot_runs")
+    add_test(NAME bot_core_guard
+        COMMAND "${RELIVE_PYTHON3}" "${CMAKE_SOURCE_DIR}/Source/Tools/bot_runs/core_guard.py" "${CMAKE_SOURCE_DIR}/Source")
     add_test(NAME bot_gate_guard_py
         COMMAND "${RELIVE_PYTHON3}" -m unittest test_gate_guard
         WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}/Source/Tools/bot_runs")

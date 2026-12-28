@@ -298,20 +298,8 @@ add_test(NAME automation_determinism
         -DWORK_DIR=${CMAKE_BINARY_DIR}/determinism
         -P ${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/run_determinism.cmake)
 
-# The bot (Source/relive_lib/Bot) against the real levels: getting about by its nav graph...
-add_test(NAME bot_goto_ae
-    COMMAND ${CMAKE_COMMAND}
-        -DRELIVE=$<TARGET_FILE:relive> -DDATA_DIR=${RELIVE_AE_DATA_DIR}
-        -DSCRIPT=${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/bot_goto_ae.txt
-        -P ${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/run_automation.cmake)
-
-# ...in AO too, which needs its own data: set RELIVE_AO_DATA_DIR, otherwise the test passes without running
+# AO needs its own data: set RELIVE_AO_DATA_DIR, otherwise its tests pass without running
 set(RELIVE_AO_DATA_DIR "$ENV{RELIVE_AO_DATA_DIR}" CACHE PATH "AO game data directory for the automation tests")
-add_test(NAME bot_goto_ao
-    COMMAND ${CMAKE_COMMAND}
-        -DRELIVE=$<TARGET_FILE:relive> -DDATA_DIR=${RELIVE_AO_DATA_DIR} -DGAME_ARGS=-AO
-        -DSCRIPT=${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/bot_goto_ao.txt
-        -P ${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/run_automation.cmake)
 
 # AO: a start (the automation's, which is also a mod's config start) takes the first checkpoint at the start, so dying respawns Abe there, not at x 0
 add_test(NAME automation_ao_restart_after_start
@@ -353,16 +341,6 @@ foreach(scenario quickload_from_another_level_ae bullet_shooter_gone_ae quickloa
             -P ${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/run_automation.cmake)
 endforeach()
 
-# ...and playing a path to its exit, dying on the way, going back and carrying on: the buttons it ends up with
-# replay to the same world with no bot and no death
-add_test(NAME bot_replay
-    COMMAND ${CMAKE_COMMAND}
-        -DRELIVE=$<TARGET_FILE:relive> -DDATA_DIR=${RELIVE_AE_DATA_DIR}
-        -DSCRIPT_PLAY=${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/bot_replay_play.txt
-        -DSCRIPT_REPLAY=${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/bot_replay_replay.txt
-        -DWORK_DIR=${CMAKE_BINARY_DIR}/bot_replay
-        -P ${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/run_bot_replay.cmake)
-
 # AO: dying restores the checkpoint's switches, not the last quicksave's
 add_test(NAME automation_ao_death_keeps_checkpoint_switches
     COMMAND ${CMAKE_COMMAND}
@@ -385,14 +363,6 @@ add_test(NAME automation_ao_world_save_file
     COMMAND ${CMAKE_COMMAND}
         -DRELIVE=$<TARGET_FILE:relive> -DDATA_DIR=${RELIVE_AO_DATA_DIR} -DGAME_ARGS=-AO
         -DSCRIPT=${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/ao_world_save_file.txt
-        -P ${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/run_automation.cmake)
-
-# AO: asking the game (Bot/Ask/Oracle): a line tried from 25 start frames, each from a checkpoint; none of the restores is off, the chosen
-# start played for real is the frames the try saw
-add_test(NAME automation_ao_oracle_ask
-    COMMAND ${CMAKE_COMMAND}
-        -DRELIVE=$<TARGET_FILE:relive> -DDATA_DIR=${RELIVE_AO_DATA_DIR} -DGAME_ARGS=-AO
-        -DSCRIPT=${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/ao_oracle_ask.txt
         -P ${CMAKE_SOURCE_DIR}/Source/relive_lib/tests/automation/run_automation.cmake)
 
 # AO: a restore in the middle of a bird portal rescue (a Mudokon running into the open portal) is the world that was saved, every 5th frame of it

@@ -1,6 +1,5 @@
 # Written by Source/Tools/bot_runs/gate_guard.py (--init, --lower). It can only shrink: see the script.
 # file	function	kind (level, flag, path, id, coord)	count	note (optional: why a gate stays for good)
-Bot.hpp	Bot::Bot	flag	10
 World/NavGraphHelpers.hpp	Bot	flag	1
 World/NavGraphHelpers.hpp	kHopDrop	coord	5
 World/NavGraphHelpers.hpp	kZulag2Jumps	coord	2

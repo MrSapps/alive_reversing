@@ -42,9 +42,9 @@ public:
     virtual void VUpdate() override;
     virtual void VScreenChanged() override;
 
-    const MadeBy& WhatMadeIt() const
+    const MadeBy* VMadeBy() const override
     {
-        return mMaker;
+        return &mMaker;
     }
     std::vector<NotStateMemory> VNotStateMemory() override
     {

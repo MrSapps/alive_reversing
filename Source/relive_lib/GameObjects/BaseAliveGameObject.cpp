@@ -74,10 +74,7 @@ BaseAliveGameObject::HurtGuard::~HurtGuard()
         mVictim.mHurtBy.mTlvId = mBy->VTlvId();
         mVictim.mHurtBy.mFrame = sGnFrame;
         // (a mine's explosion is the mine, a flying mine's the flying mine, an electric wall's electrocution the wall: that is what can be done away with)
-        const MadeBy* pMaker = mBy->Type() == ReliveTypes::eGroundExplosion ? &static_cast<const GroundExplosion*>(mBy)->WhatBlewUp()
-                             : mBy->Type() == ReliveTypes::eAirExplosion    ? &static_cast<const AirExplosion*>(mBy)->WhatBlewUp()
-                             : mBy->Type() == ReliveTypes::eElectrocute     ? &static_cast<const Electrocute*>(mBy)->WhatMadeIt()
-                                                                            : nullptr;
+        const MadeBy* pMaker = mBy->VMadeBy();
         if (pMaker && pMaker->mType != ReliveTypes::eNone)
         {
             mVictim.mHurtBy.mType = pMaker->mType;
