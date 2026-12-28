@@ -1360,6 +1360,58 @@ private:
     std::size_t mWays;
 };
 
+// It moves a creature out of the way for a while, dearer than any other way
+class MakesRoom final : public FakeAction
+{
+public:
+    using FakeAction::FakeAction;
+    bool OnlyMakesRoom() const override { return true; }
+};
+
+// A Paramite has him at the first starts and one of the later ones passes. What would change it for good comes before those are waited for; what only makes room (it is walked off, and
+// he goes somewhere for that first) comes after them, and nothing of it is played
+TEST(BotCoreRunner, WhatOnlyMakesRoomComesAfterEveryStartOfTheWayItself)
+{
+    for (const bool onlyRoom : {false, true})
+    {
+        Bot::NavGraph map;
+        TablePort port;
+        const Guid it = Guid::NewGuid();
+        const BotCore::Fact changed = BotCore::Changed(BotCore::NumberOfGuid(it));
+        BotCore::Offers offers;
+        BotCore::Runner runner(port, offers, [&](const BotCore::View&, BotCore::Offers& o) {
+            o.Add<FakeAction>("Get there", BotCore::Facts{}, BotCore::Facts{BotCore::Rescued(7)}, 2u);
+            onlyRoom ? static_cast<void>(o.Add<MakesRoom>("Move it", BotCore::Facts{}, BotCore::Facts{changed}, 3u)) : static_cast<void>(o.Add<FakeAction>("Move it", BotCore::Facts{}, BotCore::Facts{changed}, 3u));
+        });
+        bool moved = false;
+        port.mRespond = [&](const Bot::Ask& ask, Bot::Answer& answer) {
+            answer = Bot::Answer();
+            moved = moved || ask.mLine.size() == 3;
+            answer.mVerdict = ask.mLine.size() == 3 || ask.mStarts.mLast > 160 ? Bot::Verdict::ePass : Bot::Verdict::eNoWay;
+            Bot::Answer::Stop dead;
+            dead.mKind = Bot::StopKind::eAbeDead;
+            dead.mBy = ReliveTypes::eParamite;
+            dead.mById = dead.mByTlv = it;
+            dead.mPrim = 1;
+            for (s32 i = 0; i < 4 && answer.mVerdict != Bot::Verdict::ePass; i++)
+            {
+                dead.mStart = ask.mStarts.mFirst + i * 8;
+                dead.mFrame = dead.mStart + 20 + i;
+                answer.mStops.push_back(dead);
+                answer.mTried.push_back({dead.mStart, false});
+            }
+        };
+        const BotCore::View view(map);
+        runner.Begin(view, {BotCore::Rescued(7)});
+        for (s32 i = 0; i < 80 && !moved && !Logged(port, "] passed"); i++)
+        {
+            runner.Step(view);
+        }
+        EXPECT_EQ(moved, !onlyRoom) << port.Said();
+        EXPECT_EQ(Logged(port, "never (early"), !onlyRoom) << port.Said();
+    }
+}
+
 // What turns a creature away is planned for just that, and nothing shows whether it is so: that all else it changes is true already (a piece of meat is about, or he has none
 // left) does not make it done. It is asked, not passed over
 class DrawItOff final : public FakeAction
@@ -5705,6 +5757,47 @@ TEST(BotCoreRunner, AStopHeCanNotStayInOnHisFeetIsAskedAgainDucked)
     EXPECT_EQ(last[1].mBits, static_cast<u32>(Bot::Btn::eDown));
     EXPECT_FALSE(last[2].mKind == Bot::Prim::Kind::ePress && last[2].mBits == static_cast<u32>(Bot::Btn::eDown)); // (the next gait, on his feet again)
     EXPECT_FALSE(Logged(port, "drops out")); // (the ducked ask that failed too leaves no trace: the stand's answer is the one dealt with)
+}
+
+// He only goes to stand in another cell, and a Paramite has him on the way at every start: no creature is walked off for that. What he came for is planned again from where he is
+TEST(BotCoreRunner, ToStandElsewhereNoCreatureIsMovedOutOfTheWay)
+{
+    Bot::NavInput in;
+    in.mLines.push_back(Line(250, 110, 610, 110, 0));
+    Bot::NavGraph map;
+    map.Build(in);
+    TablePort port;
+    const Guid it = Guid::NewGuid();
+    BotCore::Offers offers;
+    BotCore::Runner runner(port, offers, [&it](const BotCore::View& view, BotCore::Offers& o) {
+        BotCore::Go::Find(view, o);
+        o.Add<MakesRoom>("Move it", BotCore::Facts{}, BotCore::Facts{BotCore::Changed(BotCore::NumberOfGuid(it))}, 9u);
+    });
+    BotCore::View view(map);
+    view.SetTrue(BotCore::At(BotCore::Who::Abe(), map.NodeAt(275, 110, false)));
+    view.Refresh();
+    port.mAnswer.mVerdict = Bot::Verdict::eNoWay;
+    for (s32 i = 0; i < 4; i++)
+    {
+        Bot::Answer::Stop dead;
+        dead.mKind = Bot::StopKind::eAbeDead;
+        dead.mBy = ReliveTypes::eParamite;
+        dead.mById = dead.mByTlv = it;
+        dead.mStart = 8 * i;
+        dead.mFrame = 9 * i + 20;
+        port.mAnswer.mStops.push_back(dead);
+        port.mAnswer.mTried.push_back({8 * i, false});
+    }
+    runner.Begin(view, {});
+    runner.GoAndStandIn(map.NodeAt(500, 110, false));
+    BotCore::Turn turn = BotCore::Turn::eAsking;
+    for (s32 i = 0; i < 400 && turn == BotCore::Turn::eAsking; i++)
+    {
+        turn = runner.Step(view);
+    }
+    EXPECT_EQ(turn, BotCore::Turn::eStuck);
+    EXPECT_TRUE(Logged(port, "never"));
+    EXPECT_EQ(std::count(port.mLineLens.begin(), port.mLineLens.end(), 9u), 0);
 }
 
 // A goal nothing makes true has no plan with the early nevers and none without them: it was not they that left no plan, so they are kept for whoever plans next

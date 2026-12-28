@@ -54,7 +54,8 @@ std::vector<u32> Runner::NewChangeableStoppers(const Action& action) const
         {
             for (const Fact& effect : other->Changes())
             {
-                if (other.get() != &action && effect.mKey == Changed(number).mKey && std::find(found.begin(), found.end(), number) == found.end())
+                // (not one that only makes room and is dearer than every other way: this one's own starts are used up before it)
+                if (other.get() != &action && !other->OnlyMakesRoom() && effect.mKey == Changed(number).mKey && std::find(found.begin(), found.end(), number) == found.end())
                 {
                     found.push_back(number);
                 }
