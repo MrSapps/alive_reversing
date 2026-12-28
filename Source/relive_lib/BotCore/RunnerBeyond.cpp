@@ -105,34 +105,23 @@ void Runner::PlanWithoutWhatHeJumps(const View& view)
     mNevers = mPlan.mFound ? mNevers : asSaid;
 }
 
-// The electric wall that is on, or the trap door that is shut, on the ways of it from where he stands: the first on the last of them (-1: there is a way without one)
-static s32 WallOnEveryWay(const Action& action, const View& view)
+// The electric walls that are on and the trap doors that are shut on the ways of it from where he stands (none: there is a way without one)
+static std::vector<s32> WallsOnEveryWay(const Action& action, const View& view)
 {
-    const Cell here = view.CellOf(Who::Abe());
-    const std::size_t ways = here >= 0 && action.WhoDoes().mKind == Who::Kind::eAbe ? action.Do(view).size() : 0;
-    s32 wall = -1;
-    for (std::size_t way = 0; way < ways; way++)
+    std::vector<Cell> ends(action.WhoDoes().mKind == Who::Kind::eAbe ? action.Do(view).size() : 0);
+    for (std::size_t way = 0; way < ends.size(); way++)
     {
-        wall = -1;
-        const Cell end = action.EndCell(view, way);
-        for (const s32 at : end < 0 ? std::vector<s32>() : view.WayEdges(here, end))
-        {
-            wall = wall < 0 ? view.WallThatIsOn(view.Map().Edges()[static_cast<std::size_t>(at)]) : wall;
-        }
-        if (wall < 0)
-        {
-            return -1;
-        }
+        ends[way] = action.EndCell(view, way);
     }
-    return wall;
+    return std::any_of(ends.begin(), ends.end(), [](Cell end) { return end < 0; }) ? std::vector<s32>() : view.WallsOnEveryWay(view.CellOf(Who::Abe()), ends);
 }
 
-// No start got there, and every way of it goes through an electric wall that is on or a trap door that is shut: when an action turns that, it is what the never is about
+// No start got there, and every way of it goes through an electric wall that is on or a trap door that is shut: when an action turns one, they are what the never is about
 // and nothing else, for what else ended him on the way is no use to do away with before (an early never, let go when it leaves no plan)
 bool Runner::AWallIsOnBeforeIt(const Action& action, const View& view)
 {
-    const s32 wall = WallOnEveryWay(action, view);
-    return wall >= 0 && IsAboutThoseAlone(action, view, {wall});
+    const std::vector<s32> walls = WallsOnEveryWay(action, view);
+    return !walls.empty() && IsAboutThoseAlone(action, view, walls);
 }
 
 // The never of it is about those things of the map and nothing else, when an action changes one of them (an early one: let go when it leaves no plan)
@@ -155,21 +144,16 @@ bool Runner::IsAboutThoseAlone(const Action& action, const View& view, const std
     return true;
 }
 
-// No start got there at any width, and the wall on every way ended him at some of them, those at which nobody before it did. The never is about the wall alone:
+// No start got there at any width, and a wall on every way ended him at some of them, those at which nobody before it did. The never is about the walls alone:
 // with the others gone he comes as far as the wall
 void OnlyTheWallCounts(const Action& action, const View& view, std::vector<Never::Stopper>& stoppers)
 {
-    const s32 wall = WallOnEveryWay(action, view);
-    if (wall < 0)
-    {
-        return;
-    }
-    const Guid its = view.Map().Input().mFeatures[static_cast<std::size_t>(wall)].mGuid;
-    const auto isTheWall = [&its](const Never::Stopper& stopper) { return stopper.mTlv == its && stopper.mHurts > 0; };
-    if (std::any_of(stoppers.begin(), stoppers.end(), isTheWall))
-    {
-        stoppers.erase(std::remove_if(stoppers.begin(), stoppers.end(), [&isTheWall](const Never::Stopper& stopper) { return !isTheWall(stopper); }), stoppers.end());
-    }
+    const std::vector<s32> walls = WallsOnEveryWay(action, view);
+    const auto isAWall = [&](const Never::Stopper& stopper) {
+        return stopper.mHurts > 0 && std::any_of(walls.begin(), walls.end(), [&](s32 wall) { return view.Map().Input().mFeatures[static_cast<std::size_t>(wall)].mGuid == stopper.mTlv; });
+    };
+    const auto others = std::stable_partition(stoppers.begin(), stoppers.end(), isAWall);
+    stoppers.erase(others == stoppers.begin() ? stoppers.end() : others, stoppers.end()); // (none of them is a wall: they stay)
 }
 
 } // namespace BotCore

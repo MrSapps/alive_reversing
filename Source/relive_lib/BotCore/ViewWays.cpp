@@ -151,6 +151,27 @@ std::vector<s32> View::ThingsBefore(Cell from, const std::vector<Cell>& to, bool
     return things;
 }
 
+// The first on the cheapest way, then the first on the cheapest way without that one, until no way is left that has another
+std::vector<s32> View::WallsOnEveryWay(Cell from, const std::vector<Cell>& to) const
+{
+    std::vector<s32> walls;
+    const auto there = [&to](s32 node) { return std::find(to.begin(), to.end(), node) != to.end(); };
+    const auto round = [&, cost = LineCost()](const Bot::NavEdge& edge) { return std::count(walls.begin(), walls.end(), WallThatIsOn(edge)) != 0 ? kNoLine : cost(edge); };
+    for (std::size_t known = 1; from >= 0 && known != walls.size();)
+    {
+        known = walls.size();
+        s32 total = 0;
+        std::vector<s32> edges;
+        const bool goes = mMap.FindPath(from, there, round, edges, &total) && total < kNoLine;
+        for (std::size_t i = 0; goes && walls.size() == known && i < edges.size(); i++)
+        {
+            const s32 wall = WallThatIsOn(mMap.Edges()[static_cast<std::size_t>(edges[i])]);
+            walls.insert(walls.end(), wall >= 0 ? 1 : 0, wall);
+        }
+    }
+    return walls;
+}
+
 bool View::WayWantsTheBeast(Cell from, const std::vector<Cell>& to) const
 {
     std::vector<s32> edges;

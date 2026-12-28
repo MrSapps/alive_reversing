@@ -7832,6 +7832,96 @@ TEST(BotCoreRunner, AWallThatIsOnIsTurnedOffBeforeWhatElseLiesOnTheWay)
     }
 }
 
+// Two floors lead to the place, the one he stands on and the one under it (he falls off either end of his), each through an electric wall
+struct TwoFloorsWithWalls final
+{
+    TwoFloorsWithWalls()
+    {
+        Bot::NavInput in;
+        in.mCamW = 1024;
+        in.mCamH = 480;
+        in.mLines = {Line(320, 160, 500, 160, 0), Line(250, 260, 610, 260, 0)};
+        Bot::NavFeature wall;
+        wall.mKind = Bot::FeatureKind::eBarrier;
+        wall.mX1 = 450;
+        wall.mX2 = 474;
+        wall.mBeam = true;
+        wall.mStartClosed = true;
+        for (const s32 floor : {160, 260})
+        {
+            wall.mY1 = floor - 40;
+            wall.mY2 = floor;
+            wall.mSwitch = floor == 160 ? kUpper : kLower;
+            wall.mGuid = Guid::NewGuid();
+            in.mFeatures.push_back(wall);
+        }
+        mMap.Build(in);
+        mFrom = mMap.NodeAt(415, 160, false);
+        mTo = mMap.NodeAt(590, 260, false);
+    }
+    u32 Wall(std::size_t which) const
+    {
+        return BotCore::NumberOfGuid(mMap.Input().mFeatures[which].mGuid);
+    }
+    static const s32 kUpper = 26;
+    static const s32 kLower = 27;
+    Bot::NavGraph mMap;
+    s32 mFrom = -1;
+    s32 mTo = -1;
+};
+
+// The walls of both ways are named, the cheaper way's first; none while one of the ways is free
+TEST(BotCoreView, AWallOnOneWayOfTwoIsNotNamed)
+{
+    const TwoFloorsWithWalls floors;
+    BotCore::View view(floors.mMap);
+    ASSERT_TRUE(floors.mFrom >= 0 && floors.mTo >= 0);
+    EXPECT_EQ(view.WallsOnEveryWay(floors.mFrom, {floors.mTo}), (std::vector<s32>{0, 1}));
+    EXPECT_TRUE(view.WallsOnEveryWay(-1, {floors.mTo}).empty());
+    for (const s32 off : {TwoFloorsWithWalls::kUpper, TwoFloorsWithWalls::kLower})
+    {
+        BotCore::View free(floors.mMap);
+        free.SetTrue(BotCore::SwitchIs(off, 1));
+        EXPECT_TRUE(free.WallsOnEveryWay(floors.mFrom, {floors.mTo}).empty()) << off;
+    }
+}
+
+// The lever of the cheaper way's wall is out of reach (it lies behind that wall): the lever of the other way's is pulled, for the never is about both walls
+TEST(BotCoreRunner, TwoWallsOnTwoWaysAreBothWhatTheNeverIsAbout)
+{
+    const TwoFloorsWithWalls floors;
+    ASSERT_TRUE(floors.mFrom >= 0 && floors.mTo >= 0);
+    const Guid mine = Guid::NewGuid();
+    TablePort port;
+    port.mAnswer = EveryStartAlike(Bot::StopKind::eAbeDead, 0);
+    for (Bot::Answer::Stop& stop : port.mAnswer.mStops)
+    {
+        stop.mBy = ReliveTypes::eMine;
+        stop.mById = mine;
+        stop.mByTlv = mine;
+    }
+    BotCore::Offers offers;
+    const BotCore::Place place{BotCore::PlaceKind::eHello, 3001};
+    BotCore::Runner runner(port, offers, [&](const BotCore::View&, BotCore::Offers& o) {
+        o.Add<BotCore::Go>(BotCore::Who::Abe(), place);
+        o.Add<FakeAction>("Pull the one behind", BotCore::Facts{BotCore::BirdsAt(9)}, BotCore::Facts{BotCore::Changed(floors.Wall(0)), BotCore::SwitchIs(TwoFloorsWithWalls::kUpper, 1)}, 1u);
+        o.Add<FakeAction>("Pull the one here", BotCore::Facts{}, BotCore::Facts{BotCore::Changed(floors.Wall(1)), BotCore::SwitchIs(TwoFloorsWithWalls::kLower, 1)}, 1u);
+    });
+    BotCore::Mudokon mud;
+    mud.mId = 3001;
+    mud.mTalkCells = {floors.mTo};
+    BotCore::View view(floors.mMap);
+    view.Add(mud);
+    view.SetTrue(BotCore::At(BotCore::Who::Abe(), floors.mFrom));
+    view.Refresh();
+    runner.Begin(view, {BotCore::In(BotCore::Who::Abe(), place)});
+    for (int i = 0; i < 60 && !Logged(port, "plan: Pull the one here > Go to place"); i++)
+    {
+        runner.Step(view);
+    }
+    EXPECT_TRUE(Logged(port, "plan: Pull the one here > Go to place")) << port.Said();
+}
+
 // Some tries end at a Slig on the way, and those that get past it at a wall that is on, at every width; nothing gets to the wall's lever. To do away with the Slig is no use then:
 // he would only come as far as the wall. It is where the wall never ended him (he was not seen to get that far) or is off
 TEST(BotCoreRunner, NobodyBeforeAWallThatIsOnIsDoneAwayWith)
