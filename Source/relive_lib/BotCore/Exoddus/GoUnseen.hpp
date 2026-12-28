@@ -27,7 +27,7 @@ public:
     Cell EndCell(const View&, std::size_t) const override { return -1; } // (the cell of the place the game lets him reach)
     s32 Cost(const Bot::NavGraph&) const override { return kOnTheWay2 * kRoughCost / 2; }
     std::string Text() const override { return "Be unseen on the way to place " + std::to_string(static_cast<s32>(mPlace.mKind)) + "#" + std::to_string(mPlace.mId); }
-    static void Find(const View& view, Offers& offers); // each lever's stand and way out he has a way to, while he has the power
+    static void Find(const View& view, Offers& offers); // each lever's stand and way out he has a way to, while he can have the power
 
 private:
     Place mPlace;

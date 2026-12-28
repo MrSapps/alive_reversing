@@ -1,0 +1,26 @@
+# AE: a quick save while a grenade falls whose thrower, a flying Slig, is gone. The save asked the thrower for its id: its memory was freed by then.
+# (Barracks path 1: Abe takes over the flying Slig of switch 159 and has it throw one. invincible: it throws at him as well.)
+timeout 300
+invincible
+start barracks 1 9 2112 860
+wait_until in_game
+wait_frames 30
+switch 159 1
+wait_frames 40
+hold chant 155
+wait_frames 60
+expect_controlled eFlyingSlig
+hold throw 2
+wait_frames 4
+expect_objects eGrenade 1
+take_damage eFlyingSlig eElectrocute
+wait_frames 3
+expect_objects eFlyingSlig 0
+expect_objects eGrenade 1
+quicksave
+wait_frames 2
+quickload
+expect_objects eGrenade 1
+wait_frames 60
+expect_controlled eAbe
+quit

@@ -1,5 +1,5 @@
-# Exoddus: a quicksave loaded from ANOTHER level is the world that was saved. Loading the level again starts its music, which a small object did a frame
-# later: an object the saved world does not have, and the ids after it were other ones than in the saved game.
+# AE: a quick save loaded from ANOTHER level is the world that was saved. Loading the level makes the small object that starts the level's music a frame
+# later: the saved world does not have it, and every object made after the load had another id than in the game that was saved.
 timeout 180
 start mines 1 6
 wait_until in_game

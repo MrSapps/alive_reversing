@@ -108,6 +108,12 @@ static const Point2 sScreenShakeOffsets[12] = {
     {0, 0},
     {0, 0}};
 
+std::vector<BaseGameObject::NotStateMemory> ExplosionSet::VNotStateMemory()
+{
+    // What the shaking screen was last drawn with
+    return {{&mScreenOffset, sizeof(mScreenOffset)}};
+}
+
 void ExplosionSet::VRender(OrderingTable& ot)
 {
     if (gExplosionSetEnabled)

@@ -1,0 +1,58 @@
+# Exoddus: a file that the pause menu saved is loaded by the main menu, and by the pause menu of another level
+timeout 300
+start mines 1 4
+wait_frames 40
+hold pause 2
+wait_frames 4
+hold down 1
+wait_frames 2
+hold down 1
+wait_frames 2
+hold down 1
+wait_frames 2
+hold down 1
+wait_frames 2
+hold confirm 1
+wait_frames 6
+hold confirm 1
+wait_frames 20
+start brewery 1 7 400 972
+wait_until in_game
+wait_frames 30
+hold pause 2
+wait_frames 4
+hold down 1
+wait_frames 2
+hold down 1
+wait_frames 2
+hold down 1
+wait_frames 2
+hold down 1
+wait_frames 2
+hold down 1
+wait_frames 2
+hold confirm 1
+wait_frames 6
+hold confirm 1
+wait_until camera mines 1 4
+wait_frames 30
+# Quit to the main menu
+hold pause 2
+wait_frames 4
+hold up 1
+wait_frames 2
+hold confirm 1
+wait_frames 4
+hold confirm 1
+wait_frames 120
+hold down 1
+wait_frames 10
+hold down 1
+wait_frames 10
+hold confirm 1
+wait_frames 120
+hold confirm 1
+wait_until in_game
+wait_frames 20
+dump_state ${OUT}/state.json
+quit

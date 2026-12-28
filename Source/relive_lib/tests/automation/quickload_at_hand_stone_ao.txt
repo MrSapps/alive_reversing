@@ -1,0 +1,32 @@
+# AO: a quick save made while Abe looks at a hand stone's pictures, loaded after he has been in another level. Which stone it was did not come back
+# with the load: he still held the one of before it, whose path data was freed when the other level was loaded.
+timeout 250
+start rupture_farms_return 9 1 490 308
+wait_until in_game
+wait_frames 40
+hold up 4
+wait_until camera rupture_farms_return 9 6
+wait_frames 60
+quicksave
+# Through the second picture and out again, then into another level
+hold action 4
+wait_until camera rupture_farms_return 9 7
+wait_frames 60
+hold action 4
+wait_until camera rupture_farms_return 9 1
+wait_frames 90
+start stock_yards 1 1
+wait_until in_game
+wait_frames 60
+quickload
+wait_frames 10
+# He is at the first picture: the next one is asked of the stone
+hold action 4
+wait_until camera rupture_farms_return 9 7
+wait_frames 60
+hold action 4
+wait_until camera rupture_farms_return 9 1
+wait_frames 90
+expect_controlled eAbe
+expect_abe_near 490 318 6
+quit

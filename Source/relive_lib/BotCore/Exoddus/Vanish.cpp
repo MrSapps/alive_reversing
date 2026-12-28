@@ -3,10 +3,15 @@
 
 namespace BotCore {
 
-void Vanish::Find(const View& view, Offers& offers)
+bool Vanish::CanHaveThePower(const View& view)
 {
     const bool given = std::any_of(view.Levers().begin(), view.Levers().end(), [](const Lever& lever) { return lever.mHidesHim; });
-    if (view.IsTrue(Unseen()) || !(given || view.IsTrue(CanVanish())))
+    return !view.IsTrue(Unseen()) && (given || view.IsTrue(CanVanish()));
+}
+
+void Vanish::Find(const View& view, Offers& offers)
+{
+    if (!CanHaveThePower(view))
     {
         return;
     }

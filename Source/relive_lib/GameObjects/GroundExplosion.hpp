@@ -29,9 +29,9 @@ public:
     GroundExplosion(FP x, FP y, FP scale, ResourceManager& resMan, BaseMap& map, const BaseGameObject* pBomb = nullptr);
 
     // What blew up, by its ids: whom this explosion hurts was hurt by that bomb (BaseAliveGameObject::HurtBy). Read by nothing in the game and not saved
-    const MadeBy& WhatBlewUp() const
+    const MadeBy* VMadeBy() const override
     {
-        return mBomb;
+        return &mBomb;
     }
     std::vector<NotStateMemory> VNotStateMemory() override
     {

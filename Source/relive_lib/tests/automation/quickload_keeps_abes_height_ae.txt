@@ -1,0 +1,22 @@
+# AE: a save loaded from another path puts Abe at the height he was saved at. He was put on his floor's line, and in a mine car he is a part of a pixel
+# off that.
+timeout 300
+start mines 1 6
+wait_until in_game
+wait_frames 10
+save_world quickload_keeps_abes_height_other_ae.json
+start mines 5 2 437 712
+wait_until in_game
+invincible
+wait_frames 40
+hold up 60
+wait_frames 10
+expect_controlled eMineCar
+save_world quickload_keeps_abes_height_ae.json
+hash_mark saved
+load_world quickload_keeps_abes_height_other_ae.json
+load_world quickload_keeps_abes_height_ae.json
+expect_hash saved
+wait_frames 60
+expect_controlled eMineCar
+quit

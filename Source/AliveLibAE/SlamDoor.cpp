@@ -109,7 +109,7 @@ SlamDoor::SlamDoor(relive::Path_SlamDoor* pTlv, const Guid& tlvId, ResourceManag
 
     if (mClosed)
     {
-        MakeWalls(false);
+        MakeWalls();
 
         GetAnimation().Set_Animation_Data(GetAnimRes(AnimId::SlamDoor_Themed_Closed));
     }
@@ -131,30 +131,35 @@ SlamDoor::~SlamDoor()
         mMap.TLV_Reset(mTlvInfo);
     }
 
-    TakeWallsAway();
+    RemoveWalls();
 }
 
-void SlamDoor::MakeWalls(bool inPlay)
+// The walls at the door's two edges. A door that is shut when it is made has a right wall at its left edge and a left wall at its right edge; one that
+// shuts later has them the other way round. That is the original game's, and thrown things bounce off the two at different places.
+void SlamDoor::MakeWalls()
 {
-    const bool full = GetSpriteScale() == FP_FromInteger(1);
-    const eLineTypes left = full ? eLineTypes::eWallLeft_1 : eLineTypes::eBackgroundWallLeft_5;
-    const eLineTypes right = full ? eLineTypes::eWallRight_2 : eLineTypes::eBackgroundWallRight_6;
-    const s32 top = FP_GetExponent(FP_FromInteger(mCollisionY) - (FP_FromInteger(80) * GetSpriteScale()));
-    const s32 farX = FP_GetExponent(ScaleToGridSize(GetSpriteScale()) + FP_FromInteger(mCollisionX));
-    mCollisionLine1 = gCollisions->Add_Dynamic_Collision_Line(mCollisionX, top, mCollisionX, mCollisionY, inPlay ? left : right);
-    mCollisionLine2 = gCollisions->Add_Dynamic_Collision_Line(farX, top, farX, mCollisionY, inPlay ? right : left);
-    mShutInPlay = inPlay;
+    const bool fullScale = GetSpriteScale() == FP_FromInteger(1);
+    const eLineTypes wallLeft = fullScale ? eLineTypes::eWallLeft_1 : eLineTypes::eBackgroundWallLeft_5;
+    const eLineTypes wallRight = fullScale ? eLineTypes::eWallRight_2 : eLineTypes::eBackgroundWallRight_6;
+    const s16 top = FP_GetExponent(FP_FromInteger(mCollisionY) - (FP_FromInteger(80) * GetSpriteScale()));
+    const s16 rightX = FP_GetExponent(FP_FromInteger(mCollisionX) + ScaleToGridSize(GetSpriteScale()));
+
+    mCollisionLine1 = gCollisions->Add_Dynamic_Collision_Line(mCollisionX, top, mCollisionX, mCollisionY, mShutInPlay ? wallLeft : wallRight);
+    mCollisionLine2 = gCollisions->Add_Dynamic_Collision_Line(rightX, top, rightX, mCollisionY, mShutInPlay ? wallRight : wallLeft);
 }
 
-void SlamDoor::TakeWallsAway()
+void SlamDoor::RemoveWalls()
 {
-    for (PathLine** pLine : {&mCollisionLine1, &mCollisionLine2})
+    if (mCollisionLine1)
     {
-        if (*pLine)
-        {
-            Rect_Clear(&(*pLine)->mRect);
-            *pLine = nullptr;
-        }
+        Rect_Clear(&mCollisionLine1->mRect);
+        mCollisionLine1 = nullptr;
+    }
+
+    if (mCollisionLine2)
+    {
+        Rect_Clear(&mCollisionLine2->mRect);
+        mCollisionLine2 = nullptr;
     }
 }
 
@@ -209,7 +214,8 @@ void SlamDoor::VUpdate()
 
             GetAnimation().Set_Animation_Data(GetAnimRes(AnimId::SlamDoor_Themed_Opening));
 
-            MakeWalls(true);
+            mShutInPlay = true;
+            MakeWalls();
 
             PSX_RECT bRect = VGetBoundingRect();
 
@@ -246,7 +252,7 @@ void SlamDoor::VUpdate()
         else
         {
             GetAnimation().Set_Animation_Data(GetAnimRes(AnimId::SlamDoor_Themed_Closing));
-            TakeWallsAway();
+            RemoveWalls();
         }
     }
 
@@ -332,17 +338,17 @@ void SlamDoor::CreateFromSaveState(SerializedObjectData& pData, ResourceManager&
     const auto pSaveState = pData.ReadTmpPtr<SlamDoorSaveState>();
 
     auto pSlamDoor = relive_new SlamDoor(static_cast<relive::Path_SlamDoor*>(map.TLV_From_Offset_Lvl_Cam(pSaveState->mTlvInfo).GetTlv()), pSaveState->mTlvInfo, resMan, map);
-    pSlamDoor->GetAnimation().RestoreSaveState(pSaveState->mAnim);
     if (pSaveState->mStateSaved)
     {
-        // (its switch may have turned since its last update: it is still to shut or to open)
-        pSlamDoor->TakeWallsAway();
+        // The constructor went by the switch as it is now: the door may not have followed it yet when it was saved
+        pSlamDoor->RemoveWalls();
         pSlamDoor->mClosed = pSaveState->mClosed;
         pSlamDoor->mLastFrame = pSaveState->mLastFrame;
         pSlamDoor->mShutInPlay = pSaveState->mShutInPlay;
-        if (pSaveState->mClosed)
+        if (pSlamDoor->mClosed)
         {
-            pSlamDoor->MakeWalls(pSaveState->mShutInPlay);
+            pSlamDoor->MakeWalls();
         }
     }
+    pSlamDoor->GetAnimation().RestoreSaveState(pSaveState->mAnim);
 }

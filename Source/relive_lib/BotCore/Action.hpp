@@ -109,6 +109,8 @@ public:
     }
     // It takes the last he has of something this path gives no more of: it is planned only where nothing else gets there
     virtual bool SpendsTheLast() const { return false; }
+    // It makes room for what comes after it, and he stands where he stood: alone it is no way on from there
+    virtual bool OnlyMakesRoom() const { return false; }
     // It is about what is where he is now (what lies there): a no to it holds on the screen it was said on, as a no to a way does
     virtual bool IsOfHisScreen() const
     {
@@ -167,6 +169,7 @@ public:
     {
         mActions.erase(std::remove_if(mActions.begin(), mActions.end(), [](const std::unique_ptr<Action>& a) { return a->EndsPossession(); }), mActions.end());
     }
+    void DropWhatOnlyMakesRoom() { mActions.erase(std::remove_if(mActions.begin(), mActions.end(), [](const std::unique_ptr<Action>& a) { return a->OnlyMakesRoom(); }), mActions.end()); }
     // How often each creature has been turned away on this path: the price of doing it again doubles each time, and after kTurnedAwayMost it is no offer
     void SetTurnedAway(const std::map<u32, s32>& times) { mTurnedAway = times; }
     const std::vector<std::unique_ptr<Action>>& All() const

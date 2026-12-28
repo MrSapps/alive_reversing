@@ -172,6 +172,9 @@ static PauseMenuPageEntry sQuitConfirmationEntries[3] = {
 //static PauseMenuPageEntry sStatusPageEntries[1] = {
 //    {0, 0, nullptr, 0u, 0u, 0u, 0u}};
 
+// The names of the saves on the load page, for the texts below
+static std::string sLoadPageNames[6];
+
 static PauseMenuPageEntry sLoadPageEntries[9] = {
     {184, 5, "", 128, 16, 255, Centre},
     {184, 30, "", 128, 16, 255, Centre},
@@ -224,6 +227,12 @@ static const PauseMenu::PauseMenuPage sLoadMenuPage = {
 
 static PauseMenuPageEntry sOverwriteSaveEntries[2] = {
     {184, 180, "Enter Overwrite  Esc Cancel", 160u, 160u, 160u, 1u},
+    {0, 0, nullptr, 0u, 0u, 0u, 0u}};
+
+static PauseMenuPageEntry sSaveFailedEntries[4] = {
+    {184, 100, "The game was NOT saved.", 160u, 160u, 160u, 1u},
+    {184, 125, "Is the disk full?", 160u, 160u, 160u, 1u},
+    {184, 180, "Esc   Back", 160u, 160u, 160u, 1u},
     {0, 0, nullptr, 0u, 0u, 0u, 0u}};
 
 static const PauseMenu::PauseMenuPage sSaveMenuPage = {
@@ -541,6 +550,7 @@ void PauseMenu::Page_Main_Update()
             case MainPages::ePage_Load_5:
                 QuikSave::FindSaves(GetResMan().mFs);
                 mActiveMenu = sLoadMenuPage;
+                mLoadProblem = SaveFile::Problem::eNone;
                 SfxPlayMono(relive::SoundEffects::IngameTransition, 90);
                 mSaveState = SaveState::ReadingInput_0;
                 return;
@@ -616,6 +626,18 @@ void PauseMenu::Page_QuitConfirmation_Update()
     }
 }
 
+void PauseMenu::BackToSaveName()
+{
+    SfxPlayMono(relive::SoundEffects::IngameTransition, 90);
+    mSaveState = SaveState::ReadingInput_0;
+    strcat(sSaveString, sArrowStr_55E398);
+#if ORIGINAL_PS1_BEHAVIOR // OG Change - Allow for exiting save menu using controller
+    ::Input().SetSaveMenuOpen(true); // Sets saveMenuOpen bool to true, instead of disabling input
+#else
+    Input_DisableInputForPauseMenuAndDebug_4EDDC0();
+#endif
+}
+
 void PauseMenu::Page_Save_Update()
 {
     static bool bWriteSaveFile_5C937C = false;
@@ -633,7 +655,13 @@ void PauseMenu::Page_Save_Update()
 
             to_json(j, QuikSave::gActiveQuicksaveData);
             FileSystem fs;
-            SaveJson(j, fs, &savFileName[0]);
+            if (!SaveJson(j, fs, &savFileName[0]))
+            {
+                LOG_ERROR("The game could not be saved to %s", savFileName);
+                SfxPlayMono(relive::SoundEffects::ElectricZap, 0);
+                mSaveState = SaveState::SaveFailed_9;
+                return;
+            }
             QuikSave::gSavedGameToLoadIdx = 0;
 
             mPauseRenderLoop = false;
@@ -657,14 +685,15 @@ void PauseMenu::Page_Save_Update()
         else if (Input().IsAnyPressed(InputCommands::eBack))
         {
             // Escape - cancel save
-            SfxPlayMono(relive::SoundEffects::IngameTransition, 90);
-            mSaveState = SaveState::ReadingInput_0;
-            strcat(sSaveString, sArrowStr_55E398);
-#if ORIGINAL_PS1_BEHAVIOR // OG Change - Allow for exiting save menu using controller
-            ::Input().SetSaveMenuOpen(true); // Sets saveMenuOpen bool to true, instead of disabling input
-#else
-            Input_DisableInputForPauseMenuAndDebug_4EDDC0();
-#endif
+            BackToSaveName();
+        }
+        return;
+    }
+    else if (mSaveState == SaveState::SaveFailed_9)
+    {
+        if (Input().IsAnyPressed(InputCommands::eUnPause_OrConfirm | InputCommands::eBack))
+        {
+            BackToSaveName();
         }
         return;
     }
@@ -779,12 +808,25 @@ static PauseMenu::PauseMenuPage sOverwriteSaveMenuPage = {
     0u};
 
 
+static PauseMenu::PauseMenuPage sSaveFailedMenuPage = {
+    &PauseMenu::Page_Save_Update,
+    &PauseMenu::Page_Save_Render,
+    sSaveFailedEntries,
+    -1,
+    0u,
+    0u,
+    0u};
+
 void PauseMenu::Page_Save_Render(OrderingTable& ot, PauseMenuPage* pPage)
 {
-    PauseMenuPage* pPageToRender = &sOverwriteSaveMenuPage;
-    if (mSaveState != SaveState::SaveConfirmOverwrite_8)
+    PauseMenuPage* pPageToRender = pPage;
+    if (mSaveState == SaveState::SaveConfirmOverwrite_8)
     {
-        pPageToRender = pPage;
+        pPageToRender = &sOverwriteSaveMenuPage;
+    }
+    else if (mSaveState == SaveState::SaveFailed_9)
+    {
+        pPageToRender = &sSaveFailedMenuPage;
     }
 
     Page_Base_Render(ot, pPageToRender);
@@ -812,8 +854,6 @@ void PauseMenu::Page_Status_Render(OrderingTable& ot, PauseMenuPage* pPage)
 
 void PauseMenu::Page_Load_Update()
 {
-    char_type saveFileName[40] = {};
-
     // When F6 is pressed
     if (gQuicksave_LoadNextFrame)
     {
@@ -823,6 +863,10 @@ void PauseMenu::Page_Load_Update()
     }
 
     const u32 pressed = Input().mPads[sCurrentControllerIndex].mPressed;
+    if (pressed)
+    {
+        mLoadProblem = SaveFile::Problem::eNone;
+    }
 
     // Up one save
     if (pressed & InputCommands::eUp)
@@ -879,30 +923,27 @@ void PauseMenu::Page_Load_Update()
     // Load save (enter)
     if (pressed & InputCommands::eUnPause_OrConfirm)
     {
-        mActiveMenu = sMainMenuPage;
-
         if (QuikSave::gTotalSaveFilesCount)
         {
-            strcpy(saveFileName, QuikSave::gSaveFileRecords[QuikSave::gSavedGameToLoadIdx].mFileName);
-            strcat(saveFileName, ".json");
-
-            FileSystem fs;
-            std::string jsonStr = fs.LoadToString(saveFileName);
-
-            if (jsonStr.empty())
+            const std::string saveFileName = QuikSave::gSaveFileRecords[QuikSave::gSavedGameToLoadIdx].mFileName + ".json";
+            LOG_INFO("Save file: %s", saveFileName.c_str());
+            mLoadProblem = QuikSave::ActivateText(GetResMan().mFs.LoadToString(saveFileName.c_str()), SaveFile::Unversioned::eRefuse, GetResMan());
+            if (mLoadProblem != SaveFile::Problem::eNone)
             {
-                ALIVE_FATAL("Save file is empty");
+                SfxPlayMono(relive::SoundEffects::ElectricZap, 0);
+                return;
             }
 
-            nlohmann::json j = nlohmann::json::parse(jsonStr);
-            QuikSave::gActiveQuicksaveData = {};
-            from_json(j, QuikSave::gActiveQuicksaveData);
-
+            mActiveMenu = sMainMenuPage;
             gAbe->mXPos = FP_FromInteger(0);
             gAbe->mYPos = FP_FromInteger(0);
             QuikSave::LoadActive(mMap);
             mPauseRenderLoop = false;
             SfxPlayMono(relive::SoundEffects::IngameTransition, 90);
+        }
+        else
+        {
+            mActiveMenu = sMainMenuPage;
         }
     }
     // Go back (esc)
@@ -916,9 +957,8 @@ void PauseMenu::Page_Load_Update()
     {
         if (QuikSave::gTotalSaveFilesCount)
         {
-            strcpy(saveFileName, QuikSave::gSaveFileRecords[QuikSave::gSavedGameToLoadIdx].mFileName);
-            strcat(saveFileName, ".json");
-            relive_remove(saveFileName);
+            const std::string saveFileName = QuikSave::gSaveFileRecords[QuikSave::gSavedGameToLoadIdx].mFileName + ".json";
+            relive_remove(saveFileName.c_str());
             QuikSave::FindSaves(GetResMan().mFs);
         }
     }
@@ -937,12 +977,17 @@ void PauseMenu::Page_Load_Render(OrderingTable& ot, PauseMenuPage* pPage)
         }
         else
         {
-            sLoadPageEntries[i].mText = QuikSave::gSaveFileRecords[saveIdx].mFileName;
+            sLoadPageNames[i] = SaveFile::ShownName(QuikSave::gSaveFileRecords[saveIdx].mFileName);
+            sLoadPageEntries[i].mText = sLoadPageNames[i].c_str();
         }
         saveIdx++;
     }
 
-    if (QuikSave::gTotalSaveFilesCount > 0)
+    if (mLoadProblem != SaveFile::Problem::eNone)
+    {
+        sLoadPageEntries[6].mText = SaveFile::Message(mLoadProblem);
+    }
+    else if (QuikSave::gTotalSaveFilesCount > 0)
     {
         // This has to be set every time there is at least one save,
         // otherwise a call to this function with no saves hides this row forever
@@ -959,6 +1004,13 @@ void PauseMenu::Page_Load_Render(OrderingTable& ot, PauseMenuPage* pPage)
     pPage->mSelectedIndex = 2;
 
     Page_Base_Render(ot, pPage);
+}
+
+bool PauseMenu::PausingAllowed() const
+{
+    // In the frame a door has asked for its screen the world is half way: he is at the new door already, by his state, and the camera is still the old
+    // one. A save of that is in no place at all: loading it ended the game. The change is made at the end of this frame, so a key waits until the next.
+    return mMap.mCamState == BaseMap::CamChangeStates::eInactive_0;
 }
 
 void PauseMenu::VUpdate()
@@ -978,7 +1030,8 @@ void PauseMenu::VUpdate()
     else
     {
         pControlledChar = sControlledCharacter;
-        if (!sControlledCharacter->GetTeleporting())
+        // (nor while a screen change is asked for: see PausingAllowed)
+        if (!sControlledCharacter->GetTeleporting() && PausingAllowed())
         {
             const eAbeMotions heroState = gAbe->mCurrentMotion;
             if (heroState != eAbeMotions::Motion_86_HandstoneBegin
@@ -1022,7 +1075,7 @@ void PauseMenu::VUpdate()
         }
     }
 
-    if (Input().mPads[sCurrentControllerIndex].mPressed & InputCommands::ePause)
+    if ((Input().mPads[sCurrentControllerIndex].mPressed & InputCommands::ePause) && PausingAllowed())
     {
         if (pHero->mHealth > FP_FromInteger(0)
             && !(pHero->GetElectrocuted())

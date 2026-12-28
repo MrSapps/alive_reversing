@@ -937,7 +937,7 @@ void MainMenuController::ParamiteSpeak_Load_4D3B70()
     Set_Anim_4D05E0(MainMenuGamespeakAnimIds::eParamite_Idle);
 }
 
-static s32 DrawMenuStringWithShadow(OrderingTable& ot, AliveFont& field_120_font, const char_type* text, s16 x, s16 y, u8 r, u8 g, u8 b, s32& polyOffset)
+static s32 DrawMenuStringWithShadow(OrderingTable& ot, AliveFont& field_120_font, const char_type* text, s16 x, s16 y, u8 r, u8 g, u8 b, s32& polyOffset, Layer layer = Layer::eLayer_AbeMenu_32)
 {
     s32 polyOff = polyOffset;
     polyOff = field_120_font.DrawString(
@@ -948,7 +948,7 @@ static s32 DrawMenuStringWithShadow(OrderingTable& ot, AliveFont& field_120_font
         relive::TBlendModes::eBlend_0,
         1,
         0,
-        Layer::eLayer_AbeMenu_32,
+        layer,
         r,
         g,
         b,
@@ -965,7 +965,7 @@ static s32 DrawMenuStringWithShadow(OrderingTable& ot, AliveFont& field_120_font
         relive::TBlendModes::eBlend_0,
         1,
         0,
-        Layer::eLayer_AbeMenu_32,
+        layer,
         0,
         0,
         0,
@@ -1060,7 +1060,8 @@ static void RenderScrollableTextEntries(
         s32 v9 = entryPicker + i;
         if (v9 >= 0 && v9 < totalItemsCount)
         {
-            field_234_pStr = stringList[v9].mFileName;
+            const std::string shownName = SaveFile::ShownName(stringList[v9].mFileName);
+            field_234_pStr = shownName.c_str();
             s32 currEntryWidth = field_120_font.MeasureScaledTextWidth(field_234_pStr, FP_FromInteger(1));
 
             //Entry X alignment (of questionable quality) for long words
@@ -1367,11 +1368,17 @@ void MainMenuController::tLoadGame_Render_4D44D0(OrderingTable& ot)
     s32 polyOffset = 0;
     RenderScrollableTextEntries(
         ot, QuikSave::gSavedGameToLoadIdx, sSelectedSavedGameIdx_BB43E8, QuikSave::gTotalSaveFilesCount,
-        sTextYPos_BB43F0, dword_BB43E4, field_234_pStr, QuikSave::gSaveFileRecords, field_120_font, polyOffset);
+        sTextYPos_BB43F0, dword_BB43E4, field_234_pStr, QuikSave::gSaveFileRecords.data(), field_120_font, polyOffset);
 
     if (QuikSave::gTotalSaveFilesCount <= 0) // max save files count
     {
-        DrawMenuStringWithShadow(ot, field_120_font, "No Saved Games", 120, 110, 255, 218, 140, polyOffset);
+        polyOffset = DrawMenuStringWithShadow(ot, field_120_font, "No Saved Games", 120, 110, 255, 218, 140, polyOffset);
+    }
+    if (mLoadProblem != SaveFile::Problem::eNone)
+    {
+        const char_type* message = SaveFile::Message(mLoadProblem);
+        const s32 width = field_120_font.MeasureScaledTextWidth(message, FP_FromInteger(1));
+        polyOffset = DrawMenuStringWithShadow(ot, field_120_font, message, static_cast<s16>((368 - width) / 2), 216, 255, 218, 140, polyOffset, Layer::eLayer_Above_FG1_39);
     }
     for (auto& menuGraphic : sLoadButtonGraphics)
     {
@@ -1870,9 +1877,10 @@ MainMenuNextCam MainMenuController::LoadDemo_Update_4D1040(u32)
 
         std::string jsonStr = mResMan.LoadDemoFile(file);
 
-        nlohmann::json j = nlohmann::json::parse(jsonStr);
-        QuikSave::gActiveQuicksaveData = {};
-        from_json(j, QuikSave::gActiveQuicksaveData);
+        if (QuikSave::ActivateText(jsonStr, SaveFile::Unversioned::eAllow, GetResMan()) != SaveFile::Problem::eNone)
+        {
+            ALIVE_FATAL("The demo's save %s can't be read, see the log", file);
+        }
         QuikSave::LoadActive(mMap);
     }
     else
@@ -1968,6 +1976,10 @@ MainMenuNextCam MainMenuController::DemoSelect_Update_4D0E10(u32 input)
 MainMenuNextCam MainMenuController::tLoadGame_Input_4D3EF0(u32 input)
 {
     bool indexChanged = false;
+    if (input)
+    {
+        mLoadProblem = SaveFile::Problem::eNone;
+    }
 
     // Escape ?
     if (input & InputCommands::eBack)
@@ -2041,21 +2053,14 @@ MainMenuNextCam MainMenuController::tLoadGame_Input_4D3EF0(u32 input)
         }
 
         // Load selected save
-        char_type filename[40] = {};
-        strcpy(filename, QuikSave::gSaveFileRecords[QuikSave::gSavedGameToLoadIdx].mFileName);
-        strcat(filename, ".json");
-
-        FileSystem fs;
-        std::string jsonStr = fs.LoadToString(filename);
-
-        if (jsonStr.empty())
+        const std::string filename = QuikSave::gSaveFileRecords[QuikSave::gSavedGameToLoadIdx].mFileName + ".json";
+        LOG_INFO("Save file: %s", filename.c_str());
+        mLoadProblem = QuikSave::ActivateText(GetResMan().mFs.LoadToString(filename.c_str()), SaveFile::Unversioned::eRefuse, GetResMan());
+        if (mLoadProblem != SaveFile::Problem::eNone)
         {
+            SfxPlayMono(relive::SoundEffects::ElectricZap, 0);
             return MainMenuNextCam(MainMenuCams::eNoChange);
         }
-
-        nlohmann::json j = nlohmann::json::parse(jsonStr);
-        QuikSave::gActiveQuicksaveData = {};
-        from_json(j, QuikSave::gActiveQuicksaveData);
 
         mLoadingSave = true;
         return MainMenuNextCam(MainMenuCams::eGameIsLoading_ShaddapCam, NO_SELECTABLE_BUTTONS);

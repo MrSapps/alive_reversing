@@ -10,6 +10,7 @@
 extern u32 sGnFrame;
 
 struct BasePrimitive;
+struct MadeBy;
 
 struct SaveStateBase;
 struct GameSpeakListenerSaveState;
@@ -98,7 +99,7 @@ public:
     // Sets what the last frame's drawing left on every object that is drawn (see Engine::RunFrame)
     static void MarkDrawnObjects();
 
-    // A link to another object as a save keeps it: its own id, which RefreshId finds it by. None when the object is gone for good: an id out of the
+    // A link to another object as a save keeps it: that object's own id, which it is made with again. None when the object is gone for good: an id out of the
     // counter is never given out again (one a TLV made may be made again with its camera, that link is kept). Who asks forgets it as well: the world
     // is then the one its save makes
     static Guid LinkToSave(Guid& link);
@@ -210,6 +211,11 @@ public:
     virtual const Guid& VTlvId() const
     {
         return mBaseGameObjectTlvInfo;
+    }
+    // What made it, for what hurts in the name of another thing (see MadeBy); none for the rest
+    virtual const MadeBy* VMadeBy() const
+    {
+        return nullptr;
     }
     Guid mBaseGameObjectId;                  // AE
     Guid mBaseGameObjectTlvInfo;                 // AE

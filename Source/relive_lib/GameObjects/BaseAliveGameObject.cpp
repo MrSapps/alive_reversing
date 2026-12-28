@@ -74,10 +74,7 @@ BaseAliveGameObject::HurtGuard::~HurtGuard()
         mVictim.mHurtBy.mTlvId = mBy->VTlvId();
         mVictim.mHurtBy.mFrame = sGnFrame;
         // (a mine's explosion is the mine, a flying mine's the flying mine, an electric wall's electrocution the wall: that is what can be done away with)
-        const MadeBy* pMaker = mBy->Type() == ReliveTypes::eGroundExplosion ? &static_cast<const GroundExplosion*>(mBy)->WhatBlewUp()
-                             : mBy->Type() == ReliveTypes::eAirExplosion    ? &static_cast<const AirExplosion*>(mBy)->WhatBlewUp()
-                             : mBy->Type() == ReliveTypes::eElectrocute     ? &static_cast<const Electrocute*>(mBy)->WhatMadeIt()
-                                                                            : nullptr;
+        const MadeBy* pMaker = mBy->VMadeBy();
         if (pMaker && pMaker->mType != ReliveTypes::eNone)
         {
             mVictim.mHurtBy.mType = pMaker->mType;
@@ -470,6 +467,14 @@ void BaseAliveGameObject::SetAliveObjectState(const AliveObjectStateSaveState& s
                 {
                     pFound = pLine;
                 }
+            }
+            const bool cleared = state.mCollisionLineX == 0 && state.mCollisionLineY == 0 && state.mCollisionLineW == 0 && state.mCollisionLineH == 0;
+            if (!pFound && cleared)
+            {
+                // A trap door that opens clears its line and takes it from those it carries. A Fleech is on it without being carried: it is on the
+                // cleared line until it falls. With none it (and a try of the bot) goes on otherwise than the game did
+                pFound = gCollisions->Free_Dynamic_Collision_Line();
+                pFound->mLineType = static_cast<eLineTypes>(state.mCollisionLineType);
             }
             if (!pFound)
             {

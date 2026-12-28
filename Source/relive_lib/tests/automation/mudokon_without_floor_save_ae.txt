@@ -1,0 +1,8 @@
+# Exoddus: a world with one Mudokon, who the test then lifts 67 above his floor: as if the level was changed since.
+timeout 200
+start brewery 17 7 525 1980
+wait_until in_game
+wait_frames 40
+expect_objects eMudokon 1
+save_world %WORLD%
+quit

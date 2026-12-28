@@ -1,6 +1,8 @@
 #include <gtest/gtest.h>
 #include "../Bot/World/GameSide.hpp"
 #include "../GameType.hpp"
+#include "../Collisions.hpp"
+#include "../CollisionRaycast.hpp"
 #include "../../AliveLibAE/Abe.hpp"
 #include "../../AliveLibAE/Slig.hpp"
 #include "../../AliveLibAO/Abe.hpp"
@@ -131,4 +133,18 @@ TEST(BotSide, APortalsRulesAreEachGamesOwn)
     EXPECT_TRUE(GameSide::Now().ScaresDoves(ReliveTypes::eAbe, FP_FromInteger(74), FP_FromInteger(29), FP_FromInteger(1), FP_FromInteger(1)));
     EXPECT_FALSE(GameSide::Now().ScaresDoves(ReliveTypes::eAbe, FP_FromInteger(75), FP_FromInteger(0), FP_FromInteger(1), FP_FromInteger(1)));
     EXPECT_FALSE(GameSide::Now().ScaresDoves(ReliveTypes::eMudokon, FP_FromInteger(10), FP_FromInteger(0), FP_FromInteger(1), FP_FromInteger(1)));
+}
+
+// A trap door that opens clears its line, and who stands there without being carried is on it still: a load looks for the line the next platform would get
+TEST(BotSide, TheClearedLineOfAPlatformIsTheFirstFreeOne)
+{
+    std::vector<PathLine> floors(2);
+    Collisions lines(floors);
+    PathLine* first = lines.Add_Dynamic_Collision_Line(550, 200, 600, 200, eLineTypes::eDynamicCollision_32);
+    PathLine* second = lines.Add_Dynamic_Collision_Line(600, 200, 650, 200, eLineTypes::eDynamicCollision_32);
+    EXPECT_NE(lines.Free_Dynamic_Collision_Line(), first);
+    EXPECT_NE(lines.Free_Dynamic_Collision_Line(), second);
+    first->mRect = {};
+    EXPECT_EQ(lines.Free_Dynamic_Collision_Line(), first);
+    EXPECT_EQ(lines.Add_Dynamic_Collision_Line(700, 200, 750, 200, eLineTypes::eBackgroundDynamicCollision_36), first);
 }

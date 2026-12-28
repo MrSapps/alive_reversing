@@ -27,7 +27,9 @@ public:
     Lines Do(const View&) const override { return {{Step::HoldUntil(Bot::Btn::eChant, Unseen()), Step::Until(ChantOver())}}; }
     s32 Cost(const Bot::NavGraph&) const override { return kRoughCost; }
     std::string Text() const override { return "Be unseen"; }
-    static void Find(const View& view, Offers& offers); // while there is a lock that gives the power, or he has it
+    static void Find(const View& view, Offers& offers); // while he can have the power
+    // He is seen, and he has the power or a lock of the path gives it
+    static bool CanHaveThePower(const View& view);
 
 private:
     Facts mChanges; // what stopped him is another to him: every creature

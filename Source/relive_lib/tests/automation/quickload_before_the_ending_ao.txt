@@ -1,0 +1,17 @@
+# Oddysee: a quick save after the last lever (switch 70), before the ending begins 50 frames later. What waits for the ending was in no save: after the
+# load it was gone, nothing makes it again, and the game could never be finished.
+timeout 200
+start board_room 6 8
+wait_until in_game
+wait_frames 40
+switch 70 1
+wait_frames 20
+expect_objects eGameEnderController 1
+quicksave
+quickload
+expect_objects eGameEnderController 1
+wait_frames 40
+# The ending's movie, skipped
+hold confirm 5
+wait_until camera board_room 6 10
+quit

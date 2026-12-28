@@ -188,6 +188,7 @@ bool Owner::GoOnFromStuck(const View& view)
         mCurrent.reset();
         return true;
     }
+    mWaysOutFailedIn.push_back(view.CellOf(Who::Abe()));
     if (!NextExit(view))
     {
         return StandElsewhere(view);

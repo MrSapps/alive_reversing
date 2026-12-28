@@ -1,0 +1,18 @@
+# AO: a Glukkon of the board room's background that was zapped is still gone when the quick save made after it is loaded from another level.
+# The original game's save has no place for what became of it, so the load brought it back.
+timeout 200
+start board_room 6 8
+wait_until in_game
+wait_frames 30
+expect_objects eBackgroundGlukkon 6
+take_damage eBackgroundGlukkon eElectrocute
+wait_frames 150
+expect_objects eBackgroundGlukkon 5
+quicksave
+start rupture_farms 15 16
+wait_until in_game
+wait_frames 30
+quickload
+wait_frames 30
+expect_objects eBackgroundGlukkon 5
+quit

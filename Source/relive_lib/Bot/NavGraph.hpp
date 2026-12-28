@@ -275,7 +275,8 @@ struct NavEdge final
     bool mCrouched = false;
     // A hoist up that ends facing an electric wall (its feature) in the next cell: only while that is off. He
     // reaches into it as he pulls himself up and is fried (the Barracks' first path, at 1812,1660).
-    s32 mFence = -1;
+    s32 mFence = -1; // (or a jump over the floor with a slam door on it)
+    s32 GateOn() const { return mFence >= 0 ? mFence : mFeature; } // the thing that shuts it, where one does (the hoist a jump ends at is another feature)
     // A fall that ends hung from a ledge under where he went off, not stood on the floor it is the end of
     bool mHung = false;
     // A fall or a hoist down that lands on a trap door (its feature): only while that is shut, open he goes on down

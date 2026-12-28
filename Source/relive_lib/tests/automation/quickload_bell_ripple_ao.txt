@@ -1,0 +1,22 @@
+# AO: the ripple that a bell sends across the screen is still there after a quick load, as far out as it was. It was in no save.
+# (Monsaic Lines path 2: Abe takes over the bells and strikes the left one.)
+timeout 200
+start monsaic_lines 2 3 3600 286
+wait_until in_game
+wait_frames 40
+hold chant 130
+wait_frames 20
+expect_controlled eChimeLock
+hold left 2
+wait_frames 6
+expect_objects eScreenWave 1
+quicksave
+hash_mark saved
+wait_frames 4
+quickload
+expect_objects eScreenWave 1
+expect_hash saved
+# It leaves the screen as it would have
+wait_frames 90
+expect_objects eScreenWave 0
+quit

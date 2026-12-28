@@ -205,6 +205,8 @@ public:
     ~Collisions();
     explicit Collisions(std::vector<PathLine>& collisions);
 
+    // The first line no platform has now (one that is gone leaves its line cleared)
+    PathLine* Free_Dynamic_Collision_Line();
     PathLine* Add_Dynamic_Collision_Line(s16 x1, s16 y1, s16 x2, s16 y2, eLineTypes mode);
     PathLine* Get_Line_At_Idx(s16 idx);
     bool Raycast(FP X1, FP Y1, FP X2, FP Y2, PathLine** ppLine, FP* hitX, FP* hitY, const CollisionMask& modeMask);

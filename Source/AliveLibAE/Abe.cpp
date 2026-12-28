@@ -5059,6 +5059,11 @@ void Abe::Motion_57_Dead_4589A0()
             {
                 return;
             }
+            if (!QuikSave::HasActive())
+            {
+                // A new game quick saves at its start, so this is not reached in play. Without a save this state would never end.
+                ALIVE_FATAL("Abe died and there is no quick save to go back to");
+            }
             Make_Circular_Fade(
                 FP_FromInteger(QuikSave::gActiveQuicksaveData.mWorldInfo.mControlledCharX),
                 FP_FromInteger(QuikSave::gActiveQuicksaveData.mWorldInfo.mControlledCharY),
@@ -7054,7 +7059,7 @@ void Abe::Motion_114_DoorEnter()
             mCurrentPath = mMap.mCurrentPath;
 
             TlvIterator doorTlvIterator = mMap.TLV_First_Of_Type_In_Camera(ReliveTypes::eDoor, 0);
-            while (doorTlvIterator.GetTlv<relive::Path_Door>()->mDoorId != field_1A0_door_id)
+            while (doorTlvIterator.GetTlv() && doorTlvIterator.GetTlv<relive::Path_Door>()->mDoorId != field_1A0_door_id)
             {
                 doorTlvIterator = Path::TLV_Next_Of_Type(doorTlvIterator, ReliveTypes::eDoor);
             }
