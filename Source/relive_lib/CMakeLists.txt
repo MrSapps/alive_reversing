@@ -846,6 +846,8 @@ SET(relive_lib_src
     BotCore/Actions/KnockDown.cpp
     BotCore/Actions/CallOff.cpp
     BotCore/Actions/LeadOn.cpp
+    BotCore/Actions/LeapOver.cpp
+    BotCore/WhoComes.cpp
     BotCore/Actions/LeadApart.cpp
     BotCore/Actions/DrawOver.cpp
     BotCore/Actions/DropOn.cpp
@@ -866,6 +868,7 @@ SET(relive_lib_src
     BotCore/Exoddus/FedDash.cpp
     BotCore/Exoddus/DrawOnPlate.cpp
     BotCore/Exoddus/StepOn.cpp
+    BotCore/Exoddus/OverThePlate.cpp
     BotCore/Exoddus/AllOn.cpp
     BotCore/Exoddus/Vanish.cpp
     BotCore/Exoddus/GoUnseen.cpp
@@ -956,6 +959,7 @@ SET(relive_lib_src
     BotCore/SligLine.cpp
     BotCore/PortalWay.cpp
     BotCore/Exoddus/IntoWell.cpp
+    BotCore/Exoddus/OutOfARoll.cpp
     BotCore/Owner.cpp
     BotCore/Plan.cpp
     BotCore/Runner.cpp

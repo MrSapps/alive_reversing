@@ -1,4 +1,5 @@
 #include "Plan.hpp"
+#include "Actions/Lead.hpp"
 #include <algorithm>
 
 namespace BotCore {
@@ -14,6 +15,60 @@ Never::Stopper Never::OfThing(const Bot::NavFeature& thing)
     return stopper;
 }
 
+// The plan still does what it is for in that order
+static bool Holds(const View& view, const Facts& goal, const std::vector<Bot::Goap::Action>& actions, const std::vector<s32>& steps)
+{
+    Bot::Goap::State state = view.Now();
+    for (const s32 step : steps)
+    {
+        const Bot::Goap::Action& action = actions[static_cast<std::size_t>(step)];
+        if (!Bot::Goap::Planner::Can(state, action))
+        {
+            return false;
+        }
+        Bot::Goap::Planner::Do(state, action);
+    }
+    return state.HasAll(goal);
+}
+
+static bool HisWayTo(const Action& action, Place& place)
+{
+    return action.WhoDoes().mKind == Who::Kind::eAbe && action.Destination(place) && place.mKind == PlaceKind::eLeverStand;
+}
+
+// He sets out for one lever or lock, and what the plan wants of another later lies on that very way: it is done as he comes by it, where the plan holds that way round too. The search
+// knows no better: a way is a step whatever its length
+static void ByTheWayFirst(const View& view, const Facts& goal, const Offers& offers, const std::vector<Bot::Goap::Action>& actions, std::vector<s32>& steps)
+{
+    const auto offer = [&](std::size_t i) -> const Action& { return *offers.All()[static_cast<std::size_t>(actions[static_cast<std::size_t>(steps[i])].mTag)]; };
+    Place first;
+    if (steps.size() < 4 || !HisWayTo(offer(0), first)) // search: two ways and what he does at the end of each
+    {
+        return;
+    }
+    const std::vector<Cell> cells = Lead::CellsByWay(view, first);
+    const std::vector<s32> way = cells.empty() ? std::vector<s32>() : view.WayEdges(view.CellOf(Who::Abe()), cells[0], true);
+    const auto comesBy = [&](const Place& place) {
+        const std::vector<Cell> its = view.CellsOf(place);
+        const auto at = std::find_if(way.begin(), way.end(), [&](s32 edge) { return std::find(its.begin(), its.end(), view.Map().Edges()[static_cast<std::size_t>(edge)].mTo) != its.end(); });
+        return at - way.begin();
+    };
+    std::ptrdiff_t nearest = static_cast<std::ptrdiff_t>(way.size());
+    std::vector<s32> best = steps;
+    for (std::size_t i = 2; i + 1 < steps.size(); i++)
+    {
+        Place place;
+        std::vector<s32> other = steps;
+        std::rotate(other.begin(), other.begin() + static_cast<std::ptrdiff_t>(i), other.begin() + static_cast<std::ptrdiff_t>(i) + 2);
+        if (HisWayTo(offer(i), place) && place.mId != first.mId && comesBy(place) < nearest && Holds(view, goal, actions, other))
+        {
+            nearest = comesBy(place);
+            best = other;
+        }
+    }
+    steps = best;
+}
+
 Bot::Goap::Plan Plan::Make(const View& view, const Facts& goal, const Offers& offers, const std::vector<Never>& nevers) const
 {
     std::vector<Bot::Goap::Action> actions = offers.ForSearch(view, nevers, true);
@@ -24,6 +79,7 @@ Bot::Goap::Plan Plan::Make(const View& view, const Facts& goal, const Offers& of
         actions = offers.ForSearch(view, nevers, false);
         plan = Bot::Goap::Planner::Find(view.Now(), goal, actions);
     }
+    ByTheWayFirst(view, goal, offers, actions, plan.mSteps);
     // (a copy of an action made for a place is the action: its step is the offer it came from)
     for (s32& step : plan.mSteps)
     {

@@ -29,7 +29,7 @@ Reading ReadingOf(const Fact& fact)
         case FactKind::eWaitsForAWord:
             return Reading::eYesOrNo;
         case FactKind::eChantOver: // (what he flies is known by its number)
-            return fact.mKey == FliesNothing().mKey ? Reading::eByValue : Reading::eYesOrNo;
+            return fact.mKey == FliesNothing().mKey || fact.mKey == RunsAtHim(false, 0).mKey ? Reading::eByValue : Reading::eYesOrNo;
         case FactKind::eIn: // (of the places only a creature's screen is read here: the others are cells, Runner::LiveOf)
             return AsIn(fact, who, place) && place.mKind == PlaceKind::eSligScreen ? Reading::eYesOrNo : Reading::eNot;
         case FactKind::eAt:

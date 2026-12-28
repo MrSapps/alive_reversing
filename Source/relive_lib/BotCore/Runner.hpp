@@ -116,7 +116,7 @@ private:
     s32 NextMoment(s32 start);
     bool ThrowsBeforeHeTakes(const Action& action, const View& view, const Bot::Answer& then); bool BodyHasNoWayOn(const Action& action, const View& view, const Bot::Answer& then, bool harmed);
     void WayOnFailed(const Bot::Answer& then, const View& view, s32 start); bool DoesItOtherwise(const Action& action, const View& view);
-    bool SomebodyIsAfterHim() const; static void WithoutTheWait(Bot::Ask& ask, const Action& action); bool AsksFromTheMoment(const Action& action, const View& view);
+    bool SomebodyIsAfterHim() const; static void WithoutTheWait(Bot::Ask& ask, const Action& action, const View& view); bool AsksFromTheMoment(const Action& action, const View& view);
     const Never* NeedOf(const Action& stop) const;
     static s32 CellsLeft(const Action& action, const View& view, const std::vector<Bot::Answer::Stop>& hits);
     static bool IsPast(const Never& need, const Action& action, const View& view, const std::vector<Bot::Answer::Stop>& hits);
@@ -274,7 +274,7 @@ private:
     std::unique_ptr<WayOn> mWayOn; // the search for a way on from the end of the line under way (a switch is turned)
     FromAStop mFromStop; // the look at what comes after a stop, while its ask is out
     class Rounds* mRounds = nullptr; std::pair<u64, std::string> mRound; bool mOnlyAWish = false; bool mNoWayOnAsked = false;    // of this step: it was looked for, none was found and none is needed
-    bool mGoesOnWithoutAStay = false; bool mEndsBeforeTheWait = false; // (the first: AsksFromTheMoment) of this step: its line is asked without the wait at its end, and the way on from there is played on with it
+    bool mLandsRunning = false; bool mGoesOnWithoutAStay = false; bool mEndsBeforeTheWait = false; // (the first: AsksFromTheMoment) of this step: its line is asked without the wait at its end, and the way on from there is played on with it
     std::set<std::pair<std::string, Cell>> mSafeEnds; // (an action, a cell it is asked from): he comes to no harm there, so the line to it is played without asking first
     Who mChainWho;
     std::string mProven; // the next action, seen to pass from the end of the line that is played, and the start it passed at

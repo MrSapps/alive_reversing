@@ -3758,6 +3758,30 @@ TEST(BotCoreLine, ARollGoesOnOverTheEndOfItsFloor)
     EXPECT_EQ(once[1].mKind, BotCore::Step::Kind::eHoldUntil);
 }
 
+// Where the roll begins down is also the way to climb down a hoist (the trial of Mudomo, 1237,320): he walks in under the ceiling, which ducks him
+TEST(BotCoreLine, ARollOffAFloorThatBeginsOverAHoistIsWalkedInto)
+{
+    NavInput in;
+    in.mCamW = 1024;
+    in.mCamH = 480;
+    in.mLines = {Line(250, 260, 610, 260, 0), Line(400, 160, 610, 160, 0), Line(390, 120, 540, 120, 3)};
+    for (const bool hoist : {false, true})
+    {
+        NavGraph map;
+        map.Build(in);
+        std::vector<s32> way;
+        ASSERT_TRUE(map.FindPath(map.NodeAt(575, 160, false), map.NodeAt(300, 260, false), nullptr, way));
+        const auto roll = std::find_if(way.begin(), way.end(), [&map](s32 e) { return map.Edges()[static_cast<std::size_t>(e)].mKind == EdgeKind::eRoll; });
+        ASSERT_NE(roll, way.end());
+        const BotCore::Line line = BotCore::WayLine(map, {roll, way.end()}, Gait::eRun);
+        ASSERT_FALSE(line.empty());
+        EXPECT_EQ(line[0].mGait, Gait::eRoll);
+        EXPECT_EQ(line[0].mWalksIn, hoist);
+        const s32 x = map.Nodes()[static_cast<std::size_t>(map.Edges()[static_cast<std::size_t>(*roll)].mFrom)].mX;
+        in.mFeatures = {Feature(FeatureKind::eHoist, x - 12, 160, x + 12, 260)};
+    }
+}
+
 // A Scrab on a floor above sees him at the foot of the way to a rest: he stands there until it is after him and goes on. And each way of a lure is asked again
 // without the wait for it to lose him: one that stands below him has come away from its floor all the same
 TEST_F(BotCoreWays, AHunterAboveIsAwaitedAtTheFootOfTheWayToTheRest)

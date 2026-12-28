@@ -11,7 +11,6 @@
 #include "../data_conversion/guid.hpp"
 #include <algorithm>
 #include <map>
-#include <string>
 #include <functional>
 #include <vector>
 
@@ -90,6 +89,7 @@ public:
     // The nearest cell of each floor on another level than that of a creature's cell, from a cell he is to run from, the nearest floor first
     std::vector<Cell> Rests(Cell its, Cell in, bool offItsScreen, std::size_t most) const;
     s32 ScreenOfCreature(const Guid& creature) const; // the screen a living Slig or hunter is on, by its TLV's id (-1: there is none)
+    std::vector<Cell> WhereItIsTheNearest(u32 beast, const std::vector<Cell>& cells) const; // of several beasts on a screen a chant takes the one nearest to him
     const std::vector<Giver>& Givers() const { return mGivers; }
     const std::vector<Bomb>& Bombs() const { return mBombs; }
     // Everything a throw is offered at; empty on a path where he has nothing to throw and nothing gives it

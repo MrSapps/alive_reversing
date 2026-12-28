@@ -140,6 +140,85 @@ TEST(BotCoreBeast, ItIsTakenOverHasTheRingPulledAndIsLetGo)
     EXPECT_TRUE(none.All().empty());
 }
 
+// A walk that ends short of a place ends short of every farther one on that side: those are not asked
+TEST(BotCoreBeast, WalksPastAnEndThatWasSeenAreNotAsked)
+{
+    const NavInput map = AFloorWithAWeb();
+    const auto asks = [&map](bool ranOut) {
+        BotCore::BeastSurvey survey;
+        survey.Begin(map, 7, {RingAt(400, 120, 40)});
+        BotCore::BeastSurvey::Spot spot;
+        spot.mCame = true;
+        spot.mX = 300;
+        spot.mY = 260;
+        EXPECT_TRUE(survey.Took(map, spot));
+        BotCore::BeastSurvey::Spot failed;
+        failed.mRanOut = ranOut;
+        s32 asked = 1;
+        while (survey.Took(map, failed))
+        {
+            asked++;
+        }
+        return asked;
+    };
+    EXPECT_LT(asks(true), asks(false));
+}
+
+// Two of them on one screen: the chant takes the one nearest to him, so each is asked for from the cells that are nearer to it
+TEST(BotCoreBeast, EachIsTakenFromWhereItIsTheNearest)
+{
+    NavGraph map;
+    map.Build(AFloorWithAWeb());
+    BotCore::View view(map);
+    BotCore::Hunter left;
+    left.mId = 7;
+    left.mCell = map.NodeAt(300, 260, false);
+    left.mCanBeTaken = true;
+    BotCore::Hunter right = left;
+    right.mId = 8;
+    right.mCell = map.NodeAt(500, 260, false);
+    ASSERT_GE(left.mCell, 0);
+    ASSERT_GE(right.mCell, 0);
+    view.Add(left);
+    view.Add(right);
+    for (const BotCore::Hunter& beast : {left, right})
+    {
+        const std::vector<BotCore::Cell> cells = view.CellsOf({BotCore::PlaceKind::eSligScreen, beast.mId});
+        EXPECT_FALSE(cells.empty());
+        EXPECT_TRUE(std::all_of(cells.begin(), cells.end(), [&](BotCore::Cell cell) { return (std::abs(map.Nodes()[static_cast<std::size_t>(cell)].mX - 400) <= NavGraph::GridStep(false)) || (map.Nodes()[static_cast<std::size_t>(cell)].mX < 400) == (beast.mId == 7); }));
+    }
+}
+
+// Two of them may pull the same ring: the one that is nearer to it is asked first, however they are listed, and it is still less than a step of the plan
+TEST(BotCoreBeast, OfTwoTheOneNearestTheRingIsCheaper)
+{
+    NavGraph map;
+    map.Build(AFloorWithAWeb());
+    World world;
+    world.mBeastsAreTaken = true;
+    Entity far = MakeEntity(EntityKind::eScrab, 7, 290, 220, 310, 260);
+    far.mGuid = Guid::NewGuid();
+    Entity near = MakeEntity(EntityKind::eScrab, 8, 540, 220, 560, 260);
+    near.mGuid = Guid::NewGuid();
+    Entity ring = MakeEntity(EntityKind::ePullRing, 30, 560, 30, 570, 40);
+    ring.mGuid = Guid::NewGuid();
+    ring.mSwitch = 40;
+    world.mEntities = {far, near, ring};
+    AbeState abe;
+    abe.mValid = true;
+    abe.mOnGround = true;
+    abe.mMove = Move::eIdle;
+    abe.mPath = 1;
+    abe.mX = map.Nodes()[1].mX;
+    abe.mY = 260;
+    const BotCore::View view(world, abe, map);
+    BotCore::Offers offers;
+    BotCore::BeastErrand::Find(view, offers);
+    ASSERT_EQ(offers.All().size(), 2u);
+    EXPECT_GT(offers.All()[0]->Cost(map), offers.All()[1]->Cost(map));
+    EXPECT_LT(offers.All()[0]->Cost(map), offers.All()[1]->Cost(map) + 100);
+}
+
 // A Scrab stands under his ledge and sees him there (Mudanchee's sixth vault, the last lock): he takes it over, runs it to the far end of its floor and lets it go. The way with
 // more of its floor comes first, and it is dearer than all that draws it off; no offer where no beast is taken over
 TEST(BotCoreBeast, AScrabUnderHisLedgeIsRunToTheFarEndOfItsFloor)

@@ -184,6 +184,15 @@ static void AddHoldUntil(const Step& step, const Bot::NavGraph& map, const LiveF
     step.mBits == Bot::Btn::eChant ? out.push_back(Bot::LineStep::Until(live(ChantOver()), kUntilCap, FactText(ChantOver()))) : void();
 }
 
+// (a running jump that begins with a roll)
+static void RollsOnItsWay(const Step& step, const Bot::NavGraph& map, std::vector<Bot::LineStep>& steps)
+{
+    if (step.mRunUp >= 0 && !steps.empty())
+    {
+        steps[0].mPrim.mRunUp = map.Nodes()[static_cast<std::size_t>(step.mRunUp)].mX;
+    }
+}
+
 std::vector<Bot::LineStep> ToAskLine(Who who, const Line& line, const Bot::NavGraph& map, const LiveFact& live)
 {
     std::vector<Bot::LineStep> out;
@@ -204,6 +213,7 @@ std::vector<Bot::LineStep> ToAskLine(Who who, const Line& line, const Bot::NavGr
             case Step::Kind::eFace:
             case Step::Kind::eRunJump:
                 ask.mPrim = step.mCell < 0 ? Bot::Prim::Face(step.mLeft) : Bot::Prim::RunJump(map.Nodes()[static_cast<std::size_t>(step.mCell)].mX, step.mLeft);
+                ask.mPrim.mRunOut = step.mRunsOn;
                 break;
             case Step::Kind::eSay:
                 if (step.mHasListener)
@@ -230,6 +240,7 @@ std::vector<Bot::LineStep> ToAskLine(Who who, const Line& line, const Bot::NavGr
             {
                 const Bot::NavEdge& edge = map.Edges()[static_cast<std::size_t>(step.mEdge)];
                 std::vector<Bot::LineStep> steps = Ride::Takes(map, edge) ? Ride::Steps(map, edge, live, step.mRunsOn) : Hang::LetsGo(map, edge) ? Hang::LetGoSteps(edge, live) : step.mHangs ? Hang::Steps(edge, live) : edge.mKind == Bot::EdgeKind::eWell && step.mRunsOn ? IntoWell::Steps(map, edge, step.mLeft, live) : edge.mKind == Bot::EdgeKind::ePortal ? PortalWay::Steps(map, edge, live, step.mRunsOn) : step.mRunsOn ? RunThrough(edge, map.Nodes()[static_cast<std::size_t>(edge.mTo)].mRide, live) : EdgeSteps(edge, map.Nodes()[static_cast<std::size_t>(edge.mTo)], live);
+                RollsOnItsWay(step, map, steps);
                 if (step.mWalksOn && steps.size() > kStepsToItsCell)
                 {
                     steps.resize(steps.size() - kStepsToItsCell);

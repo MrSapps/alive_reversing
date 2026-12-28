@@ -4,6 +4,8 @@
 namespace BotCore {
 
 static const s32 kAcross = 600; // search: turns a walk to a place across the screen may take
+static const s32 kScreensOff = 3;  // search: a ring further off is not its errand
+static const s32 kForAScreen = 25; // search: the price of a screen between the creature and the ring: three of them are less than a step more
 static const s32 kTimesHisOwn = 4; // search: dearer than his own way to it
 static const s32 kStands = 300; // search: turns until it stands again after a jump, a pull or a climb
 static const s32 kBegins = 6;   // search: the frames a key is held for it to begin something
@@ -20,7 +22,9 @@ Line BeastErrand::TheLeg(u32 beast, const Bot::NavErrand::Leg& leg)
     {
         return {Step::HoldUntil(leg.mLeft ? Bot::Btn::eLeft : Bot::Btn::eRight, BeastReaches(leg.mTo, leg.mLeft), kAcross), Step::Until(HoldsBeast(beast), kStands)};
     }
-    Line line = {Step::Hold(leg.mKeys, kBegins), Step::HoldUntil(leg.mKeys, HoldsBeast(beast), kStands)};
+    // (a hop is over as it comes down: with the key still held then it hops once more. The others are held on: up takes hold of a web, a step goes on)
+    const Step on = leg.mKeys == Bot::Btn::eHop ? Step::Until(HoldsBeast(beast), kStands) : Step::HoldUntil(leg.mKeys, HoldsBeast(beast), kStands);
+    Line line = {Step::Hold(leg.mKeys, kBegins), on};
     if (leg.mTwice)
     {
         line.push_back(Step::Hold(0, kBegins)); // (let go between the two: the game wants them pressed)
@@ -73,7 +77,7 @@ Lines BeastErrand::Do(const View& view) const
 
 s32 BeastErrand::Cost(const Bot::NavGraph&) const
 {
-    return (mHimself ? kTimesHisOwn : 1) * kRoughCost;
+    return (mHimself ? kTimesHisOwn : 1) * kRoughCost + mFarOff;
 }
 
 std::vector<Lever> BeastErrand::RingsNotPulled(const View& view)
@@ -108,14 +112,15 @@ void BeastErrand::Find(const View& view, Offers& offers)
     {
         for (const Lever& ring : hunter.mCanBeTaken && hunter.mCell >= 0 ? rings : std::vector<Lever>())
         {
-            // (a few screens off at most; once the game was asked, only what it said)
-            const bool near = std::abs(view.Map().Nodes()[static_cast<std::size_t>(hunter.mCell)].mX - ring.mX) <= 2 * in.mCamW;
+            // (some screens off at most; once the game was asked, only what it said)
+            const s32 away = std::abs(view.Map().Nodes()[static_cast<std::size_t>(hunter.mCell)].mX - ring.mX);
+            const bool near = away <= kScreensOff * in.mCamW;
             const auto& errands = view.Map().Errands();
             const bool can = std::any_of(errands.begin(), errands.end(), [&](const Bot::NavErrand& e) { return e.mBeast == hunter.mId && e.mSwitch == ring.mSwitch; });
             if (can || (near && !view.Map().ErrandsKnownOf(hunter.mId, switches)))
             {
                 const bool himself = std::any_of(ring.mStands.begin(), ring.mStands.end(), [&frames](const Lever::Stand& stand) { return !frames.empty() && frames[static_cast<std::size_t>(stand.mCell)] >= 0 && !View::GoesThroughAThing(frames[static_cast<std::size_t>(stand.mCell)]); });
-                offers.Add<BeastErrand>(hunter.mId, ring, himself);
+                offers.Add<BeastErrand>(hunter.mId, ring, himself, away * kForAScreen / std::max(1, in.mCamW));
             }
         }
     }

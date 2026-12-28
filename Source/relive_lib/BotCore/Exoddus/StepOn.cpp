@@ -62,7 +62,7 @@ std::vector<Cell> StepOn::Cells(const View& view) const
 }
 
 // The cell a step from it that is not on the plate (-1: there is none)
-static Cell BesideIt(const View& view, const Lever& step, Cell on)
+Cell StepOn::BesideIt(const View& view, const Lever& step, Cell on)
 {
     const std::vector<Bot::NavEdge>& edges = view.Map().Edges();
     const auto off = std::find_if(edges.begin(), edges.end(), [&](const Bot::NavEdge& edge) {

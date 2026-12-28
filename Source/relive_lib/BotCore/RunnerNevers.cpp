@@ -192,7 +192,9 @@ void Runner::GiveUpLine(const View& view, const Bot::Answer& answer)
             return;
         }
         NextVariant(0, variants);
-        GiveUpWidth(action, view, said);
+        // (what waits for its moment in the line itself has no other width)
+        const bool never = action.FindsItsMoment() && !GiveUpTheWishes(action, view, false) && !GiveUpTheWishes(action, view, true);
+        never ? SayNever(action, said, false) : action.FindsItsMoment() ? void() : GiveUpWidth(action, view, said);
     }
 }
 

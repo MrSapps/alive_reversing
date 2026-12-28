@@ -3,7 +3,9 @@
 #include "../Bot/GameView.hpp"
 #include "../Bot/World.hpp"
 #include "../Bot/World/GameSide.hpp"
+#include <algorithm>
 #include <cstdlib>
+#include <iterator>
 
 // What the game says of the beast he rides (AO's Elum), read from the world.
 namespace BotCore {
@@ -181,6 +183,25 @@ bool View::LiveBeast(const Bot::World& world, const Bot::AbeState& abe, const Bo
     }
     // (and he stands too: the up key is taken in his idle only)
     return cell == fact.mValue - 1 && abe.mMove == Bot::Move::eIdle && std::abs(beast.mX - abe.mX) <= kOnTheSpot && std::abs(beast.mY - abe.mY) <= kOnTheSpot;
+}
+
+// The cells of its screen from which the chant takes this one and no other (Abe::FindObjectToPossess: the nearest to him). None: they stand together, and every cell may do
+std::vector<Cell> View::WhereItIsTheNearest(u32 beast, const std::vector<Cell>& cells) const
+{
+    const std::vector<Bot::NavNode>& nodes = mMap.Nodes();
+    const auto its = std::find_if(mHunters.begin(), mHunters.end(), [beast](const Hunter& h) { return h.mId == beast; });
+    const auto away = [&nodes](Cell from, Cell to) {
+        const s64 x = nodes[static_cast<std::size_t>(from)].mX - nodes[static_cast<std::size_t>(to)].mX;
+        const s64 y = nodes[static_cast<std::size_t>(from)].mY - nodes[static_cast<std::size_t>(to)].mY;
+        return x * x + y * y;
+    };
+    std::vector<Cell> nearest;
+    std::copy_if(cells.begin(), cells.end(), std::back_inserter(nearest), [&](Cell cell) {
+        return std::none_of(mHunters.begin(), mHunters.end(), [&](const Hunter& other) {
+            return other.mId != beast && other.mCanBeTaken && other.mCell >= 0 && ScreenOfCell(other.mCell) == ScreenOfCell(its->mCell) && away(cell, other.mCell) < away(cell, its->mCell);
+        });
+    });
+    return nearest.empty() ? cells : nearest;
 }
 
 } // namespace BotCore

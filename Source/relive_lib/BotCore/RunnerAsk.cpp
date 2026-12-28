@@ -120,7 +120,7 @@ Bot::Ask Runner::MakeAsk(const View& view, const Action& action, s32 stage, std:
 {
     Bot::Ask ask;
     ask.mLine = AskLineOf(view, action, variant);
-    ask.mStarts = Widen::StartsOf(stage);
+    ask.mStarts = action.FindsItsMoment() ? Bot::Starts{0, 0, 1, 1} : Widen::StartsOf(stage);
     ask.mSafeAfter = action.TakesHisFloorAway(view) ? 0 : action.WaitsThere() ? Widen::Stay() : Widen::Tail();
     WatchHimDown(ask, view, action, variant);
     ask.mHorizon = kHorizonFrames;

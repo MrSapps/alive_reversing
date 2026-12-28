@@ -73,6 +73,7 @@ enum class His : u8
     eKennelsSpent, // (of the path) every Slog kennel that is set going has let out all it has, and no Slog that is awake is about
     eFlies,      // what he flies takes a key: his fart, or a flying Slig he has taken over (whose: the value, Flies)
     eFlyerWhole, // nothing has hit what he flies
+    eRunAt, // somebody runs at him on his floor (WhoComes): from which side and how near is the value
 };
 // The facts of the beast he rides, which share a kind
 enum class OfTheBeast : u8
@@ -208,6 +209,7 @@ inline Fact FliesNothing() { return OfHim(His::eFlies, false); } // it has blown
 inline Fact FlyerWhole() { return OfHim(His::eFlyerWhole); } // what he flies has not been shot, bombed or fried
 inline Fact KennelsSpent() { return OfHim(His::eKennelsSpent); } // no more Slogs come
 inline Fact NoBees() { return OfHim(His::eNoBees); } // no bees are after him: they have let go of him, or took another
+inline Fact RunsAtHim(bool fromTheLeft, s32 cells) { return {OfHim(His::eRunAt).mKey, cells * 2 + (fromTheLeft ? 1 : 0)}; } // packing: somebody who hunts comes at him and is that near
 inline Fact InWell() { return OfHim(His::eInWell); } // a well has him
 Fact Talk(u32 id, Talking how);         // how far the talk with it is
 Fact InBells(bool yes = true);           // he has taken over the bells of a lock: the pad rings them (Holds of an id no Slig has)

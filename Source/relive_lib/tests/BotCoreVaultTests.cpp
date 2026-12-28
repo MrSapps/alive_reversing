@@ -2,7 +2,11 @@
 #include "BotCore/Action.hpp"
 #include "BotCore/Actions/PullLever.hpp"
 #include "BotCore/Exoddus/AllOn.hpp"
+#include "BotCore/Actions/Go.hpp"
+#include "BotCore/Actions/LeapOver.hpp"
+#include "BotCore/Plan.hpp"
 #include "BotCore/Exoddus/GoUnseen.hpp"
+#include "BotCore/Exoddus/OverThePlate.hpp"
 #include "BotCore/Exoddus/RunOut.hpp"
 #include "BotCore/Exoddus/Vanish.hpp"
 #include "BotCore/Hang.hpp"
@@ -13,6 +17,7 @@
 #include "Bot/World.hpp"
 #include "GameType.hpp"
 #include <numeric>
+#include <set>
 #include <algorithm>
 
 // Exoddus' vaults: locks with a spirit in them, doors that want several switches, and what makes him unseen.
@@ -515,6 +520,128 @@ TEST(BotCoreVault, HeGoesAPartOfTheWayAndTheRestUnseen)
     BotCore::Offers none;
     BotCore::GoUnseen::Find(BotCore::View(world, HeStandsAt(map.Nodes()[1].mX), map), none);
     EXPECT_TRUE(none.All().empty());
+}
+
+static s32 LastXOf(const NavGraph& map, s32 y)
+{
+    s32 last = 0;
+    std::for_each(map.Nodes().begin(), map.Nodes().end(), [&last, y](const NavNode& node) { last = node.mY == y ? std::max(last, node.mX) : last; });
+    return last;
+}
+
+// Somebody hunts on the floor between him and the lock: he waits there for it, jumps over it and runs on, each line for another distance. Nobody there: no such way
+TEST(BotCoreVault, HeLeapsOverWhoRunsAtHimOnHisFloor)
+{
+    NavInput in = OneFloor();
+    in.mLines = {Line(250, 260, 320, 260, 0), Line(300, 340, 610, 340, 0)}; // (off the end of the one onto the other)
+    NavGraph map;
+    map.Build(in);
+    World world;
+    world.mEntities.push_back(LockAt(LastXOf(map, 340) - NavGraph::GridStep(false), 21, 40, false));
+    world.mEntities[0].mY1 = 320;
+    world.mEntities[0].mY2 = 340;
+    BotCore::View view(world, HeStandsAt(map.Nodes()[1].mX), map);
+    BotCore::Offers none;
+    BotCore::LeapOver::Find(view, none);
+    EXPECT_TRUE(none.All().empty());
+    const std::vector<BotCore::Cell> stands = view.CellsOf({BotCore::PlaceKind::eLeverStand, 21});
+    ASSERT_FALSE(stands.empty());
+    view.Add(BotCore::Hunter{9, {}, stands[0], false});
+    BotCore::Offers offers;
+    BotCore::LeapOver::Find(view, offers);
+    ASSERT_EQ(offers.All().size(), 1u);
+    const BotCore::Lines lines = offers.All()[0]->Do(view);
+    ASSERT_FALSE(lines.empty());
+    std::set<s32> distances;
+    for (const BotCore::Line& line : lines)
+    {
+        const auto wait = std::find_if(line.begin(), line.end(), [](const BotCore::Step& step) { return step.mFact.mKey == BotCore::RunsAtHim(false, 0).mKey; });
+        ASSERT_NE(wait, line.end());
+        EXPECT_NE(wait, line.begin()); // (he comes down to that floor first)
+        distances.insert(wait->mFact.mValue);
+        const auto leap = std::find_if(wait, line.end(), [](const BotCore::Step& step) { return step.mKind == BotCore::Step::Kind::eRunJump || step.mBits == Btn::eHop; });
+        ASSERT_NE(leap, line.end());
+        ASSERT_NE(leap + 1, line.end());
+        EXPECT_EQ((leap + 1)->mGait, Gait::eRun);
+        EXPECT_EQ(line.back().mCell, offers.All()[0]->EndCell(view, 0));
+    }
+    EXPECT_GT(distances.size(), 3u);
+}
+
+// A door wants two locks and the one listed first is the farther one: he slaps the one he comes by first, and the plan is as whole that way round
+TEST(BotCoreVault, OfTwoLocksOnOneWayTheOneHeComesByIsFirst)
+{
+    NavInput in = OneFloor();
+    in.mLines = {Line(250, 260, 760, 260, 0)};
+    NavGraph map;
+    map.Build(in);
+    for (const bool farFirst : {true, false})
+    {
+        World world;
+        const std::size_t last = map.Nodes().size() - 3;
+        world.mEntities.push_back(LockAt(map.Nodes()[farFirst ? last : last / 2].mX, 21, 40, false));
+        world.mEntities.push_back(LockAt(map.Nodes()[farFirst ? last / 2 : last].mX, 22, 41, false));
+        const BotCore::View view(world, HeStandsAt(map.Nodes()[1].mX), map);
+        BotCore::Offers offers;
+        BotCore::Go::Find(view, offers);
+        BotCore::PullLever::Find(view, offers);
+        const BotCore::Facts goal = {BotCore::SwitchIs(40, 1), BotCore::SwitchIs(41, 1)};
+        const Goap::Plan plan = BotCore::Plan().Make(view, goal, offers, {});
+        ASSERT_TRUE(plan.mFound);
+        ASSERT_EQ(plan.mSteps.size(), 4u);
+        EXPECT_EQ(offers.All()[static_cast<std::size_t>(plan.mSteps[0])]->Text(), farFirst ? "Go to place 2#22" : "Go to place 2#21");
+        EXPECT_EQ(offers.All()[static_cast<std::size_t>(plan.mSteps[1])]->Text(), farFirst ? "Slap lock#22" : "Slap lock#21");
+    }
+}
+
+// The gate on his way is shut, a plate of his screen opens it and somebody hunts here: over the plate and on to the lock in one run, with no stop on the plate. Where he stands on it
+// already he runs a cell off, to the side away from the gate, and back over it. With nobody about, or the gate open, there is no such action
+TEST(BotCoreVault, HeRunsOverThePlateThatOpensHisWay)
+{
+    NavInput in = OneFloor();
+    NavFeature gate = Feature(FeatureKind::eBarrier, 450, 230, 474, 260);
+    gate.mSolid = true;
+    gate.mSwitch = 60;
+    gate.mStartClosed = true;
+    in.mFeatures = {gate};
+    NavGraph map;
+    map.Build(in);
+    World world;
+    world.mEntities.push_back(LockAt(map.NodeAt(565, 260, false) >= 0 ? 565 : 540, 21, 40, false));
+    const BotCore::Cell on = map.NodeAt(365, 260, false);
+    ASSERT_GE(on, 0);
+    BotCore::Lever plate;
+    plate.mId = 9;
+    plate.mKind = BotCore::Lever::Kind::eStep;
+    plate.mSwitch = 60;
+    plate.mValueAfterPull = 1;
+    plate.mStands.push_back({on, false});
+    for (const bool onIt : {false, true})
+    {
+        BotCore::View view(world, HeStandsAt(onIt ? map.Nodes()[static_cast<std::size_t>(on)].mX : map.Nodes()[1].mX), map);
+        view.AddStep(plate);
+        BotCore::Offers nobody;
+        BotCore::OverThePlate::Find(view, nobody);
+        EXPECT_TRUE(nobody.All().empty());
+        view.Add(BotCore::Hunter{9, {}, map.Nodes().empty() ? -1 : 0, false});
+        BotCore::Offers offers;
+        BotCore::OverThePlate::Find(view, offers);
+        ASSERT_EQ(offers.All().size(), 1u);
+        EXPECT_TRUE(Has(offers.All()[0]->Changes(), BotCore::SwitchIs(60, 1)));
+        const BotCore::Lines lines = offers.All()[0]->Do(view);
+        ASSERT_FALSE(lines.empty());
+        ASSERT_EQ(lines[0].size(), onIt ? 2u : 1u);
+        EXPECT_EQ(lines[0].back().mCell, offers.All()[0]->EndCell(view, 0));
+        EXPECT_EQ(lines[0].back().mGait, Gait::eRun);
+        if (onIt)
+        {
+            EXPECT_LT(map.Nodes()[static_cast<std::size_t>(lines[0][0].mCell)].mX, map.Nodes()[static_cast<std::size_t>(on)].mX);
+        }
+        view.SetTrue(BotCore::SwitchIs(60, 1));
+        BotCore::Offers open;
+        BotCore::OverThePlate::Find(view, open);
+        EXPECT_TRUE(open.All().empty());
+    }
 }
 
 // A lock gives him the power, and the lever is too far off for it to last from there: the plan made before he has it knows of the chant on the way

@@ -1,6 +1,7 @@
 #include "Line.hpp"
 #include "Hang.hpp"
 #include "Exoddus/IntoWell.hpp"
+#include "Exoddus/OutOfARoll.hpp"
 #include "../Bot/World/GameSide.hpp"
 #include <algorithm>
 
@@ -77,12 +78,19 @@ static bool LandsNearItsCell(const Bot::NavGraph& map, const Step& step)
     return kind == Bot::EdgeKind::ePortal || kind == Bot::EdgeKind::eTeleport || (!step.mRunsOn && (kind == Bot::EdgeKind::eHop || kind == Bot::EdgeKind::eFall || kind == Bot::EdgeKind::eRunJump));
 }
 
+// How he goes down into a roll that begins in that cell: out of a run up to runUp, or from a stand (-1), where down may be the way to climb down
+static void BeginsIn(const Bot::NavGraph& map, Step& roll, Cell from, Cell runUp)
+{
+    roll.mRunUp = runUp;
+    roll.mWalksIn = runUp < 0 && Hang::DownClimbsDown(map, from);
+}
+
 // A roll that comes to the end of its floor goes on over it and down: there is no stop in its last cell (upTo: the cell before that, -1: he is in it; runUp: where a run
-// goes down into it, -1: he stands). One that goes on from where he comes down does so without the walk to the map's cell: whoever is behind him has him at a stop
-static void RollOff(const Bot::NavGraph& map, Line& line, Cell upTo, const Bot::NavEdge& fall, s32 at, Cell runUp, bool goesOn)
+// goes down into it, -1: he stands, in the cell from). One that goes on from where he comes down does so without the walk to the map's cell: whoever is behind him has him at a stop
+static void RollOff(const Bot::NavGraph& map, Line& line, Cell from, Cell upTo, const Bot::NavEdge& fall, s32 at, Cell runUp, bool goesOn)
 {
     line.push_back(upTo >= 0 ? Step::MoveTo(upTo, Bot::Gait::eRoll) : Step::Press(Bot::Btn::eDown));
-    line.back().mRunUp = runUp;
+    BeginsIn(map, line.back(), from, runUp);
     // (a fall may have put him down in that cell, on his feet: under the ceiling of the last one he goes on only crouched)
     line.back().mEndsLow = map.Nodes()[static_cast<std::size_t>(fall.mFrom)].mLow;
     line.push_back(Step::HoldUntil(fall.mLeft ? Bot::Btn::eLeft : Bot::Btn::eRight, OnFloorOf(fall.mTo)));
@@ -110,13 +118,6 @@ static Cell OutOfATeleporter(const Bot::NavGraph& map, Line& line, const Bot::Na
     }
     line.back().mWalksOn = true;
     return roll.mFrom;
-}
-
-// How he goes down into a roll that begins in that cell: out of a run up to runUp, or from a stand (-1), where down may be the way to climb down
-static void BeginsIn(const Bot::NavGraph& map, Step& roll, Cell from, Cell runUp)
-{
-    roll.mRunUp = runUp;
-    roll.mWalksIn = runUp < 0 && Hang::DownClimbsDown(map, from);
 }
 
 static bool HoistsDownFrom(const Bot::NavGraph& map, Cell cell)
@@ -166,9 +167,10 @@ Line WayLine(const Bot::NavGraph& map, const std::vector<s32>& edges, Bot::Gait 
         }
         runUp = runUp < 0 && gait == Bot::Gait::eRun ? OutOfATeleporter(map, line, edge) : runUp;
         const Bot::NavEdge* next = i + 1 < edges.size() ? &map.Edges()[static_cast<std::size_t>(edges[i + 1])] : nullptr;
-        if (edge.mKind == Bot::EdgeKind::eRoll && next && next->mKind == Bot::EdgeKind::eFall && !next->mHung && next->mLeft == edge.mLeft)
+        const bool off = edge.mKind == Bot::EdgeKind::eRoll && next && next->mKind == Bot::EdgeKind::eFall && !next->mHung && next->mLeft == edge.mLeft;
+        if (off || (by == Bot::Gait::eRoll && gait == Bot::Gait::eRun && OutOfARoll::Jumps(map, edges, i + 1, runUp, line)))
         {
-            RollOff(map, line, i > first || runUp >= 0 ? map.Edges()[static_cast<std::size_t>(last)].mFrom : -1, *next, edges[i + 1], runUp, GoesOn(map, edges, i + 1, gait));
+            off ? RollOff(map, line, edge.mFrom, i > first || runUp >= 0 ? map.Edges()[static_cast<std::size_t>(last)].mFrom : -1, *next, edges[i + 1], runUp, GoesOn(map, edges, i + 1, gait)) : void(line.back().mRunsOn = RunsOn(map, edges, i + 1));
             runUp = -1, i++;
             continue;
         }

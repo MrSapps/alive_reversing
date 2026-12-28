@@ -10,7 +10,7 @@ namespace BotCore {
 class BeastErrand final : public Action
 {
 public:
-    BeastErrand(u32 beast, const Lever& ring, bool himself) : mBeast(beast), mRing(ring), mHimself(himself) {}
+    BeastErrand(u32 beast, const Lever& ring, bool himself, s32 farOff = 0) : mBeast(beast), mRing(ring), mHimself(himself), mFarOff(farOff) {}
     Who WhoDoes() const override { return Who::Abe(); }
     Facts Needs() const override { return {In(Who::Abe(), {PlaceKind::eSligScreen, mBeast})}; } // (his chant takes one that is on his screen)
     Facts Changes() const override;
@@ -32,6 +32,7 @@ private:
     u32 mBeast;
     Lever mRing;
     bool mHimself; // the map has a way to it for him
+    s32 mFarOff;   // the price of the way between the two: of several creatures the one that is nearest the ring is asked first
 };
 
 } // namespace BotCore

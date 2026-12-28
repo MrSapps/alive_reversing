@@ -823,7 +823,7 @@ PilotStatus Pilot::StepMoveTo(const AbeState& abe, u32& bits)
                 return Fail("stuck");
             }
             // (as his feet touch the game reads the way he is to go: held then he turns and runs with no stand between, Abe::Motion_16_LandSoft)
-            bits = mPrim.mGait == Gait::eRun && mPrim.mKeen ? dirBit | static_cast<u32>(Btn::eRun) : 0u;
+            bits = (mPrim.mGait == Gait::eRun || mPrim.mRunUp != 0) && mPrim.mKeen ? dirBit | static_cast<u32>(Btn::eRun) : 0u;
             return PilotStatus::eRunning;
     }
 }

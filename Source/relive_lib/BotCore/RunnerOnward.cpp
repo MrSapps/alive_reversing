@@ -45,7 +45,9 @@ std::unique_ptr<WayOn> Runner::WayOnFromHere(bool playedOn, bool whenHunted)
     mPlaysAll = mPlaysAll || (playedOn && mChainAction);
     const Action* done = mChainAction ? mChainAction : mAt < mPlan.mSteps.size() ? mOffers.All()[static_cast<std::size_t>(mPlan.mSteps[mAt])].get() : nullptr;
     const std::string also = done ? done->DoesAlso() : std::string();
-    return std::make_unique<WayOn>(mAsk, wanted, *this, also.empty() ? std::vector<std::string>{done ? done->Text() : InHand()} : std::vector<std::string>{done->Text(), also}, playedOn, over, mGoesOnWithoutAStay ? 1 : WayOn::kLastLinkThatGoesOn);
+    auto on = std::make_unique<WayOn>(mAsk, wanted, *this, also.empty() ? std::vector<std::string>{done ? done->Text() : InHand()} : std::vector<std::string>{done->Text(), also}, playedOn, over, mGoesOnWithoutAStay ? 1 : WayOn::kLastLinkThatGoesOn);
+    on->SetKeen(mLandsRunning);
+    return on;
 }
 
 // The next action of the plan, when it has one way: asked from the cell the line ends in
@@ -122,7 +124,7 @@ void Runner::Put(const View& view, const Action& action)
     if (mEndsBeforeTheWait)
     {
         // (the wait at the line's end was the end of him: the line ends before it, and the way on is asked from that very moment and played on with it)
-        WithoutTheWait(ask, action);
+        WithoutTheWait(ask, action, view);
         ask.mThenAtGoal = true;
         ask.mOnlyWithThen = !mNoWayOnAsked;
         ask.mMakeThen = mNoWayOnAsked ? nullptr : WayOnFromTheEnd(true, true);
