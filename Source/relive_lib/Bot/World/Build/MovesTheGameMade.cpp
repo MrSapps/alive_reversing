@@ -73,6 +73,18 @@ bool NavGraph::WalksThereToo(const std::map<s32, std::vector<s32>>& walks, s32 f
     return false;
 }
 
+// A door or an electric wall between the two cells is worked by a plate that lies between them too: walked along that floor he steps on it, and what he wants open may be shut
+// as he comes to it. A jump over the plate is another way than the walk
+bool NavGraph::JumpsAPlateOfItsBarrier(const NavNode& from, const NavNode& to) const
+{
+    const s32 barrier = BarrierBetween(from.mX, to.mX, from.mY, from.mHalf);
+    const s32 switchId = barrier < 0 ? 0 : mInput.mFeatures[static_cast<std::size_t>(barrier)].mSwitch;
+    return switchId > 1 && std::any_of(mInput.mFeatures.begin(), mInput.mFeatures.end(), [&](const NavFeature& plate) {
+        const s32 x = (plate.mX1 + plate.mX2) / 2;
+        return plate.mKind == FeatureKind::ePlate && plate.mSwitch == switchId && OnPlate(plate, x, from) && std::min(from.mX, to.mX) < plate.mX1 && plate.mX2 < std::max(from.mX, to.mX);
+    });
+}
+
 // The things that lie in the cells he runs over to his take-off (the path was measured without them): the features that have to be gone first.
 // False: one that can not be got rid of
 bool NavGraph::RunUpIsFree(const NavEdge& jump, std::vector<s32>& mines) const
@@ -187,12 +199,16 @@ bool NavGraph::EdgeOfAMove(const MadeMove& move, const std::map<s32, std::vector
 {
     edge.mFrom = NodeAt(move.mX, move.mY, move.mHalf);
     edge.mTo = move.Lands() ? NodeAt(move.mToX, move.mToY, move.mToHalf) : -1;
-    if (!move.Crosses() || edge.mFrom < 0 || edge.mTo < 0 || edge.mFrom == edge.mTo || BeganUnderALowCeiling(*this, move) || WalksThereToo(walks, edge.mFrom, edge.mTo))
+    if (!move.Crosses() || edge.mFrom < 0 || edge.mTo < 0 || edge.mFrom == edge.mTo || BeganUnderALowCeiling(*this, move))
     {
         return false;
     }
     const NavNode& from = mNodes[static_cast<std::size_t>(edge.mFrom)];
     const NavNode& to = mNodes[static_cast<std::size_t>(edge.mTo)];
+    if (WalksThereToo(walks, edge.mFrom, edge.mTo) && !JumpsAPlateOfItsBarrier(from, to))
+    {
+        return false;
+    }
     const bool pullsUp = move.mEnd == MadeMove::End::ePullsUp;
     edge.mKind = KindOf(move);
     edge.mLeft = move.mLeft;

@@ -692,6 +692,33 @@ TEST(BotMap, AJumpAlongAFloorWithADoorOnItIsNoWay)
     }
 }
 
+// A plate before the door that turns it as he steps on it: the walk along the floor may shut it in his face, the jump over the plate does not. A plate of another switch is nothing to it
+TEST(BotMap, AJumpOverThePlateThatWorksTheDoorIsAWayOfItsOwn)
+{
+    for (const s32 itsSwitch : {77, 78})
+    {
+        NavInput in = AFloorOverAnother();
+        in.mLines = {Line(250, 260, 700, 260, 0)};
+        NavFeature door = Feature(FeatureKind::eBarrier, 515, 200, 525, 260);
+        door.mSwitch = 77;
+        door.mSolid = true;
+        NavGraph plain;
+        plain.Build(in);
+        const auto x = [&plain](s32 at) { return plain.Nodes()[static_cast<std::size_t>(plain.NodeAt(at, 260, false))].mX; };
+        NavFeature plate = Feature(FeatureKind::ePlate, x(465) - 12, 240, x(465) + 12, 264);
+        plate.mSwitch = itsSwitch;
+        in.mFeatures = {door, plate};
+        MadeMove jump = Made(MadeMove::Kind::eRunJump, false, x(390), 260, x(590), 260, 45);
+        jump.mTakeOff = x(440);
+        in.mMeasured = true;
+        in.mMade = {jump};
+        NavGraph map;
+        map.Build(in);
+        const auto made = std::count_if(map.Edges().begin(), map.Edges().end(), [](const NavEdge& e) { return e.mKind == EdgeKind::eRunJump && e.mMeasured; });
+        EXPECT_EQ(made, itsSwitch == door.mSwitch ? 1 : 0);
+    }
+}
+
 // Down a step: the wall that holds up its floor is behind him as he falls. One that stands on beyond the floor's end keeps him from the cell the map says
 TEST(BotMap, TheWallUnderTheEndOfAFloorIsNotInTheWayOfAFall)
 {
