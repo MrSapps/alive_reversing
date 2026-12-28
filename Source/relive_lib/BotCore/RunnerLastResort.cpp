@@ -14,7 +14,7 @@ bool Runner::PutsItOff(const Action& action)
     {
         return false;
     }
-    mLastResorts.insert({action.Text(), {mVariant, mStage}}); // (the first of them stays)
+    mLastResorts.insert({action.Text(), {mVariant, mStage, DearEdges()}}); // (the first of them stays)
     mAsk.Log("[core] after " + action.Text() + " every way on is the end of him, at no moment another: put off, its ways from later starts first");
     mLater = 0;
     mMoments = 0;
@@ -32,8 +32,18 @@ bool Runner::TakesTheLastResort(const Action& action)
         return false;
     }
     mAsk.Log("[core] " + action.Text() + ": nothing else is left, the way that was put off is played");
-    mVariant = last->second.first;
-    mStage = last->second.second;
+    mVariant = last->second.mVariant;
+    mStage = last->second.mStage;
+    // (it is that way only among the ways it had then: what was dear to it since would make another one of it)
+    const std::vector<s32>& then = last->second.mDear;
+    for (DearEdge& dear : mDearEdges)
+    {
+        if (dear.mInForce && std::find(then.begin(), then.end(), dear.mEdge) == then.end())
+        {
+            dear.mInForce = false;
+            dear.mGoneRound.push_back(action.Text());
+        }
+    }
     mLater = 0;
     mMoments = 0;
     mCloseUp = -1;
@@ -67,11 +77,16 @@ bool Runner::GoesAnotherWayFirst(const Action& action, const Bot::Answer& then, 
         return false;
     }
     NoteStoppers(then, view);
-    mLastResorts.insert({action.Text(), {mVariant, mStage}}); // (the first of them stays)
+    mLastResorts.insert({action.Text(), {mVariant, mStage, DearEdges()}}); // (the first of them stays)
     mLater = 0;
     mMoments = 0;
-    mDearEdges.push_back({edge, mStoppers.empty() ? Never::Stopper() : mStoppers.front(), false, {}});
-    if (AnotherWay(action, view))
+    // (the ways without it have been asked already where it is let go for this one: once round is enough)
+    const bool wentRound = std::any_of(mDearEdges.begin(), mDearEdges.end(), [&](const DearEdge& dear) { return dear.mEdge == edge && std::find(dear.mGoneRound.begin(), dear.mGoneRound.end(), action.Text()) != dear.mGoneRound.end(); });
+    if (!wentRound)
+    {
+        mDearEdges.push_back({edge, mStoppers.empty() ? Never::Stopper() : mStoppers.front(), false, {}});
+    }
+    if (!wentRound && AnotherWay(action, view))
     {
         return true;
     }
