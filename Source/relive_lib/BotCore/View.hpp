@@ -136,7 +136,7 @@ public:
     Facts ShutGatesOn(Cell from, const std::vector<Cell>& to) const; // the solid barriers shut on the map's way: the switch facts that open them
     std::vector<s32> ThingsBefore(Cell from, const std::vector<Cell>& to, bool trapDoors = false) const; // (trapDoors: those that are not as the way needs them too)
     std::vector<Cell> WithAClearWay(const std::vector<Cell>& cells, const std::vector<Cell>& to, const std::function<bool(Cell)>& spoils) const;
-    // The switch and value a barrier of the edge waits on, if it has one
+    // The switch and value a barrier of the edge waits on, if it has one (not its mine: that is mClear, and once it is gone the barrier still stands)
     bool BarrierOf(const Bot::NavEdge& edge, s32& switchId, s32& value) const;
 
     bool IsTrue(const Fact& fact) const

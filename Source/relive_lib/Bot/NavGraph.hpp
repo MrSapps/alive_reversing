@@ -515,8 +515,8 @@ public:
 
 
     // Whether an edge can only be taken while a switch has a value (through a slam door, an electric wall, a door
-    // that starts shut): which switch, and the value that lets Abe through
-    bool Condition(const NavEdge& edge, s32* switchId, s32* openValue) const;
+    // that starts shut): which switch, and the value that lets Abe through. A mine that has to be gone first is asked for before what stands behind it (ofItsMineToo)
+    bool Condition(const NavEdge& edge, s32* switchId, s32* openValue, bool ofItsMineToo = true) const;
     bool OnPlate(const NavFeature& plate, s32 x, const NavNode& floor) const;
 
 
@@ -781,6 +781,7 @@ private:
     bool RunUpIsFree(const NavEdge& jump, s32& clear) const;
     bool RunOutIsFloor(const MadeMove& move, s32& clear) const;
     s32 LedgeOf(const NavNode& up) const;
+    s32 ShaftHeCrosses(const NavNode& from, s32 downX) const;
     void DropWhatTheGameHasTried(std::vector<NavEdge>& edges) const;
     bool EdgeOfAMove(const MadeMove& move, const std::map<s32, std::vector<s32>>& walks, NavEdge& edge) const;
     bool EndsWhereHeComesDown(const std::map<s32, std::vector<s32>>& walks, NavEdge& edge) const;

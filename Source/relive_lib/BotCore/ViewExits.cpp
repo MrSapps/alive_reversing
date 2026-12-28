@@ -64,7 +64,7 @@ bool View::DoorIsShut(const Bot::NavEdge& edge) const
 {
     s32 switchId = 0;
     s32 value = 0;
-    return edge.mKind == Bot::EdgeKind::eDoor && edge.mClear < 0 && BarrierOf(edge, switchId, value) && !IsTrue(SwitchIs(switchId, value));
+    return edge.mKind == Bot::EdgeKind::eDoor && (edge.mClear < 0 || IsGone(edge.mClear)) && BarrierOf(edge, switchId, value) && !IsTrue(SwitchIs(switchId, value));
 }
 
 // A bird portal that a switch makes (a hand stone's: Path_BirdPortal::mCreatePortalSwitchId) and has not made yet: no chant opens it, so no try names it
@@ -121,7 +121,7 @@ bool View::GateIsShut(const Bot::NavEdge& edge, bool trapDoors) const
     s32 switchId = 0;
     s32 value = 0;
     const s32 gate = trapDoors ? edge.GateOn() : edge.mFeature;
-    const Bot::NavFeature* thing = edge.mClear < 0 && gate >= 0 ? &mMap.Input().mFeatures[static_cast<std::size_t>(gate)] : nullptr;
+    const Bot::NavFeature* thing = gate >= 0 ? &mMap.Input().mFeatures[static_cast<std::size_t>(gate)] : nullptr;
     const bool solid = thing && (thing->mSolid || (trapDoors && thing->mKind == Bot::FeatureKind::eTrapDoor));
     return solid && BarrierOf(edge, switchId, value) && switchId > 1 && !IsTrue(SwitchIs(switchId, value));
 }

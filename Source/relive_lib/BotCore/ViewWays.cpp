@@ -89,7 +89,7 @@ Bot::NavGraph::EdgeCost View::LineCost(bool byRun, bool overThings, Beast::Way b
         s32 value = 0;
         const s32 door = map.Nodes()[static_cast<std::size_t>(edge.mTo)].mTrapDoor;
         const bool cycles = edge.mKind == Bot::EdgeKind::eWalk && door >= 0 && map.Input().mFeatures[static_cast<std::size_t>(door)].mCycles;
-        const bool shut = !cycles && edge.mClear < 0 && BarrierOf(edge, switchId, value) && !IsTrue(SwitchIs(switchId, value));
+        const bool shut = !cycles && BarrierOf(edge, switchId, value) && !IsTrue(SwitchIs(switchId, value));
         const bool through = shut || (edge.mClear >= 0 && std::find(gone.begin(), gone.end(), edge.mClear) == gone.end()) || (edge.mKind == Bot::EdgeKind::eFall && !map.HasShown(static_cast<s32>(&edge - map.Edges().data())) && map.Once(Bot::NavGraph::Known::eFallsBeforeAWall, static_cast<s32>(&edge - map.Edges().data()), [&]() { return FallsBeforeAWall(map, edge) ? 1 : 0; }) != 0) || isDear;
         const bool scares = !doves.empty() && doves[static_cast<std::size_t>(edge.mTo)] && !doves[static_cast<std::size_t>(edge.mFrom)];
         const s32 cost = Prices::Of(map, edge, byRun) + (through ? kThroughAThing : 0) + (scares ? kScaresDoves : 0) + (cycles ? kOpensByItself : 0);
@@ -293,7 +293,7 @@ std::vector<Cell> View::WithAClearWay(const std::vector<Cell>& cells, const std:
 
 bool View::BarrierOf(const Bot::NavEdge& edge, s32& switchId, s32& value) const
 {
-    return mMap.Condition(edge, &switchId, &value);
+    return mMap.Condition(edge, &switchId, &value, false);
 }
 
 } // namespace BotCore

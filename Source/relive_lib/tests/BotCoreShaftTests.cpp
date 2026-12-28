@@ -84,3 +84,37 @@ TEST(BotCoreShaft, ARunningJumpWhoseSlideEndsOnALiftThatIsAwayIsNoWay)
     jump.mKind = EdgeKind::eWalk;
     EXPECT_FALSE(viewAway.LiftIsAway(jump));
 }
+
+// A hop off the ledge down over the shaft, made by the game with the lift at the bottom: no way while it stands beside the ledge, where he comes down on its platform.
+// Made with the lift beside the ledge it holds as it is
+TEST(BotCoreShaft, AMadeMoveOverTheShaftIsAWayOnlyWhileTheLiftIsNotBesideIt)
+{
+    for (const bool startsBesideIt : {false, true})
+    {
+        NavInput in = FloorsWithALift();
+        in.mFeatures[startsBesideIt ? 0 : 1].mA = 1;
+        NavGraph plain;
+        plain.Build(in);
+        const auto cell = [](const NavGraph& map, s32 x, s32 y) { return map.NodeAt(x, y, false); };
+        MadeMove hop;
+        hop.mLeft = true;
+        hop.mX = plain.Nodes()[static_cast<std::size_t>(cell(plain, 390, 100))].mX;
+        hop.mY = 100;
+        hop.mToX = plain.Nodes()[static_cast<std::size_t>(cell(plain, 270, 220))].mX;
+        hop.mToY = 220;
+        hop.mLandX = hop.mToX;
+        hop.mLandY = 220;
+        hop.mTurns = 40;
+        in.mMeasured = true;
+        in.mMade = {hop};
+        NavGraph map;
+        map.Build(in);
+        const auto made = std::find_if(map.Edges().begin(), map.Edges().end(), [](const NavEdge& e) { return e.mKind == EdgeKind::eHop && e.mMeasured; });
+        ASSERT_NE(made, map.Edges().end());
+        EXPECT_EQ(made->mShaft, startsBesideIt ? -1 : 0);
+        const World beside = WorldWithTheLiftAt(100);
+        const World below = WorldWithTheLiftAt(220);
+        EXPECT_EQ(ViewOf(map, beside).LiftIsAway(*made), !startsBesideIt);
+        EXPECT_FALSE(ViewOf(map, below).LiftIsAway(*made));
+    }
+}

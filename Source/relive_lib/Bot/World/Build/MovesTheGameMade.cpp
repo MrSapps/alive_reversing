@@ -120,6 +120,23 @@ s32 NavGraph::LedgeOf(const NavNode& up) const
     return best;
 }
 
+// The lift's stop whose shaft he goes down or over from the floor he leaves (-1: none): each lift stood where the path has it as the move was made. At that stop its
+// platform is floor there, and he comes down on it
+s32 NavGraph::ShaftHeCrosses(const NavNode& from, s32 downX) const
+{
+    const s32 step = GridStep(from.mHalf) * (downX < from.mX ? -1 : 1);
+    for (s32 x = from.mX + step; (downX - x) * step >= 0; x += step)
+    {
+        const s32 cell = NodeAt(x, from.mY, from.mHalf);
+        const s32 stop = cell < 0 ? -1 : mNodes[static_cast<std::size_t>(cell)].mLiftStop;
+        if (stop >= 0 && !mInput.mFeatures[static_cast<std::size_t>(stop)].mA)
+        {
+            return stop;
+        }
+    }
+    return -1;
+}
+
 // A hop, a fall or a running jump the map reckons that the game has made from that cell: the game's word stands, wherever it took him (not where he
 // came down on a floor the map has no cell of: there it can not say where that is)
 void NavGraph::DropWhatTheGameHasTried(std::vector<NavEdge>& edges) const
@@ -189,7 +206,9 @@ bool NavGraph::EdgeOfAMove(const MadeMove& move, const std::map<s32, std::vector
     const bool blown = clear == kNothingClearsIt || (to.mHazard && to.mClear < 0); // (he comes down on what can not be got rid of: the path was measured without it)
     const bool free = edge.mKind != EdgeKind::eRunJump || RunUpIsFree(edge, edge.mRunUpClear);
     edge.mRunUpClear = edge.mRunUpClear < 0 ? clear : edge.mRunUpClear;
-    return floor && !blown && !IsNotTried(edge, mNodes) && free;
+    const bool his = floor && !blown && !IsNotTried(edge, mNodes) && free;
+    edge.mShaft = his ? ShaftHeCrosses(from, move.mLandX) : -1;
+    return his;
 }
 
 // Who runs on is where he came down, not where the probe had him slide to a stand: from there he takes off again, or turns. The same jump to that cell, for the turns without

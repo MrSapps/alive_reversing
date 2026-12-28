@@ -712,3 +712,34 @@ TEST(BotMap, TheWallUnderTheEndOfAFloorIsNotInTheWayOfAFall)
         EXPECT_EQ(way.front() == static_cast<s32>(fall - map.Edges().begin()), under);
     }
 }
+
+// A jump past a slam door that comes down on a mine: with the mine gone the door is still shut, and the way is open only once its switch is on
+TEST(BotMap, ADoorIsShutBehindAMineThatIsGoneToo)
+{
+    NavInput in = AFloorOverAnother();
+    in.mLines = {Line(250, 260, 400, 260, 0), Line(490, 260, 700, 260, 0)};
+    NavGraph plain;
+    plain.Build(in);
+    const auto x = [&plain](s32 at) { return plain.Nodes()[static_cast<std::size_t>(plain.NodeAt(at, 260, false))].mX; };
+    NavFeature door = Feature(FeatureKind::eBarrier, 515, 200, 525, 260);
+    door.mSwitch = 77;
+    door.mSolid = true;
+    door.mStartClosed = true;
+    NavFeature mine = Feature(FeatureKind::eHazard, x(590) - 5, 240, x(590) + 5, 262);
+    mine.mSwitch = 88;
+    in.mFeatures = {door, mine};
+    MadeMove jump = Made(MadeMove::Kind::eRunJump, false, x(340), 260, x(590), 260, 45);
+    jump.mTakeOff = x(390);
+    in.mMeasured = true;
+    in.mMade = {jump};
+    NavGraph map;
+    map.Build(in);
+    const auto made = std::find_if(map.Edges().begin(), map.Edges().end(), [](const NavEdge& e) { return e.mKind == EdgeKind::eRunJump && e.mMeasured; });
+    ASSERT_NE(made, map.Edges().end());
+    ASSERT_EQ(made->mClear, 1);
+    BotCore::View view(map);
+    view.SetTrue(BotCore::SwitchIs(88, 1));
+    EXPECT_TRUE(view.GateIsShut(*made));
+    view.SetTrue(BotCore::SwitchIs(77, 1));
+    EXPECT_FALSE(view.GateIsShut(*made));
+}
