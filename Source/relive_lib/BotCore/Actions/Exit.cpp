@@ -76,7 +76,8 @@ void Exit::Find(const View& view, Offers& offers)
         }
         if (way.mKind == Bot::FeatureKind::ePortal)
         {
-            needs.push_back(BirdsAt(way.mId)); // (a blast or a shot on its screen scatters them: BirdPortal's idle state)
+            const bool afar = PortalWay::OpenedFromElsewhere(map, static_cast<s32>(i));
+            needs.push_back(afar ? PortalOpen(way.mId) : BirdsAt(way.mId)); // (a blast or a shot on its screen scatters them: BirdPortal's idle state)
         }
         offers.Add<Exit>(static_cast<s32>(i), needs);
     }

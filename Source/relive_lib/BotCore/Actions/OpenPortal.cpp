@@ -68,7 +68,15 @@ void OpenPortal::Find(const View& view, Offers& offers)
 {
     std::map<u32, bool> portals; // (the map has an edge for each cell he hops from) -> whether it hears him from here
     std::set<u32> notYet; // those that a stone or a lever has to make first: no way there for them alone
-    for (const Bot::NavEdge& edge : view.Map().Edges())
+    std::vector<Bot::NavEdge> ways = view.Map().Edges();
+    for (std::size_t i = 0; i < view.Map().Exits().size(); i++)
+    {
+        if (PortalWay::OpenedFromElsewhere(view.Map(), static_cast<s32>(i)))
+        {
+            ways.push_back(PortalWay::EdgeOut(view.Map(), static_cast<s32>(i)));
+        }
+    }
+    for (const Bot::NavEdge& edge : ways)
     {
         if (IsShut(view, edge))
         {

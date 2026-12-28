@@ -16,7 +16,7 @@ std::vector<Cell> CellsOfAnExit(const Bot::NavGraph& map, std::size_t index)
     const Bot::NavNode& at = nodes[static_cast<std::size_t>(exit.mNode)];
     if (way.mKind == Bot::FeatureKind::ePortal)
     {
-        return PortalWay::CellsToLeaveFrom(map, static_cast<s32>(index));
+        return PortalWay::CellsToHopOutFrom(map, static_cast<s32>(index));
     }
     if (way.mKind != Bot::FeatureKind::ePathExit)
     {

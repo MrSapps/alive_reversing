@@ -150,7 +150,7 @@ std::vector<Bot::LineStep> PortalWay::Steps(const Bot::NavGraph& map, const Bot:
 }
 
 // The way out as an edge that ends nowhere
-static Bot::NavEdge EdgeOut(const Bot::NavGraph& map, s32 exitIndex)
+Bot::NavEdge PortalWay::EdgeOut(const Bot::NavGraph& map, s32 exitIndex)
 {
     const Bot::NavExit& exit = map.Exits()[static_cast<std::size_t>(exitIndex)];
     Bot::NavEdge edge;
@@ -177,6 +177,20 @@ std::vector<Cell> PortalWay::CellsToLeaveFrom(const Bot::NavGraph& map, s32 exit
         }
     }
     return cells;
+}
+
+std::vector<Cell> PortalWay::CellsToHopOutFrom(const Bot::NavGraph& map, s32 exitIndex)
+{
+    std::vector<Cell> cells = CellsToLeaveFrom(map, exitIndex);
+    const Cell hop = cells.empty() ? HopFrom(map, EdgeOut(map, exitIndex)) : -1;
+    cells.insert(cells.end(), hop >= 0 ? 1 : 0, hop);
+    return cells;
+}
+
+bool PortalWay::OpenedFromElsewhere(const Bot::NavGraph& map, s32 exitIndex)
+{
+    const Bot::NavExit& exit = map.Exits()[static_cast<std::size_t>(exitIndex)];
+    return map.Input().mFeatures[static_cast<std::size_t>(exit.mFeature)].mKind == Bot::FeatureKind::ePortal && exit.mNode >= 0 && CellsToLeaveFrom(map, exitIndex).empty();
 }
 
 Lines PortalWay::StepsOut(const Bot::NavGraph& map, s32 exitIndex)

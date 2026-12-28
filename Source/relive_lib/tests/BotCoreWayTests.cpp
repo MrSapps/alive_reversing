@@ -338,6 +338,33 @@ TEST_F(BotCoreWays, OutByAPortalHeHopsInOrJumpsInAtARun)
     EXPECT_LT(X(map, lines[1][1].mCell), X(map, lines[0][1].mCell));
 }
 
+// Its floor is a ledge too short to chant on, all of it in reach of the doves: it is chanted open from the floor below, and then he climbs up and hops in
+TEST_F(BotCoreWays, OutByAPortalOnAShortLedgeIsOpenedFromTheFloorBelow)
+{
+    for (const bool isShort : {false, true})
+    {
+        NavInput in = WithAbesPortal();
+        in.mFeatures[0].mDestPath = 20;
+        in.mLines[1] = Line(isShort ? 440 : 250, 260, 610, 260, 0);
+        in.mLines.push_back(Line(250, 340, 610, 340, 0));
+        NavGraph map;
+        map.Build(in);
+        ASSERT_FALSE(map.Exits().empty());
+        World world;
+        world.mEntities.push_back(MakeEntity(EntityKind::eBirdPortal, kPortal, 500, 250, 524, 274));
+        BotCore::View view(world, AbeState(), map);
+        view.PretendAt(BotCore::Who::Abe(), map.NodeAt(590, 340, false));
+        EXPECT_FALSE(view.CellsOf({BotCore::PlaceKind::eExit, 0}).empty());
+        BotCore::Offers offers;
+        BotCore::Exit::Find(view, offers);
+        const BotCore::Facts needs = offers.All()[0]->Needs();
+        EXPECT_EQ(std::find(needs.begin(), needs.end(), BotCore::PortalOpen(kPortal)) != needs.end(), isShort);
+        BotCore::Offers opens;
+        BotCore::OpenPortal::Find(view, opens);
+        EXPECT_EQ(opens.All().size(), isShort ? 1u : 0u);
+    }
+}
+
 // A blast or a shot on its screen scatters the doves of a portal that is not open (BirdPortal's idle state); the game makes them anew when its
 // screen is loaded again: the exit by it needs them, and the cells off its screen are a place to go to
 TEST_F(BotCoreWays, TheExitByAPortalNeedsItsBirdsAndTheCellsOffItsScreenAreAPlace)
