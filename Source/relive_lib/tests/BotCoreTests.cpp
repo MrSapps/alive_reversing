@@ -4690,7 +4690,15 @@ TEST(BotCoreRunner, AWayThatEndsWhereEveryWayOnIsTheEndOfHimComesAfterAllOthers)
 class DropsTo final : public FakeAction
 {
 public:
-    DropsTo(BotCore::Cell end, const BotCore::Fact& there) : FakeAction("Drop", BotCore::Facts{}, BotCore::Facts{there}, 4u), mEnd(end) {}
+    DropsTo(BotCore::Cell end, const BotCore::Fact& there, bool round) : FakeAction("Drop", BotCore::Facts{}, BotCore::Facts{there}, 4u), mEnd(end), mRound(round) {}
+    // (with an edge of that way dear there is a way round it)
+    BotCore::Lines Do(const BotCore::View& view) const override
+    {
+        BotCore::Lines lines = FakeAction::Do(view);
+        lines[0].resize(mRound && !view.DearEdges().empty() ? kRound : lines[0].size(), lines[0].back());
+        return lines;
+    }
+    static const std::size_t kRound = 6;
     bool Destination(BotCore::Place& place) const override
     {
         place = {BotCore::PlaceKind::eHello, 7};
@@ -4700,10 +4708,11 @@ public:
 
 private:
     BotCore::Cell mEnd;
+    bool mRound;
 };
 
 // Which lines were asked, and whether what comes after them was looked for: every way on from below is the end of him
-static std::string AsksOfADropIntoATrap(bool another)
+static std::string AsksOfADropIntoATrap(bool another, bool round)
 {
     Bot::NavInput in;
     in.mLines.push_back(Line(250, 160, 350, 160, 0));
@@ -4721,7 +4730,7 @@ static std::string AsksOfADropIntoATrap(bool another)
     };
     BotCore::Offers offers;
     BotCore::Runner runner(port, offers, [&](const BotCore::View&, BotCore::Offers& o) {
-        o.Add<DropsTo>(down, there);
+        o.Add<DropsTo>(down, there, round);
         another ? o.Add<FakeAction>("Other", BotCore::Facts{BotCore::SwitchIs(5, 1)}, BotCore::Facts{there}, 3u) : void();
         another ? o.Add<FakeAction>("Pull", BotCore::Facts{}, BotCore::Facts{BotCore::SwitchIs(5, 1)}, 2u) : void();
     });
@@ -4731,10 +4740,11 @@ static std::string AsksOfADropIntoATrap(bool another)
     std::string says;
     bool done = false;
     port.mRespond = [&](const Bot::Ask& ask, Bot::Answer& answer) {
+        const bool goesRound = ask.mLine.size() == DropsTo::kRound;
         answer = Bot::Answer();
-        answer.mVerdict = Bot::Verdict::ePass;
-        done = ask.mLine.size() != 4u || !ask.mMakeThen;
-        const std::string name = ask.mLine.size() == 4u ? "drop" : "pull";
+        answer.mVerdict = goesRound ? Bot::Verdict::eNoWay : Bot::Verdict::ePass;
+        done = !goesRound && (ask.mLine.size() != 4u || !ask.mMakeThen);
+        const std::string name = goesRound ? "way round" : ask.mLine.size() == 4u ? "drop" : "pull";
         const std::string said = name + (ask.mMakeThen ? " looked beyond;" : " played;");
         says += says.size() >= said.size() && says.compare(says.size() - said.size(), said.size(), said) == 0 ? "" : said;
         for (std::shared_ptr<Bot::Ask> then = ask.mLine.size() == 4u && ask.mMakeThen ? ask.mMakeThen(nullptr) : nullptr; then; then = ask.mMakeThen(answer.mThenAnswer.get()))
@@ -4762,8 +4772,10 @@ static std::string AsksOfADropIntoATrap(bool another)
 // first; with no other he goes all the same, for the look asks few starts and may be wrong
 TEST(BotCoreRunner, ADropWithNoWayBackIsLookedBeyondBeforeItIsPlayed)
 {
-    EXPECT_EQ(AsksOfADropIntoATrap(false), "drop looked beyond;drop played;");
-    EXPECT_EQ(AsksOfADropIntoATrap(true).substr(0, 24), "drop looked beyond;pull ");
+    EXPECT_EQ(AsksOfADropIntoATrap(false, false), "drop looked beyond;drop played;");
+    EXPECT_EQ(AsksOfADropIntoATrap(true, false).substr(0, 24), "drop looked beyond;pull ");
+    // (no start gets by the way round: the drop from later starts, and then it is the drop that is played, not the way round once more)
+    EXPECT_EQ(AsksOfADropIntoATrap(false, true), "drop looked beyond;way round looked beyond;drop looked beyond;drop played;");
 }
 
 // What was seen to pass from the end of the line before at one start alone: he is two frames later there, so the starts around it are asked frame by frame
