@@ -6,6 +6,7 @@
 #include "../../BotCore/Who.hpp"
 #include "ScreenGrid.hpp"
 #include <string>
+#include <vector>
 #include "../../FixedPoint.hpp"
 #include "../../ObjectInit/Placement.hpp"
 enum class ReliveTypes : s16;
@@ -98,6 +99,14 @@ enum class Talk : u8
     eNot,
     eWantsHello,
     eWantsCode,
+};
+
+// A Slog kennel whose object is about: the TLV it was made from, how many Slogs it has still to make, and where it makes them
+struct KennelNow final
+{
+    Guid mTlv;
+    s32 mMore = 0;
+    s32 mX = 0;
 };
 
 class GameSide
@@ -211,6 +220,17 @@ public:
     virtual bool LetsGoOfAThrow() const = 0;
     virtual bool HasShrykull() const = 0;
 
+    // A Slig's gun kicks it back while its trigger is held on: it is let go in each shot
+    virtual bool AGunKicksBack() const
+    {
+        return false;
+    }
+    // Turns until the gun of the Slig he drives does so if the trigger is still held on then (0 or less: at the end of the shot it is in, or it shoots not)
+    virtual s32 GunKicksBackIn() const
+    {
+        return 0;
+    }
+
     // One that follows him stands still within this many cells of him across, whatever floor he is on
     virtual s32 CellsAFollowerStopsFromHim() const = 0;
     // How many Mudokons come with him at once (Oddysee: while one listens no other answers)
@@ -220,11 +240,10 @@ public:
     virtual bool SleepingSlogsAreKeptByTheirNoise() const = 0;
     // A thing of the path that only this game has (its TLV), in the world's words; false: nothing the bot knows
     virtual bool ThingOf(const relive::Path_TLV& tlv, Entity& thing) const = 0;
-    // The thing of the path that made an object which has none of its own (a Slog its spawner): the id a stopper is named by. Else its own
-    virtual Guid MakerOf(ReliveTypes, const Guid&, const Guid& tlvId) const
-    {
-        return tlvId;
-    }
+    // The Slog kennels whose objects are about
+    virtual std::vector<KennelNow> KennelsAbout() const = 0;
+    // The thing of the path that made an object which has none of its own (a Slog its kennel, the nearest one): the id a stopper is named by. Else its own
+    Guid MakerOf(ReliveTypes type, const Guid& id, const Guid& tlvId) const;
 
     // One read of the game into the world: this game's pieces in their order
     virtual void ReadWorld(Reading& reading) const = 0;

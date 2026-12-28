@@ -1,4 +1,6 @@
 #include "EmptyKennel.hpp"
+#include "../SligPilot.hpp"
+#include "../../Bot/World/GameSide.hpp"
 #include <algorithm>
 
 namespace BotCore {
@@ -21,6 +23,15 @@ std::vector<Cell> EmptyKennel::StandsOn(const View& view, Cell here) const
         }
     }
     std::sort(found.begin(), found.end());
+    // (with Abe on that floor it has to stand on the kennel's side of him: what comes out goes for him)
+    const std::vector<Bot::NavNode>& nodes = view.Map().Nodes();
+    const Cell abe = view.CellOf(Who::Abe());
+    const s32 its = nodes[static_cast<std::size_t>(mKennel.mCell)].mX;
+    std::stable_partition(found.begin(), found.end(), [&](const std::pair<std::size_t, Cell>& way) {
+        const s32 x = nodes[static_cast<std::size_t>(way.second)].mX;
+        const s32 his = abe >= 0 && view.FloorOf(abe) == view.FloorOf(mKennel.mCell) ? nodes[static_cast<std::size_t>(abe)].mX : x;
+        return his == x || (his < x) == (x < its);
+    });
     std::vector<Cell> cells;
     for (std::size_t i = 1; i < std::min(found.size(), kCellsIn); i++) // (the very first is at the seam: it can not stand there)
     {
@@ -29,7 +40,22 @@ std::vector<Cell> EmptyKennel::StandsOn(const View& view, Cell here) const
     return cells;
 }
 
-// It runs in and shoots from where it slides to a stand, or stands in the very cell
+// Fires until every Slog has come and none lives
+static Step FiresUntil(const Fact& empty, s32 maxFrames)
+{
+    if (!Bot::GameSide::Now().AGunKicksBack())
+    {
+        return Step::HoldUntil(Bot::Btn::eThrow, empty, maxFrames);
+    }
+    return Step::ByItsPilot([empty, maxFrames](const LiveFact& live) {
+        Bot::LineStep shots;
+        shots.mDrive = SligPilot::ShotsUntil(live(empty), maxFrames);
+        return shots;
+    });
+}
+
+// It runs in and shoots from where it slides to a stand, or stands in the very cell. Where a gate is shut before the kennel yet it stands ready and fires as that opens: a shot at the
+// gate comes back; or it does not wait for it
 Lines EmptyKennel::Do(const View& view) const
 {
     const std::vector<Bot::NavNode>& nodes = view.Map().Nodes();
@@ -43,7 +69,16 @@ Lines EmptyKennel::Do(const View& view) const
             Step runsIn = Step::MoveTo(cell, Bot::Gait::eRun);
             runsIn.mWhereItEnds = whereItEnds;
             const bool left = nodes[static_cast<std::size_t>(mKennel.mCell)].mX < nodes[static_cast<std::size_t>(cell)].mX;
-            lines.push_back({runsIn, Step::Face(left), Step::Until(SwitchIs(mKennel.mSwitch, 1), kToSetItOff), Step::HoldUntil(Bot::Btn::eThrow, Dead(mKennel.mId), kForTheFirst + kForASlog * mKennel.mMore), Step::Until(SligOnFloorOf(mSligId, cell))});
+            const Line ready = {runsIn, Step::Face(left), Step::Until(SwitchIs(mKennel.mSwitch, 1), kToSetItOff)};
+            const Line fires = {FiresUntil(Dead(mKennel.mId), kForTheFirst + kForASlog * mKennel.mMore), Step::Until(SligOnFloorOf(mSligId, cell))};
+            const Facts gates = view.ShutGatesOn(cell, {mKennel.mCell});
+            for (const bool waits : {true, false})
+            {
+                Line line = waits && gates.empty() ? Line() : ready;
+                std::transform(gates.begin(), waits ? gates.end() : gates.begin(), std::back_inserter(line), [](const Fact& open) { return Step::Until(open); });
+                line.insert(line.end(), fires.begin(), fires.end());
+                waits && gates.empty() ? void() : lines.push_back(line);
+            }
         }
     }
     return lines;

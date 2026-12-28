@@ -37,7 +37,7 @@ std::vector<Cell> AllOn::WaitsAt(const View& view) const
 
 Lines AllOn::Do(const View& view) const
 {
-    const Step wait = Step::Until(SwitchIs(mWorks.mSwitch, 1));
+    const Step wait = Step::Until(SwitchIs(mWorks.mSwitch, 1), std::max(kUntilCap, mWorks.mByATimer));
     Lines lines = {{wait}};
     for (const Cell cell : WaitsAt(view))
     {

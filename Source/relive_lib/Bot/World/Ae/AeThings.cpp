@@ -47,6 +47,8 @@ bool AeSide::ThingOf(const relive::Path_TLV& tlv, Entity& thing) const
 {
     switch (tlv.mTlvType)
     {
+        case ReliveTypes::eSlogSpawner:
+            return GameView::AKennel(static_cast<const relive::Path_SlogSpawner&>(tlv), thing);
         case ReliveTypes::eWorkWheel:
         {
             const auto& wheel = static_cast<const relive::Path_WorkWheel&>(tlv);

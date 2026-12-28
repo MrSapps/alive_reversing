@@ -218,7 +218,8 @@ Turn Runner::Step(const View& view)
         return Turn::eStuck;
     }
     AskOrPlanAgain(view, action);
-    return Turn::eAsking;
+    // (nothing was asked and he has to think again: with one that hunts on his screen the game gets no turn for that)
+    return mTicket == 0 && !mHavePlan && view.HunterIsHere() ? Step(view) : Turn::eAsking;
 }
 
 // Done before its turn: the plan was made for another world, so it is made again from this one. (A new plan that begins with the same action wants something of

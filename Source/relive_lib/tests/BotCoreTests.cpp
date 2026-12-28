@@ -286,6 +286,47 @@ TEST(BotCoreRunner, WhenTheGameCanNotBeAskedHeStandsAndAsksAgainNextTurn)
     EXPECT_EQ(scene.mPort.mPuts, 1);
 }
 
+// The cheapest action has no line from where he stands: he plans again. The game gets a turn for that, but not with one that hunts on his screen
+class HasNoLine final : public BotCore::Action
+{
+public:
+    BotCore::Who WhoDoes() const override { return BotCore::Who::Abe(); }
+    BotCore::Facts Needs() const override { return {}; }
+    BotCore::Facts Changes() const override { return {BotCore::Rescued(7)}; }
+    BotCore::Lines Do(const BotCore::View&) const override { return {}; }
+    s32 Cost(const Bot::NavGraph&) const override { return 1; }
+    std::string Text() const override { return "Has no line"; }
+};
+
+TEST(BotCoreRunner, WithAHunterHereHePlansAgainInTheSameTurn)
+{
+    Bot::NavInput in;
+    in.mPath = 5;
+    in.mCamW = 1024;
+    in.mCamH = 480;
+    in.mLines.push_back(Line(250, 260, 610, 260, 0));
+    Bot::NavGraph map;
+    map.Build(in);
+    for (const bool here : {true, false})
+    {
+        TablePort port;
+        BotCore::Offers offers;
+        BotCore::Runner runner{port, offers, [](const BotCore::View&, BotCore::Offers& all) { all.Add<HasNoLine>(), all.Add<DoIt>(); }};
+        BotCore::View view(map);
+        view.PretendAt(BotCore::Who::Abe(), map.NodeAt(300, 260, false));
+        BotCore::Hunter slog;
+        slog.mId = 4;
+        slog.mAsleep = true;
+        slog.mCell = here ? map.NodeAt(500, 260, false) : -1;
+        view.Add(slog);
+        runner.Begin(view, {BotCore::Rescued(7)});
+        EXPECT_EQ(runner.Step(view), BotCore::Turn::eAsking);
+        EXPECT_EQ(port.mPuts, here ? 1 : 0);
+        runner.Step(view);
+        EXPECT_GE(port.mPuts, 1);
+    }
+}
+
 // The first failed try's trace is in the log, and the first of each other kind of stop and of thing that did it too (he died in a later try: what he did there is
 // seen), each once a step of the plan
 TEST(BotCoreRunner, TheFirstTryOfEachKindOfStopIsTracedOnce)

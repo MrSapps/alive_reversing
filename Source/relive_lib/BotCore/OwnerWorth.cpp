@@ -49,6 +49,14 @@ void Owner::NoteWorth(const View& view)
             AddWorth(Dead(slig.mId));
         }
     }
+    // (and a kennel on his screen that is set going: its Slogs come at him)
+    for (const Kennel& kennel : view.Kennels())
+    {
+        if (view.IsTrue(SwitchIs(kennel.mSwitch, 1)) && view.ScreenOfCell(kennel.mCell) == view.ScreenOfCell(view.CellOf(Who::Abe())))
+        {
+            AddWorth(Dead(kennel.mId));
+        }
+    }
     for (const Never& never : mRunner->Nevers())
     {
         for (const Never::Stopper& stopper : never.mStoppers)

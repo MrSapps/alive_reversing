@@ -231,6 +231,11 @@ void View::NoteWorks(const Bot::World& world)
             works.mHangs = HangingOn(world, mMap, works.mSwitch);
             mWorks.push_back(works);
         }
+        // (and one that a timer turns on, while it runs)
+        if (logic.mKind == Bot::EntityKind::eSwitchLogic && logic.mHoldOnly && logic.mLive && world.Switch(logic.mSwitch, true) == 0)
+        {
+            mWorks.push_back({logic.mSwitch, {}, {}, HangingOn(world, mMap, logic.mSwitch), false, logic.mInputs[5] + 1}); // packing: the timer's delay, as the reader keeps it
+        }
     }
     NoteWhoTurns(world);
 }

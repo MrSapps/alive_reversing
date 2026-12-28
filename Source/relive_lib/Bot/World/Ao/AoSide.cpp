@@ -12,36 +12,21 @@ const GameSide& AoGameSide()
 
 bool AoSide::ThingOf(const relive::Path_TLV& tlv, Entity& thing) const
 {
-    if (tlv.mTlvType != ReliveTypes::eSlogSpawner)
-    {
-        return false;
-    }
-    const auto& kennel = static_cast<const relive::Path_SlogSpawner&>(tlv);
-    // (a hunter that is not there yet: the switch sets it going, and it is after him once a Slog of it is)
-    thing.mKind = EntityKind::eSlog;
-    thing.mSpawner = true;
-    thing.mHalf = kennel.mScale == relive::reliveScale::eHalf;
-    thing.mInputs[1] = kennel.mMaxSlogs;
-    thing.mInputs[5] = kennel.mSpawnerSwitchId;
-    return true;
+    return tlv.mTlvType == ReliveTypes::eSlogSpawner && GameView::AKennel(static_cast<const relive::Path_SlogSpawner&>(tlv), thing);
 }
 
-// A Slog that has no TLV of its own (it goes by its own id) is a kennel's: the stopper is named by the kennel it is nearest to
-Guid AoSide::MakerOf(ReliveTypes type, const Guid& id, const Guid& tlvId) const
+std::vector<KennelNow> AoSide::KennelsAbout() const
 {
-    const BaseAliveGameObject* slog = nullptr;
-    for (s32 i = 0; type == ReliveTypes::eSlog && tlvId == id && i < gBaseAliveGameObjects->Size(); i++)
+    std::vector<KennelNow> about;
+    for (s32 i = 0; i < gBaseGameObjects->Size(); i++)
     {
-        BaseAliveGameObject* pObj = gBaseAliveGameObjects->ItemAt(i);
-        slog = pObj && pObj->mBaseGameObjectId == id ? pObj : slog;
+        const BaseGameObject* pObj = gBaseGameObjects->ItemAt(i);
+        if (const AO::SlogSpawner* kennel = pObj && !pObj->GetDead() ? dynamic_cast<const AO::SlogSpawner*>(pObj) : nullptr)
+        {
+            about.push_back({kennel->mTlvInfo, std::max(0, static_cast<s32>(kennel->mMaxSlogs) - kennel->mSpawnedSlogsCount), FP_GetExponent(kennel->mXPos)});
+        }
     }
-    const AO::SlogSpawner* made = nullptr;
-    for (s32 i = 0; slog && i < gBaseGameObjects->Size(); i++)
-    {
-        const AO::SlogSpawner* pSpawner = dynamic_cast<const AO::SlogSpawner*>(gBaseGameObjects->ItemAt(i));
-        made = pSpawner && (!made || std::abs(FP_GetExponent(pSpawner->mXPos - slog->mXPos)) < std::abs(FP_GetExponent(made->mXPos - slog->mXPos))) ? pSpawner : made;
-    }
-    return made ? made->mTlvInfo : tlvId;
+    return about;
 }
 
 void AoSide::StandAbeIdle() const
@@ -224,7 +209,7 @@ void AoSide::ReadWorld(Reading& reading) const
     GameView::ReadAoTrapDoorsThatTakeTurns(reading);
     // SlogsSentriesAndTheAoBeasts: the Slogs, AO's sentries and honey sacks, bees and Elum
     GameView::ReadTheSlogsAndWhatWakesThem(reading);
-    GameView::ReadAoKennels(reading);
+    GameView::ReadTheKennels(reading);
     GameView::ReadAoSentries(reading);
     GameView::ReadAoHoneySacks(reading);
     GameView::ReadAoBeesAfterAbe(reading);

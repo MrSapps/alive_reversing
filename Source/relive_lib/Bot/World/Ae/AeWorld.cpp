@@ -1,11 +1,13 @@
 #include "AeSide.hpp"
 #include "../../../GameObjects/BaseAliveGameObject.hpp"
 #include "../../../GameObjects/ThrowableArray.hpp"
+#include "../../../GameObjects/TimerTrigger.hpp"
 #include "../../../BaseMap.hpp"
 #include "../../../data_conversion/relive_tlvs.hpp"
 #include "../../../../AliveLibAE/Abe.hpp"
 #include "../../../../AliveLibAE/Slig.hpp"
 #include "../../../../AliveLibAE/Slog.hpp"
+#include "../../../../AliveLibAE/SlogSpawner.hpp"
 #include "../../../../AliveLibAE/UXB.hpp"
 #include <algorithm>
 
@@ -160,6 +162,36 @@ void AeSide::ReadTheSlogs(Reading& reading)
             }
         }
     }
+}
+
+// Which timers run now: each of their outputs is a switch that will be turned by itself
+void AeSide::ReadTheTimers(Reading& reading)
+{
+    World& world = reading.mWorld;
+    for (s32 i = 0; i < gBaseGameObjects->Size(); i++)
+    {
+        const BaseGameObject* pObj = gBaseGameObjects->ItemAt(i);
+        const TimerTrigger* timer = pObj && !pObj->GetDead() && pObj->Type() == ReliveTypes::eTimerTrigger ? static_cast<const TimerTrigger*>(pObj) : nullptr;
+        for (std::size_t k = 0; timer && timer->Runs() && k < world.mEntities.size(); k++)
+        {
+            Entity& e = world.mEntities[k];
+            e.mLive = e.mLive || (e.mKind == EntityKind::eSwitchLogic && e.mHoldOnly && static_cast<const relive::Path_TLV*>(world.mTlvs[k])->mId == timer->TlvInfo());
+        }
+    }
+}
+
+std::vector<KennelNow> AeSide::KennelsAbout() const
+{
+    std::vector<KennelNow> about;
+    for (s32 i = 0; i < gBaseGameObjects->Size(); i++)
+    {
+        const BaseGameObject* pObj = gBaseGameObjects->ItemAt(i);
+        if (const ::SlogSpawner* kennel = pObj && !pObj->GetDead() ? dynamic_cast<const ::SlogSpawner*>(pObj) : nullptr)
+        {
+            about.push_back({kennel->TlvInfo(), kennel->StillToMake(), FP_GetExponent(kennel->XPos())});
+        }
+    }
+    return about;
 }
 
 } // namespace Bot

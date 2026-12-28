@@ -73,6 +73,7 @@ public:
         return 99;
     }
     bool ThingOf(const relive::Path_TLV& tlv, Entity& thing) const override;
+    std::vector<KennelNow> KennelsAbout() const override; // (Ae/AeWorld.cpp)
     bool AStoneIsLeftByAKey() const override
     {
         return true;
@@ -89,6 +90,11 @@ public:
     {
         return true;
     }
+    bool AGunKicksBack() const override
+    {
+        return true;
+    }
+    s32 GunKicksBackIn() const override; // (Ae/AeBodies.cpp)
     void ReadWorld(Reading& reading) const override;
 
 private:
@@ -97,6 +103,7 @@ private:
     static void ReadWhereAbeIsAndWhatHeHas(Reading& reading);
     static void ReadTheUxbs(Reading& reading);
     static void ReadTheSlogs(Reading& reading);
+    static void ReadTheTimers(Reading& reading);
     static void ReadTheMudokons(Reading& reading);
     static void ReadTheMineCar(Reading& reading);
     static bool BeastTakesAKey(BaseAliveGameObject& beast); // (a Paramite or a Scrab: it stands, or hangs still in a web)

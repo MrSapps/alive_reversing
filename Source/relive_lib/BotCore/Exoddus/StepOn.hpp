@@ -14,6 +14,7 @@ public:
     Who WhoDoes() const override { return Who::Abe(); }
     Facts Needs() const override { return {}; }
     Facts Changes() const override;
+    Facts ComesLater() const override;
     Facts Leaves(const View& view) const override;
     bool Destination(Place& place) const override;
     Lines Do(const View& view) const override;
@@ -27,6 +28,7 @@ public:
 
 private:
     std::vector<Cell> Cells(const View& view) const;
+    Line To(const View& view, Cell cell, Bot::Gait gait) const;
     Lever mStep;
 };
 

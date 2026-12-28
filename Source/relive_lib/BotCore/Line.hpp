@@ -62,6 +62,7 @@ struct Step final
     bool mWhereItEnds = false; // eMoveTo of a Slig: a run in towards the cell, over where it slides to a stand
     bool mEndsLow = false; // eMoveTo by a roll: he is crouched when it is done, also where he was there already
     std::shared_ptr<Bot::BodyStep> mDrive; // eDriven
+    bool mKeen = false; // eMoveTo at a run: the keys are held while he lands or turns, and he comes out of that running
     bool mWalksIn = false; // eMoveTo by a roll: where it begins down climbs down a ledge, so he walks at the low ceiling before him, which ducks him
     Cell mRunUp = -1;     // eMoveTo by a roll: he runs up to this cell and goes down into the roll there with no stop (-1: from a stand)
 

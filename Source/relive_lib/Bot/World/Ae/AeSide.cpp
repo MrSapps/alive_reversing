@@ -190,6 +190,8 @@ void AeSide::ReadWorld(Reading& reading) const
     ReadTheUxbs(reading);
     GameView::ForgetWhatTheSligLocksWereDoing(reading);
     ReadTheSlogs(reading);
+    GameView::ReadTheKennels(reading);
+    ReadTheTimers(reading);
     ReadTheMudokons(reading);
     ReadTheMineCar(reading);
     ReadTheBeasts(reading);

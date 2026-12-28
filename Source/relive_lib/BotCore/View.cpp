@@ -271,6 +271,12 @@ void View::NotePlaces()
     NoteAirPlaces();
 }
 
+bool View::HunterIsHere() const
+{
+    const s32 here = ScreenOfCell(CellOf(Who::Abe()));
+    return here >= 0 && std::any_of(mHunters.begin(), mHunters.end(), [this, here](const Hunter& hunter) { return ScreenOfCell(hunter.mCell) == here; });
+}
+
 Cell View::CellOf(Who who) const
 {
     return mState.Get(At(who, 0).mKey) - 1;

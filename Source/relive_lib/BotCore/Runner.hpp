@@ -32,6 +32,7 @@ class Runner final
 public:
     // Which of the nevers hold from where he stands
     static u64 KeyOf(AskPort& game, const Never::Stopper& stopper);
+    static bool DiedInTheLastWait(const Action& action, const Bot::Answer& answer, const std::vector<Bot::LineStep>& line);
     static std::vector<Never> HoldingFrom(const View& view, const std::vector<Never>& all);
     static Facts WhoIsToBeDealtWith(const View& now, const std::vector<Never::Stopper>& stoppers);
     static bool BeginsInItsOwnPlace(const Action& action); // (its never holds from every screen: RunnerTried.cpp)
@@ -113,10 +114,9 @@ private:
     std::function<std::shared_ptr<Bot::Ask>(const Bot::Answer*)> WayOnFromTheEnd(bool always, bool playedOn, bool whenHunted = false);
     Bot::Starts LaterStarts() const;
     s32 NextMoment(s32 start);
-    static bool DiedInTheLastWait(const Action& action, const Bot::Answer& answer, const std::vector<Bot::LineStep>& line);
     bool ThrowsBeforeHeTakes(const Action& action, const View& view, const Bot::Answer& then); bool BodyHasNoWayOn(const Action& action, const View& view, const Bot::Answer& then, bool harmed);
     void WayOnFailed(const Bot::Answer& then, const View& view, s32 start); bool DoesItOtherwise(const Action& action, const View& view);
-    bool SomebodyIsAfterHim() const;
+    bool SomebodyIsAfterHim() const; static void WithoutTheWait(Bot::Ask& ask, const Action& action);
     const Never* NeedOf(const Action& stop) const;
     static s32 CellsLeft(const Action& action, const View& view, const std::vector<Bot::Answer::Stop>& hits);
     static bool IsPast(const Never& need, const Action& action, const View& view, const std::vector<Bot::Answer::Stop>& hits);

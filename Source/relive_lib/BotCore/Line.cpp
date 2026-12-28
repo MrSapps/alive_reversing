@@ -167,6 +167,7 @@ static Bot::Prim MoveOf(const Step& step, const Bot::NavGraph& map)
     move.mRunOut = step.mRunsOn;
     move.mEndsLow = step.mEndsLow;
     move.mWalkIn = step.mWalksIn;
+    move.mKeen = step.mKeen;
     move.mRunUp = step.mRunUp >= 0 ? map.Nodes()[static_cast<std::size_t>(step.mRunUp)].mX : 0;
     return move;
 }

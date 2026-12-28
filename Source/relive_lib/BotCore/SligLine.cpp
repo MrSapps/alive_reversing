@@ -24,8 +24,11 @@ static std::shared_ptr<Bot::BodyStep> RunsIn(const Bot::NavGraph& map, Cell to)
 // with one is none)
 bool SligSteps(const Line& line, const Bot::NavGraph& map, const LiveFact& live, std::vector<Bot::LineStep>& out)
 {
-    for (const Step& step : line)
+    bool walked = false; // the step before is a walk
+    for (std::size_t i = 0; i < line.size(); i++)
     {
+        const Step& step = line[i];
+        walked = i > 0 && line[i - 1].mKind == Step::Kind::eMoveTo;
         Bot::LineStep ask;
         switch (step.mKind)
         {
@@ -39,6 +42,14 @@ bool SligSteps(const Line& line, const Bot::NavGraph& map, const LiveFact& live,
             {
                 const Bot::NavEdge& edge = map.Edges()[static_cast<std::size_t>(step.mEdge)];
                 const Bot::NavNode& to = map.Nodes()[static_cast<std::size_t>(edge.mTo)];
+                if (edge.mKind == Bot::EdgeKind::eTeleport)
+                {
+                    // (it is gone as soon as it comes on to the plate: the walk to that cell is a part of this step)
+                    walked ? out.pop_back() : void();
+                    ask.mDrive = SligPilot::ByAPlate(map.Nodes()[static_cast<std::size_t>(edge.mFrom)].mX, to.mX, to.mY);
+                    out.push_back(ask);
+                    continue;
+                }
                 if (edge.mKind == Bot::EdgeKind::eFall || edge.mKind == Bot::EdgeKind::eLift)
                 {
                     ask.mDrive = SligPilot::OffOrLift(edge, to.mY);
@@ -52,6 +63,9 @@ bool SligSteps(const Line& line, const Bot::NavGraph& map, const LiveFact& live,
                 out.push_back(ask);
                 continue;
             }
+            case Step::Kind::eByItsPilot:
+                out.push_back(step.mMade(live));
+                continue;
             case Step::Kind::eHold:
                 ask.mPrim = Bot::Prim::Wait(step.mFrames, step.mBits);
                 out.push_back(ask);
