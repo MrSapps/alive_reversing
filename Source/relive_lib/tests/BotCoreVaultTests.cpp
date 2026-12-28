@@ -12,6 +12,7 @@
 #include "BotCore/View.hpp"
 #include "Bot/World.hpp"
 #include "GameType.hpp"
+#include <numeric>
 #include <algorithm>
 
 // Exoddus' vaults: locks with a spirit in them, doors that want several switches, and what makes him unseen.
@@ -501,6 +502,14 @@ TEST(BotCoreVault, HeGoesAPartOfTheWayAndTheRestUnseen)
         EXPECT_NE(chant, line.begin());
         EXPECT_GT(line.end() - chant, 2);
     }
+    // (every start of that way was the end of him, seen: unseen it is another matter)
+    std::vector<s32> all(map.Edges().size());
+    std::iota(all.begin(), all.end(), 0);
+    view.SetDearEdges(all);
+    BotCore::Offers after;
+    BotCore::GoUnseen::Find(view, after);
+    EXPECT_EQ(after.All().size(), 1u);
+    EXPECT_EQ(view.DearEdges(), all);
     // (with no power there is nothing to be unseen by)
     world.mInvisCharge = false;
     BotCore::Offers none;

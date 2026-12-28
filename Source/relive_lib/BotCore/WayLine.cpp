@@ -207,8 +207,7 @@ std::vector<Bot::LineStep> EdgeSteps(const Bot::NavEdge& edge, const Bot::NavNod
 {
     const auto holdUntil = [&live](u32 bits, const Fact& fact) { return Bot::LineStep::HoldUntil(bits, live(fact), kUntilCap, FactText(fact)); };
     std::vector<Bot::LineStep> out;
-    // A jump or a fall may end with his hands on the far ledge (up is held; on his feet nothing is pressed: the fact is looked at first), and a cell or two from
-    // where the map puts it, by his pace: once he stands on that floor he walks the rest
+    // A jump or a fall may end with his hands on the far ledge (up is held; on his feet nothing is pressed: the fact is looked at first), and a cell or two from where the map puts it, by his pace: once he stands on that floor he walks the rest
     const Bot::LineStep pulledUp = holdUntil(Bot::Btn::eUp, ComesUpOn(edge.mTo));
     const Bot::LineStep standsThere = Bot::LineStep::Until(live(OnFloorOf(edge.mTo)), kUntilCap, FactText(OnFloorOf(edge.mTo)));
     // (his hands are on a ledge of another floor than the map has him come to: up held brings him on to that one, never here)
@@ -219,7 +218,8 @@ std::vector<Bot::LineStep> EdgeSteps(const Bot::NavEdge& edge, const Bot::NavNod
         step.mPrim = prim;
         out.push_back(step);
     };
-    switch (edge.mKind)
+    const bool dropsIn = edge.mKind == Bot::EdgeKind::eHoistDown && edge.mWell >= 0; // (once the well has him down is let go of too, or he drops off the ledge it throws him to)
+    switch (dropsIn ? Bot::EdgeKind::eWell : edge.mKind)
     {
         case Bot::EdgeKind::eWalk:
         case Bot::EdgeKind::eRoll:
@@ -241,8 +241,8 @@ std::vector<Bot::LineStep> EdgeSteps(const Bot::NavEdge& edge, const Bot::NavNod
         case Bot::EdgeKind::eTeleport: // (on its plate he has nothing to press)
         case Bot::EdgeKind::eWell:
             // (what it throws him out with is the game's: he comes down a cell or so from where the map puts it. It may be on the floor he went in from: first it has him)
-            out.insert(out.end(), edge.mKind == Bot::EdgeKind::eWell ? 1 : 0, holdUntil(Bot::Btn::eUp, InWell()));
-            out.insert(out.end(), edge.mHung ? 1 : 0, pulledUp); // (one that throws him to a ledge's edge: his hands are on it)
+            out.insert(out.end(), edge.mKind != Bot::EdgeKind::eTeleport ? 1 : 0, holdUntil(dropsIn ? Bot::Btn::eDown : Bot::Btn::eUp, InWell()));
+            out.insert(out.end(), edge.mHung || dropsIn ? 1 : 0, dropsIn ? landed : pulledUp); // (one that throws him to a ledge's edge: his hands are on it)
             out.push_back(standsThere);
             add(Bot::Prim::MoveTo(to.mX, Bot::Gait::eWalk));
             break;

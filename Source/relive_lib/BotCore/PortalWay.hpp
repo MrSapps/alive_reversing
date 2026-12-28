@@ -20,6 +20,11 @@ public:
 
     // The same for a portal that leads out of the path: the cells of its floor he can chant from, and the line
     static std::vector<Cell> CellsToLeaveFrom(const Bot::NavGraph& map, s32 exitIndex);
+    // Its floor is too short for that: once it is open he goes in from the cell he hops from
+    static std::vector<Cell> CellsToHopOutFrom(const Bot::NavGraph& map, s32 exitIndex);
+    static bool OpenedFromElsewhere(const Bot::NavGraph& map, s32 exitIndex);
+    // That way out as an edge that ends nowhere
+    static Bot::NavEdge EdgeOut(const Bot::NavGraph& map, s32 exitIndex);
     static Lines StepsOut(const Bot::NavGraph& map, s32 exitIndex);
 
 private:

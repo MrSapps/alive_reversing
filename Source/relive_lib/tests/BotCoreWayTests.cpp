@@ -338,6 +338,33 @@ TEST_F(BotCoreWays, OutByAPortalHeHopsInOrJumpsInAtARun)
     EXPECT_LT(X(map, lines[1][1].mCell), X(map, lines[0][1].mCell));
 }
 
+// Its floor is a ledge too short to chant on, all of it in reach of the doves: it is chanted open from the floor below, and then he climbs up and hops in
+TEST_F(BotCoreWays, OutByAPortalOnAShortLedgeIsOpenedFromTheFloorBelow)
+{
+    for (const bool isShort : {false, true})
+    {
+        NavInput in = WithAbesPortal();
+        in.mFeatures[0].mDestPath = 20;
+        in.mLines[1] = Line(isShort ? 440 : 250, 260, 610, 260, 0);
+        in.mLines.push_back(Line(250, 340, 610, 340, 0));
+        NavGraph map;
+        map.Build(in);
+        ASSERT_FALSE(map.Exits().empty());
+        World world;
+        world.mEntities.push_back(MakeEntity(EntityKind::eBirdPortal, kPortal, 500, 250, 524, 274));
+        BotCore::View view(world, AbeState(), map);
+        view.PretendAt(BotCore::Who::Abe(), map.NodeAt(590, 340, false));
+        EXPECT_FALSE(view.CellsOf({BotCore::PlaceKind::eExit, 0}).empty());
+        BotCore::Offers offers;
+        BotCore::Exit::Find(view, offers);
+        const BotCore::Facts needs = offers.All()[0]->Needs();
+        EXPECT_EQ(std::find(needs.begin(), needs.end(), BotCore::PortalOpen(kPortal)) != needs.end(), isShort);
+        BotCore::Offers opens;
+        BotCore::OpenPortal::Find(view, opens);
+        EXPECT_EQ(opens.All().size(), isShort ? 1u : 0u);
+    }
+}
+
 // A blast or a shot on its screen scatters the doves of a portal that is not open (BirdPortal's idle state); the game makes them anew when its
 // screen is loaded again: the exit by it needs them, and the cells off its screen are a place to go to
 TEST_F(BotCoreWays, TheExitByAPortalNeedsItsBirdsAndTheCellsOffItsScreenAreAPlace)
@@ -2043,6 +2070,42 @@ TEST_F(BotCoreWays, HeWalksOffDownTheShaftOnlyWhileTheLiftIsBelow)
             }
         }
     }
+}
+
+// He rides the lift down to its lowest stop and wants to be on the floor under that: the shaft is no way down there, the platform he came on fills it. He goes off the other end
+// of the floor. While the lift is up at its top stop and he is on the floor below already, the shaft is open and the shorter way
+TEST_F(BotCoreWays, HeDoesNotFallDownTheShaftPastTheStopHeRodeTheLiftTo)
+{
+    NavInput in;
+    in.mCamW = 1024;
+    in.mCamH = 720;
+    in.mLines.push_back(Line(250, 160, 450, 160, 0));
+    in.mLines.push_back(Line(525, 260, 575, 260, 0));
+    in.mLines.push_back(Line(400, 340, 610, 340, 0));
+    in.mLines.push_back(Line(522, 60, 522, 190, 2)); // (no jump over the shaft)
+    for (const s32 y : {160, 260})
+    {
+        NavFeature stop = Feature(FeatureKind::eLiftStop, 450, y, 524, y + 20);
+        stop.mA = y == 160 ? 1 : 0;
+        in.mFeatures.push_back(stop);
+    }
+    NavGraph map;
+    map.Build(in);
+    World world;
+    AbeState abe;
+    abe.mValid = true;
+    abe.mOnGround = true;
+    abe.mX = 325;
+    abe.mY = 160;
+    const BotCore::View view(world, abe, map);
+    const auto down = [&](const std::vector<s32>& way) { return std::any_of(way.begin(), way.end(), [&](s32 at) { return map.Edges()[static_cast<std::size_t>(at)].mShaft >= 0; }); };
+    const std::vector<s32> rides = view.WayEdges(map.NodeAt(325, 160, false), map.NodeAt(500, 340, false));
+    ASSERT_FALSE(rides.empty()) << map.Text();
+    EXPECT_TRUE(std::any_of(rides.begin(), rides.end(), [&](s32 at) { return map.Edges()[static_cast<std::size_t>(at)].mKind == EdgeKind::eLift; }));
+    EXPECT_FALSE(down(rides));
+    EXPECT_TRUE(down(view.WayEdges(map.NodeAt(540, 260, false), map.NodeAt(500, 340, false))));
+    // (nor is it what bars the way: the lift that stands at its top stop is no thing before it)
+    EXPECT_TRUE(view.ThingsBefore(map.NodeAt(325, 160, false), {map.NodeAt(500, 340, false)}).empty());
 }
 
 // Four stops, from each of which the lift goes to more than one other: followed from stop to stop they lead round, and each is taken once (it had no end before)

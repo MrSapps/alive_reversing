@@ -52,4 +52,7 @@ bool CanBeBlownUp(const Bot::Entity& thing);
 bool IsOrb(const Bot::Entity& thing);
 bool OrbGone(const Bot::World& world, const Bot::AbeState& abe, const Bot::Entity& orb); // now: blown up, and he has not left its screen
 
+// The first edge of a way that goes down a lift's shaft past the stop he has ridden that lift to before (-1: none)
+s32 FallsWhereHeRodeTo(const Bot::NavGraph& map, const std::vector<s32>& edges);
+
 } // namespace BotCore

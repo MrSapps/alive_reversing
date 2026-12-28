@@ -100,6 +100,22 @@ bool View::LiftIsAway(const Bot::NavEdge& edge) const
     return onto && std::find(mLiftsAway.begin(), mLiftsAway.end(), stop) != mLiftsAway.end();
 }
 
+// The first edge of the way that goes down a lift's shaft past the very stop he has ridden the lift to before: the platform is there, and he walks on over it (-1: none)
+s32 FallsWhereHeRodeTo(const Bot::NavGraph& map, const std::vector<s32>& edges)
+{
+    s32 at = -1;
+    for (const s32 way : edges)
+    {
+        const Bot::NavEdge& edge = map.Edges()[static_cast<std::size_t>(way)];
+        at = edge.mKind == Bot::EdgeKind::eLift ? map.Nodes()[static_cast<std::size_t>(edge.mTo)].mLiftStop : at;
+        if (at >= 0 && edge.mShaft == at)
+        {
+            return way;
+        }
+    }
+    return -1;
+}
+
 // Two levers can move one thing: one turns its own switch, the other one that a timer hands on to it (the Rupture Farms' path 15: 14, and 12 by the timer). It is
 // told by its own then, which both change; by the other's he would not see what the first one did. (A door of two levers has a switch no lever turns: not this)
 void View::NoteOwnSwitches(const Bot::World& world)
