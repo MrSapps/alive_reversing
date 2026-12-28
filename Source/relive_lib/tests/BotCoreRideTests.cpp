@@ -543,9 +543,18 @@ TEST(BotCoreRide, OnFootTwoJumpsAreTwoEdges)
     NavGraph map;
     map.Build(in);
     EXPECT_TRUE(std::any_of(map.Edges().begin(), map.Edges().end(), [](const NavEdge& edge) { return edge.mX2 != 0; }));
-    const std::vector<s32> way = BotCore::View(map).WayEdges(map.NodeAt(275, 260, false), map.NodeAt(575, 260, false), true);
-    const auto jumps = std::count_if(way.begin(), way.end(), [&map](s32 edge) { return map.Edges()[static_cast<std::size_t>(edge)].mKind == EdgeKind::eRunJump; });
-    EXPECT_EQ(jumps, 2);
+    const auto runsOfTwo = [](const NavGraph& of) {
+        const std::vector<s32> way = BotCore::View(of).WayEdges(of.NodeAt(275, 260, false), of.NodeAt(575, 260, false), true);
+        return std::make_pair(std::count_if(way.begin(), way.end(), [&of](s32 edge) { return of.Edges()[static_cast<std::size_t>(edge)].mKind == EdgeKind::eRunJump; }),
+                              std::count_if(way.begin(), way.end(), [&of](s32 edge) { return of.Edges()[static_cast<std::size_t>(edge)].mX2 != 0; }));
+    };
+    EXPECT_EQ(runsOfTwo(map).first, 2);
+    EXPECT_EQ(runsOfTwo(map).second, 0);
+    // (a path that was not measured keeps the old map's one run)
+    in.mMeasured = false;
+    NavGraph old;
+    old.Build(in);
+    EXPECT_EQ(runsOfTwo(old).second, 1);
 }
 
 // Down to the beast with the bees of a lever: he may hop down, which is quicker and ends in a stand, or run off the floor's end and on. With bees by him who stands only struggles
