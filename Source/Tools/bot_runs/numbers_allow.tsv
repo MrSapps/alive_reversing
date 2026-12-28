@@ -15,11 +15,9 @@ Bot/Domain.hpp	27	0
 Bot/GameView.hpp	1	0
 Bot/Goap.cpp	15	0
 Bot/Goap.hpp	1	0
-Bot/Moves/GoTo.hpp	1	0
 Bot/NavGraph.hpp	15	0
 Bot/Pilot.cpp	84	4
 Bot/Pilot.hpp	4	0
-Bot/Planner/DomainHelpers.hpp	14	0
 Bot/Profile.cpp	10	0
 Bot/ThrowArc.cpp	63	1
 Bot/ThrowArc.hpp	5	0
