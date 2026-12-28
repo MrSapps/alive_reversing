@@ -464,6 +464,15 @@ TEST(BotCoreVault, AJumpThroughASlamDoorWaitsForItToOpen)
             EXPECT_EQ(open, withDoor ? 1 : 0);
         }
         EXPECT_GT(jumps, 0);
+        // (and where no start of the jump gets there it is the door that is named, not nobody. Not in a plan from afar: he set out for its lever before all else)
+        BotCore::View view(map);
+        view.SetTrue(BotCore::SwitchIs(229, 0));
+        const std::vector<BotCore::Cell> there = {map.NodeAt(3987, 1420, false)};
+        ASSERT_GE(there[0], 0);
+        EXPECT_EQ(view.ThingsBefore(map.NodeAt(3862, 1500, false), there, true), withDoor ? std::vector<s32>{1} : std::vector<s32>());
+        EXPECT_TRUE(view.ThingsBefore(map.NodeAt(3862, 1500, false), there).empty());
+        view.SetTrue(BotCore::SwitchIs(229, 1));
+        EXPECT_TRUE(view.ThingsBefore(map.NodeAt(3862, 1500, false), there, true).empty());
     }
 }
 
@@ -497,6 +506,31 @@ TEST(BotCoreVault, HeGoesAPartOfTheWayAndTheRestUnseen)
     BotCore::Offers none;
     BotCore::GoUnseen::Find(BotCore::View(world, HeStandsAt(map.Nodes()[1].mX), map), none);
     EXPECT_TRUE(none.All().empty());
+}
+
+// A lock gives him the power, and the lever is too far off for it to last from there: the plan made before he has it knows of the chant on the way
+TEST(BotCoreVault, ThePlanForAPowerHeHasNotYetChantsOnTheWay)
+{
+    NavInput in = OneFloor();
+    in.mLines = {Line(250, 260, 420, 260, 0), Line(400, 340, 760, 340, 0)};
+    NavGraph map;
+    map.Build(in);
+    World world;
+    world.mEntities.push_back(LockAt(map.Nodes()[3].mX, 21, 40, true));
+    world.mEntities.push_back(LockAt(map.Nodes()[map.Nodes().size() - 3].mX, 22, 41, false));
+    world.mEntities[1].mY1 = 320;
+    world.mEntities[1].mY2 = 340;
+    const BotCore::View view(world, HeStandsAt(map.Nodes()[1].mX), map);
+    BotCore::Offers offers;
+    BotCore::GoUnseen::Find(view, offers);
+    BotCore::Vanish::Find(view, offers);
+    BotCore::PullLever::Find(view, offers);
+    const BotCore::Action* onTheWay = Named(offers, "Be unseen on the way to place 2#22");
+    ASSERT_NE(onTheWay, nullptr);
+    EXPECT_EQ(onTheWay->Needs(), BotCore::Facts{BotCore::CanVanish()});
+    const BotCore::Action* slap = Named(offers, "Slap lock#21");
+    ASSERT_NE(slap, nullptr);
+    EXPECT_TRUE(Has(slap->Changes(), BotCore::CanVanish()));
 }
 
 // Fleeches behind a shut gate: the lever that opens it lets them out, and so they are where he wants to be no more

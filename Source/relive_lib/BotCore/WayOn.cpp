@@ -87,7 +87,10 @@ bool WayOn::Begin(const View& now)
     {
         return false;
     }
-    mRunner = std::make_unique<Runner>(*mPort, mOffers, mWanted[mAt].mFind);
+    mRunner = std::make_unique<Runner>(*mPort, mOffers, [find = mWanted[mAt].mFind](const View& view, Offers& offers) {
+        find(view, offers);
+        offers.DropWhatOnlyMakesRoom(); // (one step is all that is looked at: what it makes room for is not)
+    });
     mRunner->Begin(now, {mWanted[mAt].mFact});
     mRunner->TakeLearnedFrom(mLearned);
     mRunner->Owe(mDone);

@@ -42,6 +42,7 @@ std::vector<Never::Stopper> Owner::StoppedBy(const View& view)
 bool Owner::StandElsewhere(const View& view)
 {
     const Cell here = view.CellOf(Who::Abe());
+    const bool first = here >= 0 && std::find(mUsedUp.begin(), mUsedUp.end(), here) == mUsedUp.end();
     if (here >= 0)
     {
         mUsedUp.push_back(here);
@@ -61,6 +62,13 @@ bool Owner::StandElsewhere(const View& view)
             return true;
         }
     }
+    // (he has come through a door there is no way back by, on the way to the last of them, and another was given up on the far side of it: from here that is another matter)
+    if (first && std::any_of(mWaysOutFailedIn.begin(), mWaysOutFailedIn.end(), [&](Cell cell) { return cell >= 0 && view.WalkFrames(here, cell) < 0; }))
+    {
+        mPort.Log("[core] no plan from cell " + std::to_string(here) + ", but a way out was given up where he can not get back to: all of them once more from here");
+        TryEverythingAgain(view, true);
+        return true;
+    }
     return false;
 }
 
@@ -70,6 +78,7 @@ void Owner::TryEverythingAgain(const View& view, bool elsewhere)
 {
     mElsewhere = false;
     mBegunIn != mPort.Frame() ? mRunner->ForgetNevers() : void(); // (they were said where he stood before)
+    mWaysOutFailedIn.clear();
     mExits = mWaysOut;
     if (Wanted(view).empty() || !elsewhere)
     {

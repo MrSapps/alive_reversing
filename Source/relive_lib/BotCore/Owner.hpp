@@ -91,6 +91,7 @@ private:
     std::vector<Cell> mUsedUp; // no plan was left there, or he has been sent back to it already
     bool mElsewhere = false; // he is on his way back to one of them
     Cell mGivenUpIn = -1;    // from there
+    std::vector<Cell> mWaysOutFailedIn; // where a way out was given up since all of them were last tried
     bool mLookedBack = false; // at the way out he has gone for those left behind once more
     bool WantsToLookBack(const View& view) const;
     std::set<u32> mTakenToArm; // the Sligs he has gone for to clear the way to those left behind, since one was last saved

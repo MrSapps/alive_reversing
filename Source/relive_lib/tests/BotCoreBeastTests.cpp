@@ -3,6 +3,7 @@
 #include "BotCore/Exoddus/BeastSurvey.hpp"
 #include "BotCore/Exoddus/HangAside.hpp"
 #include "BotCore/Exoddus/PutAway.hpp"
+#include "BotCore/Exoddus/WalkOff.hpp"
 #include "BotCore/Exoddus/SetItOn.hpp"
 #include "BotCore/View.hpp"
 #include "Bot/World.hpp"
@@ -136,6 +137,55 @@ TEST(BotCoreBeast, ItIsTakenOverHasTheRingPulledAndIsLetGo)
     map.NoteErrands(7, BotCore::BeastErrand::SwitchesOf(view), {});
     BotCore::Offers none;
     BotCore::BeastErrand::Find(view, none);
+    EXPECT_TRUE(none.All().empty());
+}
+
+// A Scrab stands under his ledge and sees him there (Mudanchee's sixth vault, the last lock): he takes it over, runs it to the far end of its floor and lets it go. The way with
+// more of its floor comes first, and it is dearer than all that draws it off; no offer where no beast is taken over
+TEST(BotCoreBeast, AScrabUnderHisLedgeIsRunToTheFarEndOfItsFloor)
+{
+    NavInput in = AFloorWithAWeb();
+    in.mLines.push_back(Line(250, 160, 610, 160, 0)); // (his ledge, over it)
+    NavGraph map;
+    map.Build(in);
+    World world;
+    world.mBeastsAreTaken = true;
+    Entity scrab = MakeEntity(EntityKind::eScrab, 7, 540, 220, 560, 260);
+    scrab.mGuid = Guid::NewGuid();
+    world.mEntities = {scrab};
+    AbeState abe;
+    abe.mValid = true;
+    abe.mOnGround = true;
+    abe.mMove = Move::eIdle;
+    abe.mPath = 1;
+    abe.mX = map.Nodes()[1].mX;
+    abe.mY = 160;
+    const BotCore::View view(world, abe, map);
+    BotCore::Offers offers;
+    BotCore::WalkOff::Find(view, offers);
+    ASSERT_EQ(offers.All().size(), 1u);
+    const BotCore::Action& off = *offers.All()[0];
+    EXPECT_EQ(off.Text(), "Walk hunter#7 off");
+    EXPECT_EQ(off.Needs(), BotCore::Facts{BotCore::In(BotCore::Who::Abe(), {BotCore::PlaceKind::eSligScreen, 7})});
+    EXPECT_EQ(off.Changes(), BotCore::Facts{BotCore::Changed(BotCore::NumberOfGuid(scrab.mGuid))}); // (nothing that is so already: it would pass for done)
+    world.mInvisCharge = true;
+    BotCore::Offers withThePower;
+    BotCore::WalkOff::Find(BotCore::View(world, abe, map), withThePower);
+    ASSERT_EQ(withThePower.All().size(), 1u);
+    EXPECT_EQ(withThePower.All()[0]->Changes(), (BotCore::Facts{BotCore::Changed(BotCore::NumberOfGuid(scrab.mGuid)), BotCore::Fact{BotCore::CanVanish().mKey, 0}}));
+    const BotCore::Lines lines = off.Do(view);
+    ASSERT_EQ(lines.size(), 2u);
+    for (std::size_t way = 0; way < lines.size(); way++)
+    {
+        const u32 keys = static_cast<u32>(way == 0 ? Btn::eLeft : Btn::eRight) | static_cast<u32>(Btn::eRun);
+        EXPECT_EQ(lines[way].front().mFact, BotCore::HoldsBeast(7));
+        EXPECT_TRUE(std::any_of(lines[way].begin(), lines[way].end(), [keys](const BotCore::Step& step) { return step.mBits == keys && step.mFact == BotCore::HoldsBeast(7); }));
+        EXPECT_EQ(lines[way].back().mFact, BotCore::ChantOver());
+    }
+    EXPECT_GT(off.Cost(map), 2000); // (what a lure costs the third time)
+    world.mBeastsAreTaken = false;
+    BotCore::Offers none;
+    BotCore::WalkOff::Find(BotCore::View(world, abe, map), none);
     EXPECT_TRUE(none.All().empty());
 }
 

@@ -872,6 +872,7 @@ SET(relive_lib_src
     BotCore/Exoddus/RunOut.cpp
     BotCore/Exoddus/BeastErrand.cpp
     BotCore/Exoddus/PutAway.cpp
+    BotCore/Exoddus/WalkOff.cpp
     BotCore/Exoddus/SetItOn.cpp
     BotCore/Exoddus/GlukkonWays.cpp
     BotCore/Exoddus/GlukkonErrand.cpp
@@ -976,6 +977,7 @@ SET(relive_lib_src
     BotCore/RunnerWays.cpp
     BotCore/RunnerLandings.cpp
     BotCore/RunnerLastResort.cpp
+    BotCore/RunnerNoUse.cpp
     BotCore/RunnerTried.cpp
     BotCore/RunnerAsk.cpp
     BotCore/Widen.cpp

@@ -42,7 +42,7 @@ Collisions::Collisions(std::vector<PathLine>& collisions)
     }
 }
 
-PathLine* Collisions::Add_Dynamic_Collision_Line(s16 x1, s16 y1, s16 x2, s16 y2, eLineTypes mode)
+PathLine* Collisions::Free_Dynamic_Collision_Line()
 {
     bool freeItemFound = false;
     s32 idx = mCollisionCount;
@@ -62,7 +62,12 @@ PathLine* Collisions::Add_Dynamic_Collision_Line(s16 x1, s16 y1, s16 x2, s16 y2,
         idx--;
     }
 
-    PathLine* pAddedLine = &mCollisionArray[idx];
+    return &mCollisionArray[idx];
+}
+
+PathLine* Collisions::Add_Dynamic_Collision_Line(s16 x1, s16 y1, s16 x2, s16 y2, eLineTypes mode)
+{
+    PathLine* pAddedLine = Free_Dynamic_Collision_Line();
     pAddedLine->mRect.x = x1;
     pAddedLine->mRect.y = y1;
     pAddedLine->mRect.w = x2;

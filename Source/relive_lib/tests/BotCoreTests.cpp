@@ -1674,6 +1674,65 @@ TEST(BotCoreRunner, ALeverPulledForWhatDoesNotComeIsOfNoUseThoughItsSwitchTurns)
     EXPECT_EQ(pulls, 2);
 }
 
+// A lever was pulled twice to turn away who stands in the way, and did not: of no use from there. Then that one is dead, and the same lever has shut the gate he has to go
+// through: it is pulled again (Mudanchee's sixth vault: a Scrab killed the Fleeches, and he had "no plan" before the shut gate with the lever at his hand)
+TEST(BotCoreRunner, ALeverThatWasOfNoUseIsPulledAgainWhenWhoItWasPulledForIsDead)
+{
+    Bot::NavGraph map;
+    TablePort port;
+    BotCore::Offers offers;
+    const Guid fleech = Guid::NewGuid();
+    bool open = false;
+    bool dead = false;
+    s32 pulls = 0;
+    BotCore::Runner runner(port, offers, [&](const BotCore::View&, BotCore::Offers& o) {
+        const BotCore::Fact changed = BotCore::Changed(BotCore::NumberOfGuid(fleech));
+        o.Add<FakeAction>("Go", dead ? BotCore::Facts{BotCore::SwitchIs(5, 1)} : BotCore::Facts{}, BotCore::Facts{BotCore::Rescued(7)}, 2u);
+        o.Add<FakeAction>("Pull", BotCore::Facts{}, BotCore::Facts{BotCore::SwitchIs(5, open ? 0 : 1), changed}, 3u);
+        if (pulls >= 2 && !dead)
+        {
+            o.Add<FakeAction>("Kill", BotCore::Facts{}, BotCore::Facts{changed}, 4u);
+        }
+    });
+    port.mKeyOf = [&dead](const Guid&) { return dead ? BotCore::AskPort::kGoneForGood : 5u; };
+    BotCore::View view(map);
+    view.PretendAt(BotCore::Who::Abe(), 5);
+    view.SetTrue(BotCore::SwitchIs(5, 0));
+    port.mRespond = [&](const Bot::Ask& ask, Bot::Answer& answer) {
+        answer = Bot::Answer();
+        const bool stopped = ask.mLine.size() == 2 && !dead;
+        answer.mVerdict = stopped ? Bot::Verdict::eNoWay : Bot::Verdict::ePass;
+        answer.mStart = ask.mStarts.mFirst;
+        pulls += ask.mLine.size() == 3 ? 1 : 0;
+        open = ask.mLine.size() == 3 ? !open : open;
+        dead = dead || ask.mLine.size() == 4;
+        view.SetTrue(BotCore::SwitchIs(5, open ? 1 : 0));
+        ask.mLine.size() == 2 && !stopped ? view.SetTrue(BotCore::Rescued(7)) : void();
+        Bot::Answer::Stop stop;
+        stop.mKind = Bot::StopKind::eAbeDead;
+        stop.mBy = ReliveTypes::eFleech;
+        stop.mById = fleech;
+        stop.mByTlv = fleech;
+        stop.mPrim = 1;
+        for (s32 start = ask.mStarts.mFirst; stopped && start <= ask.mStarts.mLast; start += ask.mStarts.mCoarse)
+        {
+            stop.mStart = start;
+            stop.mFrame = start + 30;
+            answer.mStops.push_back(stop);
+            answer.mTried.push_back({start, false});
+        }
+    };
+    runner.Begin(view, {BotCore::Rescued(7)});
+    BotCore::Turn turn = BotCore::Turn::eAsking;
+    for (int i = 0; i < 600 && turn != BotCore::Turn::eStuck && turn != BotCore::Turn::eDone; i++)
+    {
+        turn = runner.Step(view);
+    }
+    EXPECT_EQ(turn, BotCore::Turn::eDone) << port.Said();
+    EXPECT_TRUE(dead);
+    EXPECT_EQ(pulls, 3);
+}
+
 // The Slig he means to take over shoots him: another cell is tried, though a throw could change that Slig (it would be dead, not his)
 TEST(BotCoreRunner, WhatTheActionItselfActsOnIsNotChangedByAnotherFirst)
 {
@@ -7578,6 +7637,92 @@ TEST_P(BotCoreFromAnotherPlace, EverythingIsTriedAgain)
         owner.Step(first);
     }
     EXPECT_TRUE(std::any_of(port.mLogs.begin() + static_cast<std::ptrdiff_t>(before), port.mLogs.end(), [saves](const std::string& line) { return line.find(saves ? "ask Rescue 7" : "ask Out 0") != std::string::npos; })) << AllOf(port);
+}
+
+// It moves somebody out of his way, and he stands where he stood
+class FakeRoom final : public FakeAction
+{
+public:
+    explicit FakeRoom(BotCore::Facts changes) : FakeAction("Walk it off", {}, std::move(changes), 3u) {}
+    bool OnlyMakesRoom() const override { return true; }
+};
+
+// A lever is pulled where a way on from it was seen: that a creature could be walked off from there is none (Mudanchee's sixth vault: he shut a gate again for that, and the Scrab
+// that was to clear the way behind it was beyond it)
+TEST(BotCoreRunner, WhatOnlyMakesRoomIsNoWayOn)
+{
+    Bot::NavGraph map;
+    LookingPort port(map);
+    BotCore::Offers offers;
+    const BotCore::Runner::Finder none = [](const BotCore::View&, BotCore::Offers&) {};
+    BotCore::Runner runner(port, offers, none);
+    for (const bool room : {true, false})
+    {
+        const BotCore::Runner::Finder find = [room](const BotCore::View&, BotCore::Offers& o) { room ? o.Add<FakeRoom>(BotCore::Facts{BotCore::Rescued(7)}) : o.Add<FakeAction>("On", BotCore::Facts{}, BotCore::Facts{BotCore::Rescued(7)}, 2u); };
+        BotCore::WayOn on(port, {{BotCore::Rescued(7), find}}, runner, {"Pull"}, false, -1);
+        EXPECT_EQ(on.Next(nullptr) == nullptr, room);
+    }
+}
+
+// The first way out has no plan where he comes in. On the way to the second he comes down where there is no way back from, and it fails there: the first is tried from there
+// before he is stuck (Mudanchee's fourth vault: through the door of the first half, given up for the second half's lever that he had no way to before it)
+TEST(BotCoreOwner, AWayOutGivenUpWhereHeCanNotGetBackToIsTriedAgain)
+{
+    Bot::NavInput in;
+    in.mCamW = 1000;
+    in.mCamH = 1000;
+    in.mLines.push_back(Line(0, 100, 400, 100, 0));
+    in.mLines.push_back(Line(380, 260, 620, 260, 0)); // (nothing to climb up by)
+    for (const s32 x : {430, 580})
+    {
+        Bot::NavFeature way = Feature(Bot::FeatureKind::ePathExit, x, 200, x + 20, 264);
+        way.mDestPath = 20;
+        in.mFeatures.push_back(way);
+    }
+    Bot::NavGraph map;
+    map.Build(in);
+    ASSERT_EQ(map.Exits().size(), 2u);
+    const s32 up = map.NodeAt(300, 100, false);
+    const s32 down = map.NodeAt(500, 260, false);
+    ASSERT_GE(up, 0);
+    ASSERT_GE(down, 0);
+    TablePort port;
+    BotCore::Owner owner(port, [&](const BotCore::View& view, BotCore::Offers& o) {
+        if (view.CellOf(BotCore::Who::Abe()) == down)
+        {
+            o.Add<FakeAction>("Out A", BotCore::Facts{}, BotCore::Facts{BotCore::Left(1)}, 4u);
+        }
+        o.Add<FakeAction>("Out B", BotCore::Facts{}, BotCore::Facts{BotCore::Left(0)}, 5u);
+    });
+    BotCore::View above(map);
+    above.PretendAt(BotCore::Who::Abe(), up);
+    BotCore::View below(map);
+    below.PretendAt(BotCore::Who::Abe(), down);
+    port.mRespond = [&](const Bot::Ask& ask, Bot::Answer& answer) {
+        answer = Bot::Answer();
+        const bool passes = ask.mLine.size() == 4u;
+        answer.mVerdict = passes ? Bot::Verdict::ePass : Bot::Verdict::eNoWay;
+        answer.mStart = ask.mStarts.mFirst;
+        Bot::Answer::Stop dead;
+        dead.mKind = Bot::StopKind::eAbeDead;
+        dead.mPrim = 1;
+        answer.mStops.insert(answer.mStops.end(), passes ? 0 : 1, dead);
+        answer.mTried.push_back({ask.mStarts.mFirst, passes});
+        passes ? below.SetTrue(BotCore::Left(1)) : void();
+    };
+    owner.Enter(above, -1, 20, false, 0);
+    for (int i = 0; i < 20 && !Logged(port, "that way out failed, the next one is tried"); i++)
+    {
+        owner.Step(above);
+    }
+    ASSERT_TRUE(Logged(port, "that way out failed, the next one is tried")) << port.Said();
+    BotCore::Turn turn = BotCore::Turn::eAsking;
+    for (int i = 0; i < 300 && turn != BotCore::Turn::eDone && turn != BotCore::Turn::eStuck; i++)
+    {
+        turn = owner.Step(below);
+    }
+    EXPECT_TRUE(Logged(port, "all of them once more from here")) << port.Said();
+    EXPECT_EQ(turn, BotCore::Turn::eDone) << port.Said();
 }
 
 // A lift he calls comes with a Slig on it: who ended him where he waits is wanted to be another, a saw or who only noticed him is not
