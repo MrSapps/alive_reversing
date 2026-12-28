@@ -116,7 +116,7 @@ private:
     s32 NextMoment(s32 start);
     bool ThrowsBeforeHeTakes(const Action& action, const View& view, const Bot::Answer& then); bool BodyHasNoWayOn(const Action& action, const View& view, const Bot::Answer& then, bool harmed);
     void WayOnFailed(const Bot::Answer& then, const View& view, s32 start); bool DoesItOtherwise(const Action& action, const View& view);
-    bool SomebodyIsAfterHim() const; static void WithoutTheWait(Bot::Ask& ask, const Action& action, const View& view); bool AsksFromTheMoment(const Action& action, const View& view);
+    bool SomebodyIsAfterHim() const; static void WithoutTheWait(Bot::Ask& ask, const Action& action, const View& view); bool AsksFromTheMoment(const Action& action, const View& view); bool DropsHimRunning(const Action& action, const View& view); bool FirstWhoHadHim(const Action& action, const Bot::Answer& then, const View& view);
     const Never* NeedOf(const Action& stop) const;
     static s32 CellsLeft(const Action& action, const View& view, const std::vector<Bot::Answer::Stop>& hits);
     static bool IsPast(const Never& need, const Action& action, const View& view, const std::vector<Bot::Answer::Stop>& hits);

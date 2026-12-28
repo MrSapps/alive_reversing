@@ -2,6 +2,7 @@
 #include "BotCore/Action.hpp"
 #include "BotCore/Actions/PullLever.hpp"
 #include "BotCore/Exoddus/AllOn.hpp"
+#include "BotCore/Actions/Exit.hpp"
 #include "BotCore/Actions/Go.hpp"
 #include "BotCore/Actions/LeapOver.hpp"
 #include "BotCore/Plan.hpp"
@@ -592,6 +593,50 @@ TEST(BotCoreVault, OfTwoLocksOnOneWayTheOneHeComesByIsFirst)
         EXPECT_EQ(offers.All()[static_cast<std::size_t>(plan.mSteps[0])]->Text(), farFirst ? "Go to place 2#22" : "Go to place 2#21");
         EXPECT_EQ(offers.All()[static_cast<std::size_t>(plan.mSteps[1])]->Text(), farFirst ? "Slap lock#22" : "Slap lock#21");
     }
+}
+
+// The last door of Mudomo's trial says one path of Necrum and the game takes him to another once both trials are done: where no way out of the path leads he has left by the one he took
+TEST(BotCoreVault, WhereTheStorySendsHimHeHasLeftByTheDoorHeTook)
+{
+    NavInput in = OneFloor();
+    in.mLevel = 11;
+    NavFeature one = Feature(FeatureKind::eDoor, 300, 236, 324, 260);
+    one.mDestLevel = 2;
+    one.mDestPath = 5;
+    NavFeature two = Feature(FeatureKind::eDoor, 500, 236, 524, 260);
+    two.mDestLevel = 10;
+    two.mDestPath = 8;
+    in.mFeatures = {one, two};
+    NavGraph map;
+    map.Build(in);
+    ASSERT_EQ(map.Exits().size(), 2u);
+    const u32 first = map.Exits()[0].mFeature == 0 ? 0 : 1;
+    EXPECT_TRUE(BotCore::Exit::LeftBy(map, first, 2, 5));
+    EXPECT_TRUE(BotCore::Exit::LeftBy(map, first, 2, 3)); // (nobody's)
+    EXPECT_FALSE(BotCore::Exit::LeftBy(map, first, 10, 8)); // (the other's)
+    EXPECT_FALSE(BotCore::Exit::LeftBy(map, first, 11, in.mPath)); // (here)
+}
+
+// A gate that goes as it opens (the trial of Mudomo: the trap door that opened them shuts by itself and turns their switches back): its switch says shut and it is no more
+TEST(BotCoreVault, AGateThatIsGoneIsOpenWhateverItsSwitchSays)
+{
+    NavInput in = OneFloor();
+    NavFeature gate = Feature(FeatureKind::eBarrier, 450, 230, 474, 260);
+    gate.mSolid = true;
+    gate.mSwitch = 60;
+    gate.mStartClosed = true;
+    gate.mGuid = Guid::NewGuid();
+    in.mFeatures = {gate};
+    NavGraph map;
+    map.Build(in);
+    World world;
+    const BotCore::Cell from = map.NodeAt(300, 260, false);
+    const BotCore::Cell to = map.NodeAt(565, 260, false);
+    ASSERT_GE(from, 0);
+    ASSERT_GE(to, 0);
+    EXPECT_TRUE(BotCore::View(world, HeStandsAt(300), map).WayEdges(from, to).empty());
+    world.mGatesGone = {gate.mGuid};
+    EXPECT_FALSE(BotCore::View(world, HeStandsAt(300), map).WayEdges(from, to).empty());
 }
 
 // The gate on his way is shut, a plate of his screen opens it and somebody hunts here: over the plate and on to the lock in one run, with no stop on the plate. Where he stands on it

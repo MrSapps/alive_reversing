@@ -33,6 +33,19 @@ u32 Exit::KeyTowards(const View& view) const
     return (way.mX1 + way.mX2) / 2 < x ? Bot::Btn::eLeft : Bot::Btn::eRight;
 }
 
+// He is where that way out leads, or where none of the path's does: the story sends him on from there (the last door of both Exoddus' trials says another path of Necrum than the one the
+// game takes him to once both are done)
+bool Exit::LeftBy(const Bot::NavGraph& map, u32 exit, s32 level, s32 path)
+{
+    const auto leads = [&](const Bot::NavExit& out) {
+        const Bot::NavFeature& way = map.Input().mFeatures[static_cast<std::size_t>(out.mFeature)];
+        const auto to = [&](s32 destLevel, s32 destPath) { return path == destPath && (destLevel < 0 || level == destLevel); };
+        return to(way.mDestLevel, way.mDestPath) || to(way.mOnDestLevel, way.mOnDestPath); // (a well leads elsewhere with its switch on)
+    };
+    const bool away = path != map.Input().mPath || level != map.Input().mLevel;
+    return leads(map.Exits()[exit]) || (away && std::none_of(map.Exits().begin(), map.Exits().end(), leads));
+}
+
 std::string Exit::Text() const
 {
     return "Exit " + std::to_string(mExit);

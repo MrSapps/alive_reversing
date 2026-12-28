@@ -61,4 +61,21 @@ bool Runner::AsksFromTheMoment(const Action& action, const View& view)
     return true;
 }
 
+// The same of the next action of the plan, asked from the end of the line under way: it opens the trap door under him, and by when he stands below they have him. The whole chain is asked
+// again with the way on from the moment his feet touch, and played as it was seen
+bool Runner::DropsHimRunning(const Action& action, const View& view)
+{
+    View there = view;
+    there.PretendAt(Who::Abe(), mChainCell);
+    if (mGoesOnWithoutAStay || !(mChainWho == Who::Abe()) || !action.TakesHisFloorAway(there) || mWayOn->LastEnd() < 0)
+    {
+        return false;
+    }
+    mGoesOnWithoutAStay = mLandsRunning = true;
+    mLater = mMoments = 0;
+    mWayOnEnds.clear();
+    mAsk.Log("[core] after " + action.Text() + " every way on is the end of him from where he stands below: asked from the moment he comes down, and all of it is played on");
+    return true;
+}
+
 } // namespace BotCore

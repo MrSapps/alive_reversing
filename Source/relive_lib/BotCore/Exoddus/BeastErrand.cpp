@@ -1,4 +1,5 @@
 #include "BeastErrand.hpp"
+#include "../Actions/LeapOver.hpp"
 #include <cstdlib>
 
 namespace BotCore {
@@ -22,8 +23,8 @@ Line BeastErrand::TheLeg(u32 beast, const Bot::NavErrand::Leg& leg)
     {
         return {Step::HoldUntil(leg.mLeft ? Bot::Btn::eLeft : Bot::Btn::eRight, BeastReaches(leg.mTo, leg.mLeft), kAcross), Step::Until(HoldsBeast(beast), kStands)};
     }
-    // (a hop is over as it comes down: with the key still held then it hops once more. The others are held on: up takes hold of a web, a step goes on)
-    const Step on = leg.mKeys == Bot::Btn::eHop ? Step::Until(HoldsBeast(beast), kStands) : Step::HoldUntil(leg.mKeys, HoldsBeast(beast), kStands);
+    // (a hop is over as it comes down: with the key still held then it hops once more. The others are held on: up takes hold of a web, a walk goes on)
+    const Step on = leg.mKeys == Bot::Btn::eHop || leg.mTap ? Step::Until(HoldsBeast(beast), kStands) : Step::HoldUntil(leg.mKeys, HoldsBeast(beast), kStands);
     Line line = {Step::Hold(leg.mKeys, kBegins), on};
     if (leg.mTwice)
     {
@@ -49,6 +50,22 @@ Facts BeastErrand::Changes() const
     return changes;
 }
 
+// Let go under the ring it stands on a floor where he has something to do himself (a lock, a way out): it is run off that floor first
+static bool StandsWhereHeIsToGo(const View& view, const Lever& ring)
+{
+    const std::vector<Bot::NavNode>& nodes = view.Map().Nodes();
+    Cell under = -1;
+    for (std::size_t i = 0; i < nodes.size(); i++)
+    {
+        const bool below = !nodes[i].mRide && std::abs(nodes[i].mX - ring.mX) <= Bot::NavGraph::GridStep(nodes[i].mHalf) && nodes[i].mY > ring.mY;
+        under = below && (under < 0 || nodes[i].mY < nodes[static_cast<std::size_t>(under)].mY) ? static_cast<Cell>(i) : under;
+    }
+    return under >= 0 && std::any_of(view.Places().begin(), view.Places().end(), [&](const Place& place) {
+               const std::vector<Cell> cells = place.mId != ring.mId && LeapOver::IsWanted(view, place) ? view.CellsOf(place) : std::vector<Cell>();
+               return std::any_of(cells.begin(), cells.end(), [&](Cell cell) { return view.FloorOf(cell) == view.FloorOf(under); });
+           });
+}
+
 Lines BeastErrand::Do(const View& view) const
 {
     Lines lines;
@@ -65,6 +82,14 @@ Lines BeastErrand::Do(const View& view) const
             line.insert(line.end(), steps.begin(), steps.end());
         }
         const Line back = LetItGo();
+        for (const u32 way : StandsWhereHeIsToGo(view, mRing) ? std::vector<u32>{Bot::Btn::eLeft, Bot::Btn::eRight} : std::vector<u32>())
+        {
+            Line off = line;
+            const Line steps = TheLeg(mBeast, {way | Bot::Btn::eRun, -1, false});
+            off.insert(off.end(), steps.begin(), steps.end());
+            off.insert(off.end(), back.begin(), back.end());
+            lines.push_back(off);
+        }
         line.insert(line.end(), back.begin(), back.end());
         lines.push_back(line);
     }

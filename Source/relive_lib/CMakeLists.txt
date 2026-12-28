@@ -890,6 +890,7 @@ SET(relive_lib_src
     BotCore/Exoddus/StepOnMine.cpp
     BotCore/Exoddus/HangAside.cpp
     BotCore/Exoddus/BeastSurvey.cpp
+    BotCore/Exoddus/BeastLegs.cpp
     BotCore/Exoddus/WalkIn.cpp
     BotCore/Exoddus/RideTo.cpp
     BotCore/Exoddus/TeleportTo.cpp

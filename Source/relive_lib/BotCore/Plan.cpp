@@ -31,6 +31,17 @@ static bool Holds(const View& view, const Facts& goal, const std::vector<Bot::Go
     return state.HasAll(goal);
 }
 
+// That edge of a way brings him to the cell, or along its floor past it (a run, a jump along the floor)
+static bool GoesPast(const Bot::NavGraph& map, s32 edge, Cell cell)
+{
+    const auto node = [&map](Cell at) -> const Bot::NavNode& { return map.Nodes()[static_cast<std::size_t>(at)]; };
+    const Bot::NavEdge& way = map.Edges()[static_cast<std::size_t>(edge)];
+    const Bot::NavNode& from = node(way.mFrom);
+    const Bot::NavNode& to = node(way.mTo);
+    const bool along = from.mY == to.mY && from.mHalf == to.mHalf && from.mY == node(cell).mY && from.mHalf == node(cell).mHalf;
+    return way.mTo == cell || (along && node(cell).mX >= std::min(from.mX, to.mX) && node(cell).mX <= std::max(from.mX, to.mX));
+}
+
 static bool HisWayTo(const Action& action, Place& place)
 {
     return action.WhoDoes().mKind == Who::Kind::eAbe && action.Destination(place) && place.mKind == PlaceKind::eLeverStand;
@@ -50,7 +61,7 @@ static void ByTheWayFirst(const View& view, const Facts& goal, const Offers& off
     const std::vector<s32> way = cells.empty() ? std::vector<s32>() : view.WayEdges(view.CellOf(Who::Abe()), cells[0], true);
     const auto comesBy = [&](const Place& place) {
         const std::vector<Cell> its = view.CellsOf(place);
-        const auto at = std::find_if(way.begin(), way.end(), [&](s32 edge) { return std::find(its.begin(), its.end(), view.Map().Edges()[static_cast<std::size_t>(edge)].mTo) != its.end(); });
+        const auto at = std::find_if(way.begin(), way.end(), [&](s32 edge) { return std::any_of(its.begin(), its.end(), [&](Cell cell) { return GoesPast(view.Map(), edge, cell); }); });
         return at - way.begin();
     };
     std::ptrdiff_t nearest = static_cast<std::ptrdiff_t>(way.size());

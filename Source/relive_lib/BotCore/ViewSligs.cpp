@@ -288,8 +288,8 @@ void View::NoteWhatIsGone(const Bot::World& world)
     }
     for (std::size_t i = 0; i < things.size(); i++)
     {
-        const bool shut = std::find(world.mShutForGood.begin(), world.mShutForGood.end(), things[i].mGuid) != world.mShutForGood.end();
-        if (shut || (things[i].mKind == Bot::FeatureKind::eHazard && things[i].mSwitch > 0 && world.Switch(things[i].mSwitch) != 0))
+        const auto isIn = [&things, i](const std::vector<Guid>& these) { return std::find(these.begin(), these.end(), things[i].mGuid) != these.end(); };
+        if (isIn(world.mShutForGood) || isIn(world.mGatesGone) || (things[i].mKind == Bot::FeatureKind::eHazard && things[i].mSwitch > 0 && world.Switch(things[i].mSwitch) != 0))
         {
             mGoneFeatures.push_back(static_cast<s32>(i));
         }

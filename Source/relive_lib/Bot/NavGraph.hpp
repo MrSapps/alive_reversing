@@ -359,6 +359,7 @@ struct NavErrand final
         s32 mTo = -1;       // (a walk: the x it is to come to)
         bool mLeft = false;
         bool mTwice = false; // (the keys once more, once it stands again: a jump in place turns it round)
+        bool mTap = false;   // (the keys are let go at once: one step, not all the way)
     };
     u32 mBeast = 0;
     s32 mSwitch = 0;

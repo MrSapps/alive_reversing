@@ -1,88 +1,16 @@
 #include "BeastSurvey.hpp"
 #include "BeastErrand.hpp"
 #include "../../Bot/World/GameSide.hpp"
-#include "../../Collisions.hpp"
 #include <algorithm>
 #include <cstdlib>
 
 namespace BotCore {
 
 static const s32 kLevel = 12;             // search: a line this near under its feet is its floor
-static const s32 kRingOver = 260;         // search: how far over the floor a ring may hang that it is walked under
-static const s32 kStepsOn = 2;            // search: the cells it may walk on for once the key is let go
-static const s32 kWebOver = 100;          // search: how far over the floor a web may end that it jumps up to
-static const s32 kWebNear = 750;          // search: a web this far off is walked to
 static const std::size_t kSpots = 120;    // search: a bound on the places of one survey
 static const s32 kAsksAtMost = 1000;      // search: a bound on its questions
 static const s32 kTimesNotTaken = 3;      // search: so often it is asked again when the chant did not take it
 static const s32 kSame = 6;               // search: two places nearer than this are one
-static const u32 kKeys[] = {Bot::Btn::eUp, Bot::Btn::eDown, Bot::Btn::eHop, Bot::Btn::eLeft, Bot::Btn::eRight};
-
-static bool Same(const Bot::NavErrand::Leg& a, const Bot::NavErrand::Leg& b)
-{
-    return a.mKeys == b.mKeys && a.mTo == b.mTo && a.mLeft == b.mLeft && a.mTwice == b.mTwice;
-}
-
-static bool IsFloor(const Bot::NavLine& line)
-{
-    return line.mType == static_cast<s32>(eLineTypes::eFloor_0) || line.mType == static_cast<s32>(eLineTypes::eBackgroundFloor_4);
-}
-
-static bool IsUnder(const Bot::NavLine& floor, s32 x, s32 y)
-{
-    return IsFloor(floor) && std::abs(floor.mY1 - y) <= kLevel && x >= std::min(floor.mX1, floor.mX2) && x <= std::max(floor.mX1, floor.mX2);
-}
-
-std::vector<Bot::NavErrand::Leg> BeastSurvey::LegsFrom(const Bot::NavInput& map, const std::vector<Lever>& rings, s32 x, s32 y)
-{
-    std::vector<Bot::NavErrand::Leg> legs;
-    const auto walkTo = [&](s32 to) {
-        const Bot::NavErrand::Leg leg = {0, to, to < x, false};
-        if (std::abs(to - x) > kSame && to >= 0 && std::none_of(legs.begin(), legs.end(), [&leg](const auto& l) { return Same(l, leg); }))
-        {
-            legs.push_back(leg);
-        }
-    };
-    const bool far = std::any_of(map.mLines.begin(), map.mLines.end(), [x, y](const Bot::NavLine& line) { return IsUnder(line, x, y) && line.mType == static_cast<s32>(eLineTypes::eBackgroundFloor_4); });
-    const s32 cell = Bot::NavGraph::GridStep(far); // (in the background it goes by smaller steps)
-    for (const Lever& ring : rings)
-    {
-        // (let go, it walks on to the end of its step or two: how many it needs the game says)
-        for (s32 before = 0; ring.mY < y && y - ring.mY <= kRingOver && before <= kStepsOn; before++)
-        {
-            walkTo(ring.mX < x ? ring.mX + before * cell : ring.mX - before * cell);
-        }
-    }
-    for (const Bot::NavFeature& web : map.mFeatures)
-    {
-        const s32 at = (web.mX1 + web.mX2) / 2;
-        const s32 step = Bot::NavGraph::GridStep(web.mHalf);
-        if (web.mKind == Bot::FeatureKind::eWeb && std::abs(at - x) <= kWebNear && web.mY2 >= y - kWebOver)
-        {
-            walkTo(at); // (under it to jump up, or a step before it to take hold of it from a floor beside it)
-            walkTo(at < x ? at + step : at - step);
-        }
-    }
-    for (const Bot::NavLine& line : map.mLines)
-    {
-        const s32 left = std::min(line.mX1, line.mX2);
-        const s32 right = std::max(line.mX1, line.mX2);
-        if (IsUnder(line, x, y))
-        {
-            const s32 step = Bot::NavGraph::GridStep(line.mType == static_cast<s32>(eLineTypes::eBackgroundFloor_4)) / 2;
-            walkTo(left + step);
-            walkTo(right - step);
-        }
-    }
-    // (the nearer ones first: where a walk ends short, the farther ones of that side need not be asked)
-    std::stable_sort(legs.begin(), legs.end(), [x](const auto& a, const auto& b) { return std::abs(a.mTo - x) < std::abs(b.mTo - x); });
-    for (const u32 keys : kKeys)
-    {
-        legs.push_back({keys, -1, false});
-    }
-    legs.push_back({Bot::Btn::eUp, -1, false, true});
-    return legs;
-}
 
 void BeastSurvey::Begin(const Bot::NavInput&, u32 beast, const std::vector<Lever>& rings)
 {
@@ -106,9 +34,14 @@ std::vector<Bot::NavErrand::Leg> BeastSurvey::InHand() const
     return legs;
 }
 
+static bool IsNearARing(const std::vector<Lever>& rings, const BeastSurvey::Spot& spot)
+{
+    return std::any_of(rings.begin(), rings.end(), [&](const Lever& ring) { return BeastSurvey::IsOverhead(ring, spot.mX, spot.mY) && std::find(spot.mPulled.begin(), spot.mPulled.end(), ring.mSwitch) == spot.mPulled.end(); });
+}
+
 static bool OnOneFloor(const Bot::NavInput& map, const BeastSurvey::Spot& a, const BeastSurvey::Spot& b)
 {
-    return std::any_of(map.mLines.begin(), map.mLines.end(), [&](const Bot::NavLine& line) { return IsUnder(line, a.mX, a.mY) && IsUnder(line, b.mX, b.mY); });
+    return std::any_of(map.mLines.begin(), map.mLines.end(), [&](const Bot::NavLine& line) { return BeastSurvey::IsUnder(line, a.mX, a.mY) && BeastSurvey::IsUnder(line, b.mX, b.mY); });
 }
 
 // It was seen to get no further than short of some place that way, on that floor and with the same rings pulled
@@ -161,10 +94,10 @@ bool BeastSurvey::Took(const Bot::NavInput& map, const Spot& spot)
     }
     const bool seen = std::any_of(mReached.begin(), mReached.end(), [&spot](const Reach& r) { return std::abs(r.mSpot.mX - spot.mX) <= kSame && std::abs(r.mSpot.mY - spot.mY) <= kSame && r.mSpot.mPulled == spot.mPulled; });
     // (it has walked this floor from another place on it, with the same rings pulled: where that leads is asked already, and so is every place a walk stops at. What it does with a key
-    // there is a matter of the spot; where a step or a hop along the floor puts it down is none to go on from)
+    // there is a matter of the spot; where a step or a hop along the floor puts it down is none to go on from, but near a ring)
     const bool walked = std::any_of(mReached.begin(), mReached.end(), [&](const Reach& r) { return r.mSpot.mPulled == spot.mPulled && OnOneFloor(map, r.mSpot, spot); });
     const bool byAKey = !legs.empty() && legs.back().mTo < 0;
-    if (spot.mCame && !seen && !(walked && byAKey) && mReached.size() < kSpots)
+    if (spot.mCame && !seen && !(walked && byAKey && !IsNearARing(mRings, spot)) && mReached.size() < kSpots)
     {
         std::vector<Bot::NavErrand::Leg> next = LegsFrom(map, mRings, spot.mX, spot.mY);
         if (walked)
@@ -188,7 +121,7 @@ void BeastSurvey::LogLeg(const Bot::Answer& answer, AskPort& port) const
     const std::vector<Bot::NavErrand::Leg> legs = InHand();
     const bool passed = answer.mVerdict == Bot::Verdict::ePass;
     const std::string end = passed ? " it stands at " + std::to_string(mSpot->mX) + "," + std::to_string(mSpot->mY) + ", pulled " + std::to_string(mSpot->mPulled.size()) : answer.mStops.empty() ? std::string(" no answer") : " stop kind " + std::to_string(static_cast<s32>(answer.mStops[0].mKind)) + " " + answer.mStops[0].mFact + " frame " + std::to_string(answer.mStops[0].mFrame);
-    port.Log("[core] leg from " + std::to_string(from.mX) + "," + std::to_string(from.mY) + (legs.empty() ? " none" : legs.back().mTo >= 0 ? " to " + std::to_string(legs.back().mTo) : (legs.back().mTwice ? " twice keys " : " keys ") + std::to_string(legs.back().mKeys)) + ":" + end);
+    port.Log("[core] leg from " + std::to_string(from.mX) + "," + std::to_string(from.mY) + (legs.empty() ? " none" : TextOf(legs.back())) + ":" + end);
 }
 
 Bot::Ask BeastSurvey::AskOf(const View& view, AskPort& port) const
@@ -256,7 +189,7 @@ bool BeastSurvey::Step(const View& view, AskPort& port, bool mayBegin)
                 std::string legs;
                 for (const Bot::NavErrand::Leg& leg : errand.mLegs)
                 {
-                    legs += leg.mTo >= 0 ? " to " + std::to_string(leg.mTo) : (leg.mTwice ? " twice keys " : " keys ") + std::to_string(leg.mKeys);
+                    legs += TextOf(leg);
                 }
                 port.Log("[core] ring of switch " + std::to_string(errand.mSwitch) + ":" + legs);
             }

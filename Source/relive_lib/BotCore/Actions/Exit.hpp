@@ -32,6 +32,7 @@ public:
         return kRoughCost;
     }
     std::string Text() const override;
+    static bool LeftBy(const Bot::NavGraph& map, u32 exit, s32 level, s32 path); // in that path of that level now, he has left this one by that way out
     static void Find(const View& view, Offers& offers);
 
 private:

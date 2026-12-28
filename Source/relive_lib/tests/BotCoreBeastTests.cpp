@@ -56,8 +56,12 @@ TEST(BotCoreBeast, FromWhereItStandsItGoesUnderTheRingToTheWebAndToTheEnds)
     EXPECT_TRUE(WalksTo(legs, 512));
     EXPECT_FALSE(WalksTo(BotCore::BeastSurvey::LegsFrom(AFloorWithAWeb(), {RingAt(400, 420, 40)}, 300, 260), 400)); // (a ring under its floor)
     const auto keys = std::count_if(legs.begin(), legs.end(), [](const NavErrand::Leg& leg) { return leg.mTo < 0; });
-    EXPECT_EQ(keys, 6); // (five keys, and up twice)
+    EXPECT_EQ(keys, 10); // (five keys, up twice, and near a ring a tap to either side, once and twice)
     EXPECT_TRUE(std::all_of(legs.begin(), legs.end(), [](const NavErrand::Leg& leg) { return leg.mTo < 0 || leg.mLeft == (leg.mTo < 300); }));
+    const BotCore::Line tap = BotCore::BeastErrand::TheLeg(7, {Btn::eLeft, -1, true, false, true});
+    ASSERT_EQ(tap.size(), 2u);
+    EXPECT_EQ(tap[0].mBits, static_cast<u32>(Btn::eLeft));
+    EXPECT_EQ(tap[1].mBits, 0u); // (let go: one step)
 }
 
 // It is asked of the game leg by leg: a place it has stood in is not gone on from again, what turned the ring's switch is kept with all its legs
@@ -217,6 +221,46 @@ TEST(BotCoreBeast, OfTwoTheOneNearestTheRingIsCheaper)
     ASSERT_EQ(offers.All().size(), 2u);
     EXPECT_GT(offers.All()[0]->Cost(map), offers.All()[1]->Cost(map));
     EXPECT_LT(offers.All()[0]->Cost(map), offers.All()[1]->Cost(map) + 100);
+}
+
+// The ring hangs over a floor where he has a lock to slap (Mudomo's ninth vault, the lift's ring): the creature is run off that floor before it is let go, one way or the other, and only
+// then as it stands there. With nothing for him to do on it there is the one line
+TEST(BotCoreBeast, ItIsLedOffAFloorWhereHeHasSomethingToDo)
+{
+    NavGraph map;
+    map.Build(AFloorWithAWeb());
+    World world;
+    world.mBeastsAreTaken = true;
+    Entity beast = MakeEntity(EntityKind::eScrab, 7, 440, 220, 460, 260);
+    beast.mGuid = Guid::NewGuid();
+    Entity ring = MakeEntity(EntityKind::ePullRing, 30, 360, 130, 370, 140);
+    ring.mGuid = Guid::NewGuid();
+    ring.mSwitch = 40;
+    Entity lock = MakeEntity(EntityKind::eSpiritLock, 31, 540, 240, 564, 260);
+    lock.mGuid = Guid::NewGuid();
+    lock.mSwitch = 41;
+    AbeState abe;
+    abe.mValid = true;
+    abe.mOnGround = true;
+    abe.mMove = Move::eIdle;
+    abe.mPath = 1;
+    abe.mX = map.Nodes()[1].mX;
+    abe.mY = 260;
+    for (const bool wanted : {true, false})
+    {
+        world.mEntities = {beast, ring};
+        wanted ? world.mEntities.push_back(lock) : void();
+        const BotCore::View view(world, abe, map);
+        map.NoteErrands(7, BotCore::BeastErrand::SwitchesOf(view), {{7, 40, {{Btn::eUp, -1, false}}}});
+        BotCore::Offers offers;
+        BotCore::BeastErrand::Find(view, offers);
+        ASSERT_EQ(offers.All().size(), 1u);
+        const BotCore::Lines lines = offers.All()[0]->Do(view);
+        ASSERT_EQ(lines.size(), wanted ? 3u : 1u);
+        const auto runs = [](const BotCore::Line& line) { return std::count_if(line.begin(), line.end(), [](const BotCore::Step& step) { return (step.mBits & Btn::eRun) != 0; }); };
+        EXPECT_EQ(runs(lines[0]) > 0, wanted);
+        EXPECT_EQ(runs(lines.back()), 0);
+    }
 }
 
 // A Scrab stands under his ledge and sees him there (Mudanchee's sixth vault, the last lock): he takes it over, runs it to the far end of its floor and lets it go. The way with

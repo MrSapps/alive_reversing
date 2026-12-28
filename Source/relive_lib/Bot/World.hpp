@@ -783,6 +783,9 @@ struct World final
     bool mBeastsAreTaken = false; // a chant takes a Scrab or a Paramite over (in Exoddus)
     // The doors that shut behind him for good (Exoddus' "close on exit", Door.cpp), by their TLVs
     std::vector<Guid> mShutForGood;
+    // The gates that are gone for good, by their TLVs: one that goes as it opens (Path_SlamDoor::mDelete) is open whatever its switch says after. The Mudomo trial's three under the ring,
+    // whose switches a trap door that shuts by itself sets back twenty frames later
+    std::vector<Guid> mGatesGone;
     // The switches that the spirits on their way out of broken locks will set (eSpiritLock)
     std::vector<s32> mSpiritsUnderWay;
     std::vector<GlukkonAt> mGlukkons;
@@ -994,10 +997,6 @@ struct World final
     s32 mRescued = 0;
     s32 mKilled = 0;
 
-    // The switches of gates that are taken away for good the first time they open (SlamDoor's delete flag), once
-    // seen at the value that opens them: counted as still at it whatever the switch does after. The Mudomo
-    // trial's three under the ring, whose switch a self-closing trap door sets back twenty frames later.
-    std::map<s32, s32> mGatesGone;
     // The Sligs a grenade is to be thrown at (Domain::GrenadeTargets) with no grenade to be had yet: their switch
     // (HazardSwitch) counts as on, so that their floors are floors like any other until there is one (Bot::Replan)
     std::set<s32> mNoGrenadeFor;
@@ -1087,11 +1086,6 @@ struct World final
     {
         if (!real)
         {
-            const auto gone = mGatesGone.find(id);
-            if (gone != mGatesGone.end())
-            {
-                return gone->second;
-            }
             if (mNoGrenadeFor.count(id) != 0)
             {
                 return 1;

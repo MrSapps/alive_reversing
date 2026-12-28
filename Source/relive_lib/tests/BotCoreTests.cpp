@@ -4382,13 +4382,14 @@ TEST(BotCoreRunner, ASwitchIsNotTurnedWhenItLeavesHimNoWayOn)
 }
 
 // The lines of a pull that is asked whole and passes, with every way on from there stopped at one frame by what kills him: how the asks after the first went
-static std::vector<Bot::Ask> PullsWhereEveryWayOnEndsAt(s32 frame, std::string& said)
+static std::vector<Bot::Ask> PullsWhereEveryWayOnEndsAt(s32 frame, std::string& said, const Bot::NavGraph& map = Bot::NavGraph(), BotCore::Cell at = 5, const BotCore::Facts& andMore = {})
 {
-    Bot::NavGraph map;
     const BotCore::Fact switched = BotCore::SwitchIs(5, 1);
+    BotCore::Facts changes = {switched};
+    changes.insert(changes.end(), andMore.begin(), andMore.end());
     LookingPort port(map);
     BotCore::Offers offers;
-    BotCore::Runner runner(port, offers, [&](const BotCore::View&, BotCore::Offers& o) { o.Add<FakeAction>("Pull", BotCore::Facts{}, BotCore::Facts{switched}, 4u); });
+    BotCore::Runner runner(port, offers, [&](const BotCore::View&, BotCore::Offers& o) { o.Add<FakeAction>("Pull", BotCore::Facts{}, changes, 4u); });
     runner.SetAfterwards([](const BotCore::View&) {
         return std::vector<BotCore::Runner::Wanted>{{BotCore::Rescued(7), [](const BotCore::View&, BotCore::Offers& o) { o.Add<FakeAction>("On", BotCore::Facts{}, BotCore::Facts{BotCore::Rescued(7)}, 2u); }}};
     });
@@ -4409,7 +4410,7 @@ static std::vector<Bot::Ask> PullsWhereEveryWayOnEndsAt(s32 frame, std::string& 
         }
     };
     BotCore::View view(map);
-    view.PretendAt(BotCore::Who::Abe(), 5);
+    view.PretendAt(BotCore::Who::Abe(), at);
     runner.Begin(view, {switched});
     BotCore::Turn turn = BotCore::Turn::eAsking;
     for (int i = 0; i < 60 && turn == BotCore::Turn::eAsking; i++)
@@ -4438,6 +4439,33 @@ TEST(BotCoreRunner, ASwitchAfterWhoseWatchHeIsAsGoodAsDeadIsAskedAgainWithoutThe
     const std::vector<Bot::Ask> late = PullsWhereEveryWayOnEndsAt(BotCore::Widen::Tail(), said);
     EXPECT_TRUE(std::none_of(late.begin(), late.end(), [](const Bot::Ask& ask) { return ask.mThenAtGoal; })) << said;
     EXPECT_NE(said.find("STRANDED"), std::string::npos) << said;
+}
+
+// The pull opens the trap door under him and whoever hunts below has him at every moment of every way on, however long that takes: it is asked once more as far as the moment his feet
+// touch, and the way on is looked for from there, not from where he stands
+TEST(BotCoreRunner, APullThatDropsHimAmongHuntersIsGoneOnFromAsHeLands)
+{
+    Bot::NavInput in;
+    in.mCamW = 1024;
+    in.mCamH = 480;
+    in.mLines = {Line(256, 100, 400, 100, 0), Line(450, 100, 624, 100, 0), Line(256, 200, 624, 200, 0)};
+    Bot::NavFeature door = Feature(Bot::FeatureKind::eTrapDoor, 400, 100, 450, 120);
+    door.mSwitch = 200;
+    door.mStartClosed = true;
+    in.mFeatures = {door};
+    Bot::NavGraph map;
+    map.Build(in);
+    const s32 on = map.NodeAt(425, 100, false);
+    ASSERT_GE(on, 0);
+    std::string said;
+    const std::vector<Bot::Ask> asks = PullsWhereEveryWayOnEndsAt(3 * BotCore::Widen::Tail(), said, map, on, {BotCore::SwitchIs(200, 1)});
+    const auto lands = std::find_if(asks.begin(), asks.end(), [](const Bot::Ask& ask) { return ask.mThenAtGoal; });
+    ASSERT_NE(lands, asks.end()) << said;
+    EXPECT_NE(lands, asks.begin());
+    EXPECT_TRUE(static_cast<bool>(asks.begin()->mComesDown));
+    EXPECT_FALSE(static_cast<bool>(lands->mComesDown));
+    EXPECT_EQ(lands->mSafeAfter, 0);
+    EXPECT_EQ(lands->mLine.size(), asks.begin()->mLine.size()); // (the line is the same: it ends as he is down)
 }
 
 // The lever can be pulled from two cells, and from the one he is in the pull is the end of him: a rock comes down there. The other side is tried before the lever is given up

@@ -29,6 +29,9 @@ public:
     bool TakeNews() { return std::exchange(mNews, false); }
     // (public for the unit tests) the legs worth a try from a place, and the taking of an answer: false when there is nothing left to ask
     static std::vector<Bot::NavErrand::Leg> LegsFrom(const Bot::NavInput& map, const std::vector<Lever>& rings, s32 x, s32 y);
+    static bool IsUnder(const Bot::NavLine& floor, s32 x, s32 y); // it is a floor, and that place stands on it
+    static bool IsOverhead(const Lever& ring, s32 x, s32 y);
+    static std::string TextOf(const Bot::NavErrand::Leg& leg);
     void Begin(const Bot::NavInput& map, u32 beast, const std::vector<Lever>& rings);
     bool Took(const Bot::NavInput& map, const Spot& spot);
     const std::vector<Bot::NavErrand>& Found() const { return mFound; }
