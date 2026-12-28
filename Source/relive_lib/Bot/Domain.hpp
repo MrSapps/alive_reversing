@@ -302,4 +302,7 @@ struct Domain final
     std::string Text() const;
 };
 
+// Whether the zone sets the spawner off (World/SligWays.cpp)
+bool ZoneSetsSpawner(const NavInput& in, const Entity& spawner);
+
 } // namespace Bot

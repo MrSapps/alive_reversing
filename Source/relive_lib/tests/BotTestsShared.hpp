@@ -3,7 +3,6 @@
 #include <iostream>
 #include <gtest/gtest.h>
 #include <cmath>
-#include "Bot/BeatWay.hpp"
 #include "data_conversion/relive_tlvs.hpp"
 
 using namespace Bot;

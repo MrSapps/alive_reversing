@@ -728,15 +728,6 @@ SET(relive_lib_src
     AutomationSpawn.cpp
     SpawnDump.hpp
     SpawnDump.cpp
-    Bot/Actions/Items/Disarm.hpp
-    Bot/World/DirectionalStandSpot.hpp
-    Bot/World/WorldView.hpp
-    Bot/Actions/Facts.hpp
-    Bot/Moves/Hurry.hpp
-    Bot/Actions/Sligs/FlierClock.hpp
-    Bot/Actions/TaskBase.hpp
-    Bot/Moves/GoTo.hpp
-    Bot/Planner/DomainHelpers.hpp
     Bot/Planner/EntityNames.cpp
     Bot/World/BuildNavInput.cpp
     Bot/World/Enemies/FlyingSlig.cpp
@@ -818,8 +809,6 @@ SET(relive_lib_src
     Bot/World/Read/TheMudokons.cpp
     Bot/World/Read/ThingsThatCanBeThrownOrFall.cpp
     Bot/World/Things.cpp
-    Bot/BeatWay.hpp
-    Bot/OpenPiece.hpp
     Bot/GameView.hpp
     Bot/Goap.hpp
     Bot/Goap.cpp
@@ -996,11 +985,7 @@ SET(relive_lib_src
     BotCore/Widen.cpp
     BotCore/ViewPlaces.cpp
     Bot/NavGraph.hpp
-    Bot/FartFlight.hpp
-    Bot/FollowBelow.hpp
     Bot/Pilot.hpp
-    Bot/ZWindow.hpp
-    Bot/ZCrossing.hpp
     Bot/BombCycle.hpp
     Bot/BombCycle.cpp
     Bot/FlierFlight.hpp
