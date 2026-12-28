@@ -25,6 +25,7 @@ public:
     static void Find(const View& view, Offers& offers); // each plate and zone that would set its switch to what it is not
     // What a step on it changes: its switch, what hangs on that, and what follows it
     static Facts ChangesOf(const Lever& step);
+    static Cell BesideIt(const View& view, const Lever& step, Cell on);
 
 private:
     std::vector<Cell> Cells(const View& view) const;

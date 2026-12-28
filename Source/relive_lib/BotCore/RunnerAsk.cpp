@@ -120,7 +120,7 @@ Bot::Ask Runner::MakeAsk(const View& view, const Action& action, s32 stage, std:
 {
     Bot::Ask ask;
     ask.mLine = AskLineOf(view, action, variant);
-    ask.mStarts = Widen::StartsOf(stage);
+    ask.mStarts = action.FindsItsMoment() ? Bot::Starts{0, 0, 1, 1} : Widen::StartsOf(stage);
     ask.mSafeAfter = action.TakesHisFloorAway(view) ? 0 : action.WaitsThere() ? Widen::Stay() : Widen::Tail();
     WatchHimDown(ask, view, action, variant);
     ask.mHorizon = kHorizonFrames;
@@ -244,6 +244,8 @@ void Runner::NoLine(const Action& action, const View& view)
     }
     mNoLine.erase(action.Text());
     mNoLine.insert({action.Text(), mAtCell});
+    mNoWayTo.erase(action.Text());
+    hisWay ? void(mNoWayTo.insert({action.Text(), {place, view.CellsOf(place)}})) : void();
     mAsk.Log("[core] no line for " + action.Text() + " from cell " + std::to_string(mAtCell) + " " + action.WhyNoLine(view));
     mCount.mNoLines++;
     mHavePlan = false;

@@ -1,6 +1,8 @@
 #include "BotTestsShared.hpp"
 #include "BotCore/Action.hpp"
 #include "BotCore/Exoddus/RideTo.hpp"
+#include "BotCore/Exoddus/SligTeleport.hpp"
+#include "BotCore/Exoddus/TeleportThere.hpp"
 #include "BotCore/Exoddus/TeleportTo.hpp"
 #include "BotCore/Exoddus/TrackSurvey.hpp"
 #include "BotCore/View.hpp"
@@ -305,15 +307,68 @@ TEST(BotCoreCar, ATeleportersLeverTakesHimToAPlaceHisFeetDoNotReach)
     const BotCore::View by(world, HeAt(map.Nodes()[static_cast<std::size_t>(stand)].mX, 260), map);
     by.SetNearer({{lands}});
     const BotCore::Lines lines = BotCore::TeleportTo(9, place).Do(by);
-    ASSERT_EQ(lines.size(), 2u);
+    ASSERT_EQ(lines.size(), 3u);
     EXPECT_EQ(lines[0].size(), 3u);
+    // (who is on that side may end him on every way on from there: then he goes there and stops, and what ended him is another matter; with nobody there it is no use)
+    BotCore::Offers nobody;
+    BotCore::TeleportThere::Find(by, nobody);
+    EXPECT_TRUE(nobody.All().empty());
+    BotCore::View hunted(world, HeAt(map.Nodes()[static_cast<std::size_t>(stand)].mX, 260), map);
+    BotCore::Hunter slog;
+    slog.mId = 4;
+    slog.mGuid = Guid::NewGuid();
+    slog.mCell = lands;
+    hunted.Add(slog);
+    BotCore::Offers there;
+    BotCore::TeleportThere::Find(hunted, there);
+    ASSERT_EQ(there.All().size(), 1u);
+    EXPECT_EQ(there.All()[0]->Changes(), BotCore::Facts{BotCore::Changed(BotCore::NumberOfGuid(slog.mGuid))});
+    ASSERT_EQ(there.All()[0]->Do(hunted).size(), 1u);
+    EXPECT_EQ(there.All()[0]->Do(hunted)[0].size(), 3u);
+    EXPECT_EQ(there.All()[0]->EndCell(hunted, 0), lands);
+    // (one that sleeps there is no hunter yet, and ends him all the same)
+    BotCore::View asleep(world, HeAt(map.Nodes()[static_cast<std::size_t>(stand)].mX, 260), map);
+    asleep.Add(BotCore::Sleeper{77, lands});
+    BotCore::Offers past;
+    BotCore::TeleportThere::Find(asleep, past);
+    ASSERT_EQ(past.All().size(), 1u);
+    EXPECT_EQ(past.All()[0]->Changes(), BotCore::Facts{BotCore::Changed(77)});
+    // (a Slig he may hold on the low floor, and a lever on the upper one: it goes by the teleporter too, pulls the lever in it and is there. One that is up there walks)
+    for (const bool low : {true, false})
+    {
+        World both = world;
+        Entity upper = MakeEntity(EntityKind::eLever, 11, map.Nodes()[static_cast<std::size_t>(lands)].mX - 20, 136, map.Nodes()[static_cast<std::size_t>(lands)].mX + 20, 160);
+        upper.mSwitch = 31;
+        both.mEntities.push_back(upper);
+        BotCore::View held(both, HeAt(300, 260), map);
+        BotCore::Sligger slig;
+        slig.mId = 4000;
+        slig.mDrivable = true;
+        slig.mFloorCell = low ? map.NodeAt(425, 260, false) : lands;
+        ASSERT_GE(slig.mFloorCell, 0);
+        held.Add(slig);
+        held.Refresh();
+        BotCore::Offers over;
+        BotCore::SligTeleport::Find(held, over);
+        const auto up = std::find_if(over.All().begin(), over.All().end(), [](const auto& offer) { return offer->Text() == "Slig teleports by lever#9 to place 2#11"; });
+        EXPECT_EQ(up != over.All().end(), low);
+        if (low)
+        {
+            EXPECT_EQ((*up)->Needs(), BotCore::Facts{BotCore::Holds(4000)});
+            held.PretendAt(BotCore::Who::Slig(4000), slig.mFloorCell);
+            const BotCore::Lines sent = (*up)->Do(held);
+            ASSERT_FALSE(sent.empty());
+            const auto presses = std::count_if(sent[0].begin(), sent[0].end(), [](const BotCore::Step& step) { return step.mKind == BotCore::Step::Kind::ePress; });
+            EXPECT_EQ(presses, 1);
+        }
+    }
     // (the lever's other side is outside the teleporter: he walks into it first, in the same line)
     const BotCore::Cell outside = far.Levers()[0].mStands.back().mCell;
     ASSERT_EQ(BotCore::TeleportTo::Lands(far, far.Levers()[0], outside), -1);
     const BotCore::View beside(world, HeAt(map.Nodes()[static_cast<std::size_t>(outside)].mX, 260), map);
     beside.SetNearer({{lands}});
     const BotCore::Lines walked = BotCore::TeleportTo(9, place).Do(beside);
-    ASSERT_EQ(walked.size(), 2u);
+    ASSERT_EQ(walked.size(), 3u);
     ASSERT_EQ(walked[0].size(), 4u);
     EXPECT_EQ(walked[0][0].mKind, BotCore::Step::Kind::eMoveTo);
     EXPECT_EQ(walked[0][0].mCell, stand);

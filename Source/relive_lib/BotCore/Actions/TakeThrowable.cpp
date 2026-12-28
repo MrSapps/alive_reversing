@@ -86,7 +86,7 @@ Facts TakeThrowable::Changes() const
 
 std::string TakeThrowable::Text() const
 {
-    return mGiver.mLies ? "Pick up what lies there" : std::string("Take what ") + (mGiver.mSack ? "sack#" : "machine#") + std::to_string(mGiver.mId) + " gives";
+    return mGiver.mLies ? mGiver.mAt >= 0 ? "Pick up what lies there" : "Pick up what falls there" : std::string("Take what ") + (mGiver.mSack ? "sack#" : "machine#") + std::to_string(mGiver.mId) + " gives";
 }
 
 void TakeThrowable::Find(const View& view, Offers& offers)

@@ -73,6 +73,8 @@ public:
     {
         return false;
     }
+    // Its line waits in itself for the moment it is about, each variant for another: it is asked from one start only
+    virtual bool FindsItsMoment() const { return false; }
     // How far a no of all its variants goes: from elsewhere it may do
     enum class Tried : u8
     {

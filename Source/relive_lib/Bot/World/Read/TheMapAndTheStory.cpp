@@ -84,12 +84,27 @@ void GameView::ReadWhoThePadDrivesAndWhatWasSaid(Reading& reading)
     }
 }
 
+// The game has a living object of that TLV
+static bool IsThere(const Guid& tlv)
+{
+    for (s32 i = 0; i < gBaseAliveGameObjects->Size(); i++)
+    {
+        const BaseAliveGameObject* pObj = gBaseAliveGameObjects->ItemAt(i);
+        if (pObj && !pObj->GetDead() && pObj->VTlvId() == tlv)
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
 // Whether this is the game's last path, how often a Scrab turns, which doors are shut for good, and the FeeCo Depot's
 // walls as the story will leave them.
 void GameView::ReadWhatTheStoryHasDoneToTheDoorsAndWalls(Reading& reading)
 {
     World& world = reading.mWorld;
     world.mShutForGood.clear();
+    world.mGatesGone.clear();
     if (!world.mPath || GetGameType() != GameType::eAe)
     {
         return;
@@ -102,6 +117,11 @@ void GameView::ReadWhatTheStoryHasDoneToTheDoorsAndWalls(Reading& reading)
             if (tlv.mTlvType == ReliveTypes::eDoor && static_cast<const relive::Path_Door&>(tlv).mCloseOnExit && tlv.mTlvSpecificMeaning)
             {
                 world.mShutForGood.push_back(tlv.mId);
+            }
+            // (the game made it and has no object of it any more, and no other of its kind leaves its TLV marked so)
+            if (tlv.mTlvType == ReliveTypes::eSlamDoor && static_cast<const relive::Path_SlamDoor&>(tlv).mDelete && tlv.mTlvFlags.Get(relive::TlvFlags::eBit1_Created) && !IsThere(tlv.mId))
+            {
+                world.mGatesGone.push_back(tlv.mId);
             }
         }
     }

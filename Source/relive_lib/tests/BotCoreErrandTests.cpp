@@ -233,6 +233,39 @@ TEST(BotCoreErrands, ALeverAmongSlogsIsPulledWhileOneOfThemEats)
     EXPECT_EQ(dash.EndCell(view, 0), view.CellOf(BotCore::Who::Abe()));
 }
 
+// A trap door hangs on the lever: on through it comes before back to where he was, for it may shut by itself, and there are no more bones then. He runs over the floor before it and
+// through it in one, with no stop at its edge. And a way out on the Slogs' own floor is run to while one of them eats: he is gone before they are done (FeeCo's path 9)
+TEST(BotCoreErrands, WhileOneOfThemEatsHeRunsThroughTheTrapDoorOrOut)
+{
+    NavInput in = LedgeWithAHoist();
+    NavFeature trap = Feature(FeatureKind::eTrapDoor, 250, 160, 300, 180);
+    trap.mSwitch = 181;
+    in.mFeatures.push_back(trap);
+    NavFeature out = Feature(FeatureKind::eDoor, 580, 236, 604, 260);
+    out.mDestLevel = 2;
+    out.mDestPath = 5;
+    in.mFeatures.push_back(out);
+    NavGraph map;
+    map.Build(in);
+    ASSERT_EQ(map.Exits().size(), 1u);
+    BotCore::View view(map);
+    SlogAtALever(map, view, 2);
+    BotCore::Offers offers;
+    BotCore::FedDash::Find(view, offers);
+    std::vector<std::string> texts;
+    s32 through = 0;
+    s32 back = 0;
+    for (const auto& offer : offers.All())
+    {
+        texts.push_back(offer->Text());
+        through = offer->Text() == "Feed Slog#8000 and pull lever#15004 and run in" ? offer->Cost(map) : through;
+        back = offer->Text() == "Feed Slog#8000 and pull lever#15004 and back" ? offer->Cost(map) : back;
+    }
+    EXPECT_NE(std::find(texts.begin(), texts.end(), "Feed Slog#8000 and run to place 3#0"), texts.end());
+    EXPECT_GT(through, 0);
+    EXPECT_LT(through, back);
+}
+
 // With no way up again there is no line that comes back; with no bone there is none at all, and the plan fetches bones first
 TEST(BotCoreErrands, WithNoWayBackTheLeverIsNoDash)
 {
@@ -275,6 +308,41 @@ TEST(BotCoreErrands, TheNextBoneIsThrownAsTheLastHasComeDown)
 // ---- Plates and zones ----
 
 // A zone of Exoddus is a thing of the path, unless it calls the alarm; Oddysee's are none. In the view it is a step, with what a timer turns after it
+// A low stretch right before a gap: in Exoddus he can not jump out of a roll, so the jump's own step rolls on its way and comes up into the run at the take-off, with no stop. In
+// Oddysee the roll is a step of its own and runs out into the jump
+TEST(BotCoreErrands, ARunJumpsAfterARollWithNoStop)
+{
+    NavInput in;
+    in.mLines.push_back(Line(250, 160, 610, 160, 0));
+    for (const bool even : {false, true})
+    {
+        NavGraph map;
+        map.Build(in);
+        const BotCore::Cell first = map.NodeAt(275, 160, false);
+        const s32 rolled = even ? 4 : 5; // (cells from the one the roll is run up to as far as the take-off)
+        std::vector<NavEdge> edges(3);
+        edges[0].mKind = EdgeKind::eWalk;
+        edges[0].mFrom = first;
+        edges[0].mTo = first + 3;
+        edges[1].mKind = EdgeKind::eRoll;
+        edges[1].mFrom = first + 3;
+        edges[1].mTo = first + 2 + rolled;
+        edges[2].mKind = EdgeKind::eRunJump;
+        edges[2].mFrom = first + 2 + rolled;
+        edges[2].mTo = first + 5 + rolled;
+        edges[2].mX = map.Nodes()[static_cast<std::size_t>(first + 3 + rolled)].mX;
+        const_cast<std::vector<NavEdge>&>(map.Edges()) = edges; // (the test's own map: only the three)
+        for (const GameType type : {GameType::eAe, GameType::eAo})
+        {
+            const ErrandGame game(type);
+            const BotCore::Line line = BotCore::WayLine(map, {0, 1, 2}, Gait::eRun);
+            ASSERT_EQ(line.size(), type == GameType::eAe ? 1u : 2u);
+            EXPECT_EQ(line.back().mKind, BotCore::Step::Kind::eEdge);
+            EXPECT_EQ(line.back().mRunUp, type == GameType::eAo ? -1 : even ? first + 2 : first + 3); // (it begins a cell before that one, and goes two at a time)
+        }
+    }
+}
+
 TEST(BotCoreErrands, AZoneIsSomethingToStepInto)
 {
     relive::Path_InvisibleSwitch zoneTlv;

@@ -1,4 +1,5 @@
 #include "GamePort.hpp"
+#include "Actions/Exit.hpp"
 #include "SligBody.hpp"
 #include "Ride.hpp"
 #include "View.hpp"
@@ -75,11 +76,7 @@ std::function<bool()> GamePort::Live(const Fact& fact)
         const Bot::AbeState& abe = Abe();
         if (KindOf(fact) == FactKind::eLeft)
         {
-            const Bot::NavExit& exit = mNav->Exits()[IdOf(fact)];
-            const Bot::NavFeature& way = mNav->Input().mFeatures[static_cast<std::size_t>(exit.mFeature)];
-            const auto isIn = [&abe](s32 level, s32 path) { return abe.mPath == path && (level < 0 || static_cast<s32>(abe.mLevel) == level); };
-            const bool left = abe.mValid && (isIn(way.mDestLevel, way.mDestPath) || isIn(way.mOnDestLevel, way.mOnDestPath)); // (a well leads elsewhere with its switch on)
-            return left == (fact.mValue != 0);
+            return (abe.mValid && Exit::LeftBy(*mNav, IdOf(fact), abe.mLevel, abe.mPath)) == (fact.mValue != 0);
         }
         Read();
         return View::Live(*mWorld, abe, *mNav, fact);

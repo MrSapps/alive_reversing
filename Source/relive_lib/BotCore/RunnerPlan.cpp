@@ -176,7 +176,9 @@ void Runner::MakePlan(const View& view, bool spendsTheLast)
     mAtCell = view.CellOf(Who::Abe());
     for (const auto& no : mNoLine)
     {
-        if (no.second == mAtCell)
+        // (what fell has come to lie elsewhere: it is another place now, whatever its name)
+        const auto way = mNoWayTo.find(no.first);
+        if (no.second == mAtCell && (way == mNoWayTo.end() || view.CellsOf(way->second.first) == way->second.second))
         {
             mOffers.Drop(no.first);
         }
@@ -240,7 +242,7 @@ void Runner::BeginStep()
     mAlikeHits.clear();
     mHits.clear();
     mNoWayOnAsked = false;
-    mEndsBeforeTheWait = mGoesOnWithoutAStay = false;
+    mEndsBeforeTheWait = mGoesOnWithoutAStay = mLandsRunning = false;
     mNearest.clear();
     mCloseUp = -1;
     mAsk.OnlyLooks() ? void() : mJumped.clear();

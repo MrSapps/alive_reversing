@@ -47,7 +47,7 @@ Lines TeleportTo::Do(const View& view) const
             {
                 continue;
             }
-            for (const Bot::Gait gait : {Bot::Gait::eRun, Bot::Gait::eWalk})
+            for (const Bot::Gait gait : {Bot::Gait::eRun, Bot::Gait::eWalk, Bot::Gait::eSneak}) // (past a Slog that sleeps there he sneaks)
             {
                 Line line = onFoot(here, stands[i].mCell, gait);
                 line.insert(line.end(), {Step::Face(stands[i].mFaceLeft), Step::Press(Bot::Btn::eAction), Step::Until(At(Who::Abe(), lands))});

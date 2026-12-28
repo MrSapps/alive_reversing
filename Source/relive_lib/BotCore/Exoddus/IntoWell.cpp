@@ -6,7 +6,7 @@
 namespace BotCore {
 
 static const std::size_t kCellsOfTheRun = 8; // search: in a shorter one he is not at his pace yet where the keys are to be let go, or comes out of a roll beyond it: it is walked at its end
-static const s32 kSlide2 = 7;                // search: twice the cells before the well at which the keys of the run are let go (they are read every second cell, and the slide is two cells long)
+static const s32 kSlide2 = 5;                // search: twice the cells before the well at which the keys of the run are let go. They are read every second cell and the slide is two cells long: read two cells before the well it ends in it, one cell before it goes over it, and three would leave him a cell short
 
 bool IntoWell::FromARun(const Bot::NavGraph& map, const std::vector<s32>& edges, std::size_t well)
 {

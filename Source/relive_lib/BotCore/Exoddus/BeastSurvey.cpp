@@ -1,73 +1,16 @@
 #include "BeastSurvey.hpp"
 #include "BeastErrand.hpp"
 #include "../../Bot/World/GameSide.hpp"
-#include "../../Collisions.hpp"
 #include <algorithm>
 #include <cstdlib>
 
 namespace BotCore {
 
 static const s32 kLevel = 12;             // search: a line this near under its feet is its floor
-static const s32 kRingOver = 260;         // search: how far over the floor a ring may hang that it is walked under
-static const s32 kStepsOn = 2;            // search: the cells it may walk on for once the key is let go
-static const s32 kWebNear = 750;          // search: a web this far off is walked to
-static const std::size_t kSpots = 60;     // search: a bound on the places of one survey
-static const s32 kAsksAtMost = 400;       // search: a bound on its questions
+static const std::size_t kSpots = 120;    // search: a bound on the places of one survey
+static const s32 kAsksAtMost = 1000;      // search: a bound on its questions
+static const s32 kTimesNotTaken = 3;      // search: so often it is asked again when the chant did not take it
 static const s32 kSame = 6;               // search: two places nearer than this are one
-static const u32 kKeys[] = {Bot::Btn::eUp, Bot::Btn::eDown, Bot::Btn::eHop, Bot::Btn::eLeft, Bot::Btn::eRight};
-
-static bool Same(const Bot::NavErrand::Leg& a, const Bot::NavErrand::Leg& b)
-{
-    return a.mKeys == b.mKeys && a.mTo == b.mTo && a.mLeft == b.mLeft && a.mTwice == b.mTwice;
-}
-
-std::vector<Bot::NavErrand::Leg> BeastSurvey::LegsFrom(const Bot::NavInput& map, const std::vector<Lever>& rings, s32 x, s32 y)
-{
-    std::vector<Bot::NavErrand::Leg> legs;
-    const auto walkTo = [&](s32 to) {
-        const Bot::NavErrand::Leg leg = {0, to, to < x, false};
-        if (std::abs(to - x) > kSame && to >= 0 && std::none_of(legs.begin(), legs.end(), [&leg](const auto& l) { return Same(l, leg); }))
-        {
-            legs.push_back(leg);
-        }
-    };
-    for (const Lever& ring : rings)
-    {
-        // (let go, it walks on to the end of its step or two: how many it needs the game says)
-        for (s32 before = 0; ring.mY < y && y - ring.mY <= kRingOver && before <= kStepsOn; before++)
-        {
-            walkTo(ring.mX < x ? ring.mX + before * Bot::NavGraph::GridStep(false) : ring.mX - before * Bot::NavGraph::GridStep(false));
-        }
-    }
-    for (const Bot::NavFeature& web : map.mFeatures)
-    {
-        const s32 at = (web.mX1 + web.mX2) / 2;
-        const s32 step = Bot::NavGraph::GridStep(web.mHalf);
-        if (web.mKind == Bot::FeatureKind::eWeb && std::abs(at - x) <= kWebNear && web.mY2 >= y - kLevel)
-        {
-            walkTo(at); // (under it to jump up, or a step before it to take hold of it from a floor beside it)
-            walkTo(at < x ? at + step : at - step);
-        }
-    }
-    for (const Bot::NavLine& line : map.mLines)
-    {
-        const bool floor = line.mType == static_cast<s32>(eLineTypes::eFloor_0) || line.mType == static_cast<s32>(eLineTypes::eBackgroundFloor_4);
-        const s32 left = std::min(line.mX1, line.mX2);
-        const s32 right = std::max(line.mX1, line.mX2);
-        if (floor && std::abs(line.mY1 - y) <= kLevel && x >= left && x <= right)
-        {
-            const s32 step = Bot::NavGraph::GridStep(line.mType == static_cast<s32>(eLineTypes::eBackgroundFloor_4)) / 2;
-            walkTo(left + step);
-            walkTo(right - step);
-        }
-    }
-    for (const u32 keys : kKeys)
-    {
-        legs.push_back({keys, -1, false});
-    }
-    legs.push_back({Bot::Btn::eUp, -1, false, true});
-    return legs;
-}
 
 void BeastSurvey::Begin(const Bot::NavInput&, u32 beast, const std::vector<Lever>& rings)
 {
@@ -77,6 +20,7 @@ void BeastSurvey::Begin(const Bot::NavInput&, u32 beast, const std::vector<Lever
     mAt = 0;
     mLeg = 0;
     mAsked = 0;
+    mEnds.clear();
     mFound.clear();
 }
 
@@ -88,6 +32,41 @@ std::vector<Bot::NavErrand::Leg> BeastSurvey::InHand() const
         legs.push_back(mReached[mAt].mNext[mLeg]);
     }
     return legs;
+}
+
+static bool IsNearARing(const std::vector<Lever>& rings, const BeastSurvey::Spot& spot)
+{
+    return std::any_of(rings.begin(), rings.end(), [&](const Lever& ring) { return BeastSurvey::IsOverhead(ring, spot.mX, spot.mY) && std::find(spot.mPulled.begin(), spot.mPulled.end(), ring.mSwitch) == spot.mPulled.end(); });
+}
+
+static bool OnOneFloor(const Bot::NavInput& map, const BeastSurvey::Spot& a, const BeastSurvey::Spot& b)
+{
+    return std::any_of(map.mLines.begin(), map.mLines.end(), [&](const Bot::NavLine& line) { return BeastSurvey::IsUnder(line, a.mX, a.mY) && BeastSurvey::IsUnder(line, b.mX, b.mY); });
+}
+
+// It was seen to get no further than short of some place that way, on that floor and with the same rings pulled
+bool BeastSurvey::IsBeyondAnEnd(const Spot& from, const Bot::NavErrand::Leg& leg) const
+{
+    return leg.mTo >= 0 && std::any_of(mEnds.begin(), mEnds.end(), [&](const End& end) {
+               const s32 side = end.mLeft ? -1 : 1;
+               return end.mLeft == leg.mLeft && end.mPulled == from.mPulled && std::abs(end.mY - from.mY) <= kLevel && (leg.mTo - end.mShortOf) * side >= 0 && (end.mShortOf - from.mX) * side > 0;
+           });
+}
+
+// The next leg that may lead somewhere, of this place or of the ones after it
+void BeastSurvey::GoOn()
+{
+    for (++mLeg; mAt < mReached.size(); mLeg = 0, mAt++)
+    {
+        while (mLeg < mReached[mAt].mNext.size() && IsBeyondAnEnd(mReached[mAt].mSpot, mReached[mAt].mNext[mLeg]))
+        {
+            mLeg++;
+        }
+        if (mLeg < mReached[mAt].mNext.size())
+        {
+            return;
+        }
+    }
 }
 
 // (the first answer is to being taken over alone: where it stands then, and what it can do from there)
@@ -114,15 +93,24 @@ bool BeastSurvey::Took(const Bot::NavInput& map, const Spot& spot)
         }
     }
     const bool seen = std::any_of(mReached.begin(), mReached.end(), [&spot](const Reach& r) { return std::abs(r.mSpot.mX - spot.mX) <= kSame && std::abs(r.mSpot.mY - spot.mY) <= kSame && r.mSpot.mPulled == spot.mPulled; });
-    if (spot.mCame && !seen && mReached.size() < kSpots)
+    // (it has walked this floor from another place on it, with the same rings pulled: where that leads is asked already, and so is every place a walk stops at. What it does with a key
+    // there is a matter of the spot; where a step or a hop along the floor puts it down is none to go on from, but near a ring)
+    const bool walked = std::any_of(mReached.begin(), mReached.end(), [&](const Reach& r) { return r.mSpot.mPulled == spot.mPulled && OnOneFloor(map, r.mSpot, spot); });
+    const bool byAKey = !legs.empty() && legs.back().mTo < 0;
+    if (spot.mCame && !seen && !(walked && byAKey && !IsNearARing(mRings, spot)) && mReached.size() < kSpots)
     {
-        mReached.push_back({legs, LegsFrom(map, mRings, spot.mX, spot.mY), spot});
+        std::vector<Bot::NavErrand::Leg> next = LegsFrom(map, mRings, spot.mX, spot.mY);
+        if (walked)
+        {
+            next.erase(std::remove_if(next.begin(), next.end(), [](const Bot::NavErrand::Leg& leg) { return leg.mTo >= 0; }), next.end());
+        }
+        mReached.push_back({legs, next, spot});
     }
-    if (++mLeg >= mReached[mAt].mNext.size())
+    if (spot.mRanOut && !legs.empty() && legs.back().mTo >= 0)
     {
-        mLeg = 0;
-        mAt++;
+        mEnds.push_back({mReached[mAt].mSpot.mY, legs.back().mTo, legs.back().mLeft, mReached[mAt].mSpot.mPulled});
     }
+    GoOn();
     return mAt < mReached.size() && mFound.size() < mRings.size() && mAsked < kAsksAtMost;
 }
 
@@ -133,7 +121,7 @@ void BeastSurvey::LogLeg(const Bot::Answer& answer, AskPort& port) const
     const std::vector<Bot::NavErrand::Leg> legs = InHand();
     const bool passed = answer.mVerdict == Bot::Verdict::ePass;
     const std::string end = passed ? " it stands at " + std::to_string(mSpot->mX) + "," + std::to_string(mSpot->mY) + ", pulled " + std::to_string(mSpot->mPulled.size()) : answer.mStops.empty() ? std::string(" no answer") : " stop kind " + std::to_string(static_cast<s32>(answer.mStops[0].mKind)) + " " + answer.mStops[0].mFact + " frame " + std::to_string(answer.mStops[0].mFrame);
-    port.Log("[core] leg from " + std::to_string(from.mX) + "," + std::to_string(from.mY) + (legs.empty() ? " none" : legs.back().mTo >= 0 ? " to " + std::to_string(legs.back().mTo) : (legs.back().mTwice ? " twice keys " : " keys ") + std::to_string(legs.back().mKeys)) + ":" + end);
+    port.Log("[core] leg from " + std::to_string(from.mX) + "," + std::to_string(from.mY) + (legs.empty() ? " none" : TextOf(legs.back())) + ":" + end);
 }
 
 Bot::Ask BeastSurvey::AskOf(const View& view, AskPort& port) const
@@ -180,7 +168,15 @@ bool BeastSurvey::Step(const View& view, AskPort& port, bool mayBegin)
         }
         mTicket = 0;
         LogLeg(*answer, port);
-        if (!Took(map, answer->mVerdict == Bot::Verdict::ePass ? *mSpot : Spot()))
+        // (not taken over: another was nearer to him, or it was off his screen. That says nothing of what it can do: it is asked again once it is wanted again)
+        if (mAsked == 0 && answer->mVerdict != Bot::Verdict::ePass && ++mNotTaken[mBeast] < kTimesNotTaken)
+        {
+            view.Map().WantErrands(0);
+            return false;
+        }
+        Spot failed;
+        failed.mRanOut = !answer->mStops.empty() && answer->mStops[0].mKind == Bot::StopKind::eFactNotTrue;
+        if (!Took(map, answer->mVerdict == Bot::Verdict::ePass ? *mSpot : failed))
         {
             view.Map().NoteErrands(mBeast, mSwitches, mFound);
             mNews = !mFound.empty();
@@ -193,7 +189,7 @@ bool BeastSurvey::Step(const View& view, AskPort& port, bool mayBegin)
                 std::string legs;
                 for (const Bot::NavErrand::Leg& leg : errand.mLegs)
                 {
-                    legs += leg.mTo >= 0 ? " to " + std::to_string(leg.mTo) : (leg.mTwice ? " twice keys " : " keys ") + std::to_string(leg.mKeys);
+                    legs += TextOf(leg);
                 }
                 port.Log("[core] ring of switch " + std::to_string(errand.mSwitch) + ":" + legs);
             }

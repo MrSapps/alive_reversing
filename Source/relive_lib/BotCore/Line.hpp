@@ -64,7 +64,7 @@ struct Step final
     std::shared_ptr<Bot::BodyStep> mDrive; // eDriven
     bool mKeen = false; // eMoveTo at a run: the keys are held while he lands or turns, and he comes out of that running
     bool mWalksIn = false; // eMoveTo by a roll: where it begins down climbs down a ledge, so he walks at the low ceiling before him, which ducks him
-    Cell mRunUp = -1;     // eMoveTo by a roll: he runs up to this cell and goes down into the roll there with no stop (-1: from a stand)
+    Cell mRunUp = -1;     // eMoveTo by a roll: he runs up to this cell and goes down into the roll there with no stop (-1: from a stand). eEdge, a running jump: he rolls from there to the take-off
 
     std::function<Bot::LineStep(const LiveFact&)> mMade; // eByItsPilot
 

@@ -11,6 +11,7 @@
 #include "Actions/KnockDown.hpp"
 #include "Actions/CallOff.hpp"
 #include "Actions/LeadOn.hpp"
+#include "Actions/LeapOver.hpp"
 #include "Actions/LeadApart.hpp"
 #include "Actions/Crush.hpp"
 #include "Actions/DrawOver.hpp"
@@ -22,6 +23,7 @@
 #include "Exoddus/SetItOn.hpp"
 #include "Exoddus/DrawOnPlate.hpp"
 #include "Exoddus/StepOn.hpp"
+#include "Exoddus/OverThePlate.hpp"
 #include "Exoddus/FedDash.hpp"
 #include "Exoddus/HangAside.hpp"
 #include "Exoddus/DropMud.hpp"
@@ -31,6 +33,8 @@
 #include "Exoddus/RideTo.hpp"
 #include "Exoddus/RunOut.hpp"
 #include "Exoddus/TeleportOn.hpp"
+#include "Exoddus/SligTeleport.hpp"
+#include "Exoddus/TeleportThere.hpp"
 #include "Exoddus/TeleportTo.hpp"
 #include "Exoddus/Fly.hpp"
 #include "Exoddus/LeaveFart.hpp"
@@ -151,8 +155,11 @@ static void FindInExoddus(const View& view, Offers& offers)
     HangAside::Find(view, offers);
     GoUnseen::Find(view, offers);
     RunOut::Find(view, offers);
+    OverThePlate::Find(view, offers);
     RideTo::Find(view, offers);
     TeleportTo::Find(view, offers);
+    TeleportThere::Find(view, offers);
+    SligTeleport::Find(view, offers);
     TeleportOn::Find(view, offers);
     Fly::Find(view, offers);
     LeaveFart::Find(view, offers);
@@ -177,6 +184,7 @@ void FindAll(const View& view, Offers& offers)
     CallOff::Find(view, offers);
     LeadOn::Find(view, offers);
     LeadApart::Find(view, offers);
+    LeapOver::Find(view, offers);
     KnockDown::Find(view, offers);
     Halt::Find(view, offers);
     WaitItOut::Find(view, offers);

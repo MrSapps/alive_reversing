@@ -43,9 +43,12 @@ Facts Runner::WishesOf(const View& view, const Action& action) const
     // (a Slig that does not know of him stays so: noticed by one is the game's answer, and a way that does not is looked for first)
     // (the Slig an action takes over is not: taking it ends its own calm, the game's Brain_Possessed)
     const u32 taken = action.TakesSlig() != 0 ? view.SligNumberOf(action.TakesSlig()) : 0;
+    const Never* need = NeedOf(action);
+    const auto stops = need ? mSeenAtStops.find(need->mAction) : mSeenAtStops.end();
+    const bool seen = stops != mSeenAtStops.end() && stops->second;
     for (const u32 slig : view.CalmSligs())
     {
-        if (!action.IsHeard() && (taken == 0 || slig != taken))
+        if (!action.IsHeard() && !seen && (taken == 0 || slig != taken))
         {
             keeps.push_back(Calm(slig));
         }
@@ -192,7 +195,9 @@ void Runner::GiveUpLine(const View& view, const Bot::Answer& answer)
             return;
         }
         NextVariant(0, variants);
-        GiveUpWidth(action, view, said);
+        // (what waits for its moment in the line itself has no other width)
+        const bool never = action.FindsItsMoment() && !GiveUpTheWishes(action, view, false) && !GiveUpTheWishes(action, view, true);
+        never ? SayNever(action, said, false) : action.FindsItsMoment() ? void() : GiveUpWidth(action, view, said);
     }
 }
 
@@ -209,6 +214,18 @@ static bool GoesToHisRide(const Action& action)
 {
     Place place;
     return action.Destination(place) && place.mKind == PlaceKind::eMount;
+}
+
+// An action could change what stopped it, and still something else comes first
+bool Runner::BeforeAnotherHelps(const Action& action, const View& view)
+{
+    if (mNoOtherLevel.count(action.Text()) != 0 || !HuntersHaveHimWhereHeStands(action, view, mStoppers) || !BarThisFloor(action, view, -1, true))
+    {
+        return false;
+    }
+    // (they do not follow him to another level: what he does here he does from there, if a cell of the place is on one, before anything is done about them)
+    std::for_each(mBarred.begin(), mBarred.end(), [&action](Bar& bar) { bar.mGuess = bar.mGuess || bar.mAction == action.Text(); });
+    return true;
 }
 
 // Every way and gait failed at one width: a wish goes, another way, a stop on it, another cell, the next width, or it is a never
@@ -243,10 +260,8 @@ void Runner::GiveUpWidth(const Action& action, const View& view, const Bot::Answ
     // The stoppers hang on something an action changes (the lever of a saw): that is cheaper than waiting for a gap in every width; once
     // (not for what is a matter of the moment: every moment is tried before another plan is)
     const bool early = mStage == kWidthsBeforeTheLever && !action.IsAMatterOfWhen() && !NewChangeableStoppers(action).empty();
-    if (early && mNoOtherLevel.count(action.Text()) == 0 && HuntersHaveHimWhereHeStands(action, view, mStoppers) && BarThisFloor(action, view, -1, true))
+    if (early && BeforeAnotherHelps(action, view))
     {
-        // (they do not follow him to another level: what he does here he does from there, if a cell of the place is on one, before anything is done about them)
-        std::for_each(mBarred.begin(), mBarred.end(), [&action](Bar& bar) { bar.mGuess = bar.mGuess || bar.mAction == action.Text(); });
         return;
     }
     // Two widths are enough to say no from this cell while other cells of the place are left (the full widths come when they are used up): when what
@@ -260,7 +275,7 @@ void Runner::GiveUpWidth(const Action& action, const View& view, const Bot::Answ
         return;
     }
     early ? NoteTried(action) : void();
-    if (!early && (GiveUpTheWishes(action, view, true) || TheFirstWayLater(action, view, kWidthsBeforeTheLever) || StopOnTheWay(action, view, answer) || LooksCloser()))
+    if (!early && (GiveUpTheWishes(action, view, true) || TheFirstWayLater(action, view, kWidthsBeforeTheLever) || StopOnTheWay(action, view, answer) || StopWhereHeIsSeen(action, view, answer) || LooksCloser()))
     {
         return;
     }

@@ -122,6 +122,12 @@ struct FloorMine final
     Guid mGuid; // its TLV's own id, by which a never names it
     Cell mCell = -1;
 };
+// A Slog that sleeps where they are kept by their noise (Exoddus): no hunter as long as he sneaks by
+struct Sleeper final
+{
+    u32 mStopKey = 0; // the number of its TLV's Guid: what a never names it by once it has woken
+    Cell mCell = -1;
+};
 // A kennel: it makes Slogs once its switch is on (the game's Slog spawner, while its screen is loaded), so many and no more
 struct Kennel final
 {

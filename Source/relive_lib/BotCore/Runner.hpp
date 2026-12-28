@@ -116,7 +116,7 @@ private:
     s32 NextMoment(s32 start);
     bool ThrowsBeforeHeTakes(const Action& action, const View& view, const Bot::Answer& then); bool BodyHasNoWayOn(const Action& action, const View& view, const Bot::Answer& then, bool harmed);
     void WayOnFailed(const Bot::Answer& then, const View& view, s32 start); bool DoesItOtherwise(const Action& action, const View& view);
-    bool SomebodyIsAfterHim() const; static void WithoutTheWait(Bot::Ask& ask, const Action& action); bool AsksFromTheMoment(const Action& action, const View& view); s32 OneWayEdge(const Action& action, const View& view); bool GoesAnotherWayFirst(const Action& action, const Bot::Answer& then, const View& view);
+    bool SomebodyIsAfterHim() const; static void WithoutTheWait(Bot::Ask& ask, const Action& action, const View& view); bool AsksFromTheMoment(const Action& action, const View& view); bool DropsHimRunning(const Action& action, const View& view); bool FirstWhoHadHim(const Action& action, const Bot::Answer& then, const View& view); s32 OneWayEdge(const Action& action, const View& view); bool GoesAnotherWayFirst(const Action& action, const Bot::Answer& then, const View& view);
     const Never* NeedOf(const Action& stop) const;
     static s32 CellsLeft(const Action& action, const View& view, const std::vector<Bot::Answer::Stop>& hits);
     static bool IsPast(const Never& need, const Action& action, const View& view, const std::vector<Bot::Answer::Stop>& hits);
@@ -159,7 +159,7 @@ private:
     std::vector<FailedLine> mFailedLines; // of this step of the plan
     void BeginStep();
     bool PutsItOff(const Action& action); // (RunnerLastResort.cpp)
-    bool TakesTheLastResort(const Action& action);
+    bool TakesTheLastResort(const Action& action); bool BeforeAnotherHelps(const Action& action, const View& view); bool StopWhereHeIsSeen(const Action& action, const View& view, const Bot::Answer& answer);
     void CheckBudget(const Bot::Answer& answer, const View& view);
     bool OnlyKeepsStopped() const;
     bool ViewIsWhole(const View& view);
@@ -246,7 +246,7 @@ private:
     std::vector<Bot::Answer::Stop> mAlikeHits; // one of each such ask
     std::vector<Bot::Answer::Stop> mHits;      // every try of this step that something of the game ended on the way
     std::map<std::string, s32> mStopsMade;     // an action -> how often its way was cut (StopOnTheWay)
-    std::map<std::string, s32> mNoStopAt;      // an action -> the cells of its way that were left where no stop was of use: another is looked for once a try gets farther
+    std::map<std::string, bool> mSeenAtStops; std::map<std::string, s32> mNoStopAt;      // an action -> the cells of its way that were left where no stop was of use: another is looked for once a try gets farther
     std::vector<DearEdge> mDearEdges;
     std::vector<Bar> mBarred;        // the cells the game said no from (BarThisCell)
     std::vector<std::pair<Place, Place>> mApart; // going into the first no way ended in the second, though they share cells (GiveUpTheWishes)
@@ -274,7 +274,7 @@ private:
     std::unique_ptr<WayOn> mWayOn; // the search for a way on from the end of the line under way (a switch is turned)
     FromAStop mFromStop; // the look at what comes after a stop, while its ask is out
     class Rounds* mRounds = nullptr; std::pair<u64, std::string> mRound; bool mOnlyAWish = false; bool mNoWayOnAsked = false;    // of this step: it was looked for, none was found and none is needed
-    bool mGoesOnWithoutAStay = false; bool mEndsBeforeTheWait = false; // (the first: AsksFromTheMoment) of this step: its line is asked without the wait at its end, and the way on from there is played on with it
+    bool mLandsRunning = false; bool mGoesOnWithoutAStay = false; bool mEndsBeforeTheWait = false; // (the first: AsksFromTheMoment) of this step: its line is asked without the wait at its end, and the way on from there is played on with it
     std::set<std::pair<std::string, Cell>> mSafeEnds; // (an action, a cell it is asked from): he comes to no harm there, so the line to it is played without asking first
     Who mChainWho;
     std::string mProven; // the next action, seen to pass from the end of the line that is played, and the start it passed at
@@ -293,7 +293,7 @@ private:
     s32 mStandsFor = 0; // frames he stands and nothing is asked: what was asked about ends by itself then
     Cell mAtCell = -1;
     Fact mFirstWait; // of the line asked last: the first fact it waits for that did not hold then (key 0: none)
-    std::multimap<std::string, Cell> mNoLine; // action text -> the cell he stood in when it had no line (the last), or where it began and ended to no use (each)
+    std::map<std::string, std::pair<Place, std::vector<Cell>>> mNoWayTo; std::multimap<std::string, Cell> mNoLine; // action text -> the cell he stood in when it had no line (the last), or where it began and ended to no use (each)
 };
 
 } // namespace BotCore

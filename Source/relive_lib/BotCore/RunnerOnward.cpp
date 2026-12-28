@@ -45,7 +45,9 @@ std::unique_ptr<WayOn> Runner::WayOnFromHere(bool playedOn, bool whenHunted)
     mPlaysAll = mPlaysAll || (playedOn && mChainAction);
     const Action* done = mChainAction ? mChainAction : mAt < mPlan.mSteps.size() ? mOffers.All()[static_cast<std::size_t>(mPlan.mSteps[mAt])].get() : nullptr;
     const std::string also = done ? done->DoesAlso() : std::string();
-    return std::make_unique<WayOn>(mAsk, wanted, *this, also.empty() ? std::vector<std::string>{done ? done->Text() : InHand()} : std::vector<std::string>{done->Text(), also}, playedOn, over, mGoesOnWithoutAStay ? 1 : WayOn::kLastLinkThatGoesOn);
+    auto on = std::make_unique<WayOn>(mAsk, wanted, *this, also.empty() ? std::vector<std::string>{done ? done->Text() : InHand()} : std::vector<std::string>{done->Text(), also}, playedOn, over, !mGoesOnWithoutAStay ? WayOn::kLastLinkThatGoesOn : mChainAction ? 2 : 1);
+    on->SetKeen(mLandsRunning);
+    return on;
 }
 
 // The next action of the plan, when it has one way: asked from the cell the line ends in
@@ -89,10 +91,11 @@ std::shared_ptr<Bot::Ask> Runner::NextOfThePlan(const View& view, const Action& 
         // (a switch is for good, and so is a body that letting go loses: any way on from it is the next link of the chain, asked before he sets out for it)
         then.mThenAtGoal = true;
         // (it is a matter of the moment: what was seen to pass is played to the end of it, two frames later it may not)
-        mPlaysAll = mMoments > 0;
+        mPlaysAll = mMoments > 0 || mLandsRunning;
         const bool stays = next.EndCell(there, 0) == end; // (where the line left him: the pull is played on with it, at the moment the way on was seen from)
         then.mPlayOn = mPlaysAll || stays;
         then.mMakeThen = WayOnFromTheEnd(true, mPlaysAll, stays);
+        mLandsRunning ? WithoutTheWait(then, next, there) : void();
     }
     return std::make_shared<Bot::Ask>(std::move(then));
 }
@@ -122,7 +125,7 @@ void Runner::Put(const View& view, const Action& action)
     if (mEndsBeforeTheWait)
     {
         // (the wait at the line's end was the end of him: the line ends before it, and the way on is asked from that very moment and played on with it)
-        WithoutTheWait(ask, action);
+        WithoutTheWait(ask, action, view);
         ask.mThenAtGoal = true;
         ask.mOnlyWithThen = !mNoWayOnAsked;
         ask.mMakeThen = mNoWayOnAsked ? nullptr : WayOnFromTheEnd(true, true);
@@ -151,6 +154,19 @@ bool Runner::DoesItOtherwise(const Action& action, const View& view)
     return true;
 }
 
+// First what can be done about who had him there, a piece of meat for one that eats: he brings it along. Once: it is let go when it leaves no plan
+bool Runner::FirstWhoHadHim(const Action& action, const Bot::Answer& then, const View& view)
+{
+    NoteStoppers(then, view);
+    const bool any = !NewChangeableStoppers(action).empty();
+    if (any)
+    {
+        NoteTried(action);
+        SayNever(action, then, true);
+    }
+    return any;
+}
+
 // The switch is not turned when what comes after harms him at every start of every way; when he only has no plan there, it is
 void Runner::WayOnFailed(const Bot::Answer& then, const View& view, s32 start)
 {
@@ -170,16 +186,9 @@ void Runner::WayOnFailed(const Bot::Answer& then, const View& view, s32 start)
         mAsk.Log("[core] after " + action.Text() + " every way on is the end of him: begun later, after " + std::to_string(mLater));
         return;
     }
-    if (harmed && mChainAction)
+    if (harmed && mChainAction && (DropsHimRunning(action, view) || FirstWhoHadHim(action, then, view)))
     {
-        // (first what can be done about who had him there, a piece of meat for one that eats: he brings it along. Once: it is let go when it leaves no plan)
-        NoteStoppers(then, view);
-        if (!NewChangeableStoppers(action).empty())
-        {
-            NoteTried(action);
-            SayNever(action, then, true);
-            return;
-        }
+        return;
     }
     const Cell here = view.CellOf(Who::Abe());
     if (harmed && mChainAction && mChainWho == Who::Abe() && (view.WalkFrames(mChainCell, here) >= 0 || !view.ThingsBefore(mChainCell, {here}).empty()))

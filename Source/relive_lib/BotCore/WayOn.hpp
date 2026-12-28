@@ -20,6 +20,7 @@ public:
     // The next question, from the answer to the last one (null: the first). Null: there is nothing more to ask
     std::shared_ptr<Bot::Ask> Next(const Bot::Answer* answer);
     static bool AHunterIsWithHim(const View& now);
+    void SetKeen(bool keen) { mKeen = keen; } // he has just come down: a run is begun as he lands (Bot::Prim::mKeen)
     // He or the body he drives came to harm in a try: he is in danger there, not only without a plan
     bool Harmed() const { return mHarmed; }
     // The frame, from the world it looks from, that no try of any way came past (-1: nothing was asked)
@@ -49,6 +50,7 @@ private:
     std::vector<std::unique_ptr<Runner>> mRunners; // one for each goal looked at
     Runner* mRunner = nullptr;                     // the last of them, while it asks
     bool mPlayedOn;
+    bool mKeen = false;
     s32 mLink;
     Asked mLast;
     std::vector<Asked> mCantStay;    // got him where he was to go, and he could not stay there

@@ -196,6 +196,7 @@ Cell HunterAt(const Bot::World& world, const Bot::NavGraph& map, u32 id)
 
 void View::NoteHunters(const Bot::World& world)
 {
+    NoteSleepers(world);
     for (const Bot::Entity& e : world.mEntities)
     {
         if (e.mKind == Bot::EntityKind::eMine && !e.mGone)

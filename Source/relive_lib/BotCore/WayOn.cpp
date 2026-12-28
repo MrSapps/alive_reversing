@@ -169,6 +169,10 @@ std::shared_ptr<Bot::Ask> WayOn::Next(const Bot::Answer* answer)
                     mSaid = by;
                     mPort->Say("[core] a way on from there: " + by);
                 }
+                if (mKeen && !ask->mLine.empty() && ask->mLine[0].mPrim.mKind == Bot::Prim::Kind::eMoveTo)
+                {
+                    ask->mLine[0].mPrim.mKeen = true;
+                }
                 mLine = ask->mLine;
                 mLast = {ask, mRunner->InHand()};
                 return ask;

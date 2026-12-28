@@ -21,10 +21,12 @@ static s32 WaitsAtItsEnd(const Action& action, const std::vector<Bot::LineStep>&
     return EndsInAWait(line) ? std::max(1, static_cast<s32>(comes - line.rbegin())) : 0;
 }
 
-// The line ends before those waits, and what comes next is asked from that very moment
-void Runner::WithoutTheWait(Bot::Ask& ask, const Action& action)
+// The line ends before those waits, and what comes next is asked from that very moment. One that opens the trap door under him ends as his feet touch the floor below
+void Runner::WithoutTheWait(Bot::Ask& ask, const Action& action, const View& view)
 {
-    ask.mLine.resize(ask.mLine.size() - static_cast<std::size_t>(WaitsAtItsEnd(action, ask.mLine)));
+    const bool falls = action.TakesHisFloorAway(view);
+    ask.mLine.resize(ask.mLine.size() - (falls ? 0u : static_cast<std::size_t>(WaitsAtItsEnd(action, ask.mLine))));
+    ask.mComesDown = nullptr;
     ask.mSafeAfter = 0;
 }
 
@@ -40,19 +42,39 @@ bool Runner::DiedInTheLastWait(const Action& action, const Bot::Answer& answer, 
 
 // Nothing passes after the switch at any moment, and he lives through the turns after it he is watched for only to be as good as dead at the end of them: whatever he does from there,
 // he is dead sooner than those turns were long. They were his to go in: the switch is asked again without them, and the way on is looked for from the very moment it is turned, also
-// past the end of a step he can not stay at. So too where the turns were his end by themselves. Once, and for the step in hand only: whatever passes without this comes first
+// past the end of a step he can not stay at. So too where the turns were his end by themselves, and where it drops him among them: the turns until he stands were theirs. Once, and for
+// the step in hand only: whatever passes without this comes first
 bool Runner::AsksFromTheMoment(const Action& action, const View& view)
 {
     const s32 watched = action.TakesHisFloorAway(view) ? 0 : Widen::Tail();
-    const bool asGoodAsDead = mWayOn->LastEnd() >= 0 && mWayOn->LastEnd() < watched;
+    const bool falls = action.TakesHisFloorAway(view);
+    const bool asGoodAsDead = mWayOn->LastEnd() >= 0 && (falls || mWayOn->LastEnd() < watched);
     if (mGoesOnWithoutAStay || mChainAction || !TurnsASwitch(action) || !(mEndsBeforeTheWait || asGoodAsDead))
     {
         return false;
     }
     mEndsBeforeTheWait = mGoesOnWithoutAStay = true;
+    mLandsRunning = falls;
     mLater = mMoments = 0;
     mWayOnEnds.clear();
     mAsk.Log("[core] after " + action.Text() + " he is watched for " + std::to_string(watched) + " turns and has " + std::to_string(mWayOn->LastEnd()) + " left to live: asked without them, and the way on from that moment is played on with it, stay or no stay");
+    return true;
+}
+
+// The same of the next action of the plan, asked from the end of the line under way: it opens the trap door under him, and by when he stands below they have him. The whole chain is asked
+// again with the way on from the moment his feet touch, and played as it was seen
+bool Runner::DropsHimRunning(const Action& action, const View& view)
+{
+    View there = view;
+    there.PretendAt(Who::Abe(), mChainCell);
+    if (mGoesOnWithoutAStay || !(mChainWho == Who::Abe()) || !action.TakesHisFloorAway(there) || mWayOn->LastEnd() < 0)
+    {
+        return false;
+    }
+    mGoesOnWithoutAStay = mLandsRunning = true;
+    mLater = mMoments = 0;
+    mWayOnEnds.clear();
+    mAsk.Log("[core] after " + action.Text() + " every way on is the end of him from where he stands below: asked from the moment he comes down, and all of it is played on");
     return true;
 }
 

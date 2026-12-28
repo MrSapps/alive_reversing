@@ -1,5 +1,6 @@
 #include "View.hpp"
 #include "ViewPlaces.hpp"
+#include "WhoComes.hpp"
 #include "ThrowFacts.hpp"
 #include "Line.hpp"
 #include "Ride.hpp"
@@ -82,7 +83,7 @@ bool View::ReadLive(const Bot::World& world, const Bot::AbeState& abe, const Bot
         case FactKind::eHunts:
             return fact.mValue >= kOnALift ? HunterOnALift(world, map, fact) : LiveHunter(world, fact);
         case FactKind::eChantOver:
-            return LiveOfHim(world, abe, map, fact);
+            return fact.mKey == RunsAtHim(false, 0).mKey ? WhoComes::Within(abe.mX, abe.mY, abe.mHalfScale, fact.mValue % 2 != 0, fact.mValue / 2) : LiveOfHim(world, abe, map, fact);
         default:
             return KindOf(fact) == FactKind::eBeast ? LiveBeast(world, abe, map, fact) : KindOf(fact) == FactKind::eThrown && ThrowFacts::Now(static_cast<Throwing>(IdOf(fact))) == (fact.mValue != 0);
     }

@@ -11,7 +11,6 @@
 #include "../data_conversion/guid.hpp"
 #include <algorithm>
 #include <map>
-#include <string>
 #include <functional>
 #include <vector>
 
@@ -82,7 +81,7 @@ public:
     const std::vector<Sligger>& Sligs() const { return mSligs; }
     bool OnScreenOf(const Sligger& slig) const;
     const std::vector<Hunter>& Hunters() const { return mHunters; }
-    const std::vector<Kennel>& Kennels() const { return mKennels; }
+    const std::vector<Kennel>& Kennels() const { return mKennels; } const std::vector<Sleeper>& Sleepers() const { return mSleepers; }
     const std::vector<FloorMine>& FloorMines() const { return mMines; }
     bool GoesByAKennel(Place place) const; // his way there
     bool HunterIsOnHisFloor() const; // one that hunts is on his floor and screen, asleep or not
@@ -90,6 +89,7 @@ public:
     // The nearest cell of each floor on another level than that of a creature's cell, from a cell he is to run from, the nearest floor first
     std::vector<Cell> Rests(Cell its, Cell in, bool offItsScreen, std::size_t most) const;
     s32 ScreenOfCreature(const Guid& creature) const; // the screen a living Slig or hunter is on, by its TLV's id (-1: there is none)
+    std::vector<Cell> WhereItIsTheNearest(u32 beast, const std::vector<Cell>& cells) const; // of several beasts on a screen a chant takes the one nearest to him
     const std::vector<Giver>& Givers() const { return mGivers; }
     const std::vector<Bomb>& Bombs() const { return mBombs; }
     // Everything a throw is offered at; empty on a path where he has nothing to throw and nothing gives it
@@ -171,7 +171,7 @@ public:
     }
     void Add(const Works& works) { mWorks.push_back(works); }
     void Add(const Hunter& hunter) { mHunters.push_back(hunter); }
-    void Add(const Kennel& kennel) { mKennels.push_back(kennel); }
+    void Add(const Kennel& kennel) { mKennels.push_back(kennel); } void Add(const Sleeper& sleeper) { mSleepers.push_back(sleeper); }
     void Add(const FloorMine& mine) { mMines.push_back(mine); }
     void Add(const Giver& giver) { mGivers.push_back(giver); }
     void Add(Bomb bomb);
@@ -231,7 +231,7 @@ private:
     void NotePlaces();
     void Put(u32 key, s32 value);
     void NoteSligs(const Bot::World& world);
-    void NoteHunters(const Bot::World& world);
+    void NoteHunters(const Bot::World& world); void NoteSleepers(const Bot::World& world);
     void NotePlates(const Bot::World& world);
     void NoteBeast(const Bot::World& world, const Bot::AbeState& abe);
     void NoteGlukkons(const Bot::World& world);
@@ -280,7 +280,7 @@ private:
     std::vector<Lever> mLevers, mSteps;
     std::vector<Sligger> mSligs;
     std::vector<Hunter> mHunters;
-    std::vector<Kennel> mKennels;
+    std::vector<Kennel> mKennels; std::vector<Sleeper> mSleepers;
     std::vector<FloorMine> mMines;
     std::vector<Plate> mPlates;
     std::vector<Giver> mGivers;
