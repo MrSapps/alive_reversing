@@ -233,6 +233,39 @@ TEST(BotCoreErrands, ALeverAmongSlogsIsPulledWhileOneOfThemEats)
     EXPECT_EQ(dash.EndCell(view, 0), view.CellOf(BotCore::Who::Abe()));
 }
 
+// A trap door hangs on the lever: on through it comes before back to where he was, for it may shut by itself, and there are no more bones then. He runs over the floor before it and
+// through it in one, with no stop at its edge. And a way out on the Slogs' own floor is run to while one of them eats: he is gone before they are done (FeeCo's path 9)
+TEST(BotCoreErrands, WhileOneOfThemEatsHeRunsThroughTheTrapDoorOrOut)
+{
+    NavInput in = LedgeWithAHoist();
+    NavFeature trap = Feature(FeatureKind::eTrapDoor, 250, 160, 300, 180);
+    trap.mSwitch = 181;
+    in.mFeatures.push_back(trap);
+    NavFeature out = Feature(FeatureKind::eDoor, 580, 236, 604, 260);
+    out.mDestLevel = 2;
+    out.mDestPath = 5;
+    in.mFeatures.push_back(out);
+    NavGraph map;
+    map.Build(in);
+    ASSERT_EQ(map.Exits().size(), 1u);
+    BotCore::View view(map);
+    SlogAtALever(map, view, 2);
+    BotCore::Offers offers;
+    BotCore::FedDash::Find(view, offers);
+    std::vector<std::string> texts;
+    s32 through = 0;
+    s32 back = 0;
+    for (const auto& offer : offers.All())
+    {
+        texts.push_back(offer->Text());
+        through = offer->Text() == "Feed Slog#8000 and pull lever#15004 and run in" ? offer->Cost(map) : through;
+        back = offer->Text() == "Feed Slog#8000 and pull lever#15004 and back" ? offer->Cost(map) : back;
+    }
+    EXPECT_NE(std::find(texts.begin(), texts.end(), "Feed Slog#8000 and run to place 3#0"), texts.end());
+    EXPECT_GT(through, 0);
+    EXPECT_LT(through, back);
+}
+
 // With no way up again there is no line that comes back; with no bone there is none at all, and the plan fetches bones first
 TEST(BotCoreErrands, WithNoWayBackTheLeverIsNoDash)
 {

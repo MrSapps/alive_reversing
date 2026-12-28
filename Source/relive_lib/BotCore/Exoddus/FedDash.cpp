@@ -4,6 +4,7 @@
 #include "../Drops.hpp"
 #include "../Line.hpp"
 #include <algorithm>
+#include <iterator>
 #include <set>
 
 namespace BotCore {
@@ -19,7 +20,12 @@ Facts FedDash::Changes() const
         case End::eBack:
             return PullLever(Who::Abe(), mLever).Changes();
         case End::eThrough:
-            return {Through(mLever.mId)};
+        {
+            // (he is under it, and what was no way with the door shut is another from there: RunIn)
+            Facts changes = {Through(mLever.mId)};
+            std::transform(mLever.mHangs.begin(), mLever.mHangs.end(), std::back_inserter(changes), [](u32 thing) { return Changed(thing); });
+            return changes;
+        }
         case End::eThere:
             break;
     }
@@ -49,7 +55,7 @@ bool FedDash::Destination(Place& place) const
 
 s32 FedDash::Cost(const Bot::NavGraph&) const
 {
-    return kTimesAMeal * kRoughCost;
+    return kTimesAMeal * kRoughCost - (mEnd == End::eThrough ? 1 : 0); // (through the door at once before back to where he was: it may shut by itself, and the bones are gone)
 }
 
 Line FedDash::Feeds(s32 bones, bool left, u32 aim)
@@ -128,6 +134,10 @@ Line FedDash::AtTheLever(const View& view, const Way& way) const
     line.insert(line.end(), off.begin(), off.end());
     if (in != 0)
     {
+        // (he is on the floor before the door: the run to its edge is the same run, and to stop there costs him the turns it is open)
+        const Bot::NavEdge* before = on.empty() ? nullptr : &view.Map().Edges()[static_cast<std::size_t>(on.back())];
+        const bool sameRun = before && before->mKind == Bot::EdgeKind::eWalk && before->mLeft == ((in & Bot::Btn::eLeft) != 0) && line.back().mKind == Step::Kind::eMoveTo;
+        sameRun ? line.pop_back() : void();
         line.push_back(Step::HoldUntil(in, Through(mLever.mId)));
     }
     return line;
@@ -165,13 +175,13 @@ std::string FedDash::Text() const
     return by + "pull lever#" + std::to_string(mLever.mId) + (mEnd == End::eBack ? " and back" : " and run in");
 }
 
-// The map's way from where he is leads over that stretch of floor to a place beyond it
+// The map's way from where he is leads over that stretch of floor to a place beyond it, or to a way out that is on it: he is gone through that before they have eaten
 static bool Crosses(const View& view, Place place, s32 stretch)
 {
     const Cell here = view.CellOf(Who::Abe());
     const std::vector<Cell> cells = here < 0 ? std::vector<Cell>() : view.CellsOf(place);
     const std::vector<s32> way = cells.empty() ? std::vector<s32>() : view.WayEdges(here, cells[0], true);
-    return !cells.empty() && view.FloorOf(here) != stretch && view.FloorOf(cells[0]) != stretch && std::any_of(way.begin(), way.end(), [&](s32 edge) { return view.FloorOf(view.Map().Edges()[static_cast<std::size_t>(edge)].mTo) == stretch; });
+    return !cells.empty() && view.FloorOf(here) != stretch && (place.mKind == PlaceKind::eExit || view.FloorOf(cells[0]) != stretch) && std::any_of(way.begin(), way.end(), [&](s32 edge) { return view.FloorOf(view.Map().Edges()[static_cast<std::size_t>(edge)].mTo) == stretch; });
 }
 
 static void FindOver(const View& view, const Target& eater, s32 stretch, Offers& offers)

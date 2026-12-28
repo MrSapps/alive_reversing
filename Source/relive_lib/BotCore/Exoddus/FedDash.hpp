@@ -31,6 +31,7 @@ public:
     s32 Cost(const Bot::NavGraph&) const override;
     bool IsAMatterOfWhen() const override { return true; } // (where they are as the bone comes down)
     bool IsHeard() const override { return true; }
+    Tried WhatItTries() const override { return Tried::eCell; } // (where a bone comes down hangs on the cell he throws from)
     std::string Text() const override;
     // Each lever on a floor of Slogs that eat, and each way out, giver and lever beyond such a floor
     static void Find(const View& view, Offers& offers);

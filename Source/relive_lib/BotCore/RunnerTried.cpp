@@ -151,8 +151,10 @@ bool Runner::BarWhereHeStood(const Action& action, const View& view, const Bot::
     {
         return true;
     }
-    // (nor is what depends on the moment, before every moment was tried)
-    if (action.IsAMatterOfWhen() && mStage < Widen::Stages() && !NoTimeToWait())
+    // (nor is what depends on the moment, before every moment was tried. Only waits that ran out, and nobody who did anything: a bone thrown from here falls where none of them eats it,
+    // whenever that is)
+    const bool onlyWaited = mStoppers.empty() && std::all_of(mKinds.begin(), mKinds.end(), [](const auto& kind) { return kind.second == 0 || kind.first == Bot::StopKind::eFactNotTrue; });
+    if (action.IsAMatterOfWhen() && !(onlyWaited && action.WhatItTries() == Action::Tried::eCell) && mStage < Widen::Stages() && !NoTimeToWait())
     {
         return false;
     }
