@@ -81,16 +81,12 @@ bool WayBack::ChooseAnotherAction(Bot::NavGraph& nav, std::string& what)
 }
 
 // What was owed for the other side of a passage that is shut now is no debt any more in the world from before it: there he would have to do more with a creature than it takes
-// (Runner::OwedBy). The debts that go, for the log
+// (Runner::OwedBy). How many go, for the log
 std::string WayBack::DropTheDebtsSince(const Passage& door)
 {
-    std::string gone;
-    for (std::size_t i = door.mOwedThen; i < mOwed.size(); i++)
-    {
-        const Never::Stopper who = mOwed[i].mStoppers.empty() ? Never::Stopper() : mOwed[i].mStoppers[0];
-        gone += (gone.empty() ? ", no longer owed: " : "; ") + mOwed[i].mAction + " by " + ReliveTypeName(who.mType) + " " + who.mTlv.ToString();
-    }
-    mOwed.erase(mOwed.begin() + static_cast<std::ptrdiff_t>(std::min(door.mOwedThen, mOwed.size())), mOwed.end());
+    const std::size_t kept = std::min(door.mOwedThen, mOwed.size());
+    const std::string gone = kept < mOwed.size() ? ", no longer owed: " + std::to_string(mOwed.size() - kept) : "";
+    mOwed.erase(mOwed.begin() + static_cast<std::ptrdiff_t>(kept), mOwed.end());
     return gone;
 }
 

@@ -1,6 +1,7 @@
 #include "Runner.hpp"
 #include "Hang.hpp"
 #include "WaysAlike.hpp"
+#include "Exoddus/ReckonedWays.hpp"
 #include <algorithm>
 
 // A way whose starts all failed gives way to another one: the jumps and drops of it a try died in cost more from now on, so that the map's cheapest way
@@ -14,7 +15,7 @@ static bool DiedIn(const Bot::NavGraph& map, const Bot::NavEdge& edge, const Bot
 {
     const Bot::NavNode& from = map.Nodes()[static_cast<std::size_t>(edge.mFrom)];
     const s32 step = Bot::NavGraph::GridStep(from.mHalf);
-    return edge.mKind != Bot::EdgeKind::eRunJump || (edge.mLeft ? stop.mX <= from.mX + step : stop.mX >= from.mX - step);
+    return !map.Input().mMeasured ? ReckonedWays::DiedIn(map, edge, stop.mX) : edge.mKind != Bot::EdgeKind::eRunJump || (edge.mLeft ? stop.mX <= from.mX + step : stop.mX >= from.mX - step);
 }
 
 // The same way off that floor: the pilot is told the same (what he does, to which side, where he takes off), however far back he begins to run
@@ -49,6 +50,7 @@ void Runner::NoteDyingEdges(const Action& action, const View& view, const Bot::A
     }
     const LiveFact none = [](const Fact&) { return []() { return false; }; };
     s32 begins = static_cast<s32>(ToAskLine(action.WhoDoes(), Hang::PullUp(view, action.WhoDoes()), view.Map(), none).size());
+    Cell stood = view.CellOf(action.WhoDoes()); // the cell that floor began in for him
     s32 floor = begins; // where the floor before this jump or climb began: a hunter that has him on it has him on the way to that, and another leaves the floor elsewhere
     for (const BotCore::Step& step : lines[mVariant])
     {
@@ -74,7 +76,9 @@ void Runner::NoteDyingEdges(const Action& action, const View& view, const Bot::A
                 for (std::size_t i = 0; i < view.Map().Edges().size(); i++)
                 {
                     const Bot::NavEdge& off = view.Map().Edges()[static_cast<std::size_t>(step.mEdge)];
-                    if (static_cast<s32>(i) != step.mEdge && (WaysAlike::SameOrder(view.Map(), view.Map().Edges()[i], off) || (WaysAlike::Covers(view.Map(), view.Map().Edges()[i], stop.mX, stop.mY) && !scares)))
+                    const Bot::NavEdge& way = view.Map().Edges()[i];
+                    const bool same = view.Map().Input().mMeasured ? WaysAlike::SameOrder(view.Map(), way, off) || (WaysAlike::Covers(view.Map(), way, stop.mX, stop.mY) && !scares) : ReckonedWays::SameJump(view.Map(), way, off) || (onTheFloor && ReckonedWays::CameAlong(view.Map(), way, off, stood));
+                    if (static_cast<s32>(i) != step.mEdge && same)
                     {
                         dear.mEdge = static_cast<s32>(i);
                         mDearEdges.push_back(dear);
@@ -83,6 +87,7 @@ void Runner::NoteDyingEdges(const Action& action, const View& view, const Bot::A
             }
         }
         floor = edge ? ends : floor;
+        stood = edge ? view.Map().Edges()[static_cast<std::size_t>(step.mEdge)].mTo : stood;
         begins = ends;
     }
 }

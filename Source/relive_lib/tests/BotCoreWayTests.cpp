@@ -1,5 +1,6 @@
 #include "BotTestsShared.hpp"
 #include "BotCore/WaysAlike.hpp"
+#include "BotCore/Exoddus/ReckonedWays.hpp"
 #include "BotCore/WayBack.hpp"
 #include "BotCore/Film.hpp"
 #include "BotCore/Action.hpp"
@@ -3051,13 +3052,12 @@ TEST_F(BotCoreWays, GoneBackToADoorOnceMoreOnlyWhatWasOwedThenIsOwed)
         return now;
     };
     EXPECT_EQ(owed(), made);
-    // (the doors were kept with three debts, two, one and none; the ones that fall are named)
+    // (the doors were kept with three debts, two, one and none)
     for (std::size_t left = 4; left-- > 0;)
     {
         ASSERT_TRUE(back.Choose(map, {by()}, what)) << left;
         EXPECT_EQ(owed(), std::vector<Guid>(made.begin(), made.begin() + static_cast<std::ptrdiff_t>(left))) << what;
-        EXPECT_EQ(what.find("no longer owed: Go through") != std::string::npos, left < 3) << what;
-        EXPECT_EQ(what.find(left < 3 ? made[left].ToString() : "no longer") != std::string::npos, left < 3) << what;
+        EXPECT_EQ(what.find("no longer owed: 1") != std::string::npos, left < 3) << what;
     }
     ASSERT_TRUE(back.Choose(map, {by()}, what));
     EXPECT_NE(what.find("from there never Go"), std::string::npos) << what; // (no door is left: the test below)
@@ -3411,6 +3411,37 @@ TEST_F(BotCoreWays, WhoLandsWhereHeDiedIsDearToo)
     EXPECT_TRUE(BotCore::WaysAlike::Covers(map, walk, to, 260));
     std::swap(walk.mFrom, walk.mTo);
     EXPECT_FALSE(BotCore::WaysAlike::Covers(map, walk, to, 260)); // (away from it)
+}
+
+// He walked along a floor to where he left it and a hunter had him on that floor: the step on to that cell from the side he came by is dear with the way
+// off it; the step on to it from the other side is not
+TEST_F(BotCoreWays, TheStepAlongAHuntersFloorToWhereHeLeftItIsDearWithTheWayOffIt)
+{
+    NavGraph map;
+    NavInput floors = TwoFloors();
+    NavFeature hoist = Feature(FeatureKind::eHoist, 376, 160, 400, 260);
+    hoist.mDir = 2;
+    floors.mFeatures.push_back(hoist);
+    map.Build(floors);
+    const auto edgeOf = [&map](EdgeKind kind, s32 fromX, s32 toX) {
+        for (const NavEdge& e : map.Edges())
+        {
+            if (e.mKind == kind && map.Nodes()[static_cast<std::size_t>(e.mFrom)].mY == 260 && X(map, e.mFrom) == fromX && (toX < 0 || X(map, e.mTo) == toX))
+            {
+                return e;
+            }
+        }
+        ADD_FAILURE() << "no such edge from " << fromX;
+        return NavEdge();
+    };
+    const NavEdge up = edgeOf(EdgeKind::eHoistUp, 390, -1);
+    const NavEdge fromTheRight = edgeOf(EdgeKind::eWalk, 415, 390);
+    const NavEdge fromTheLeft = edgeOf(EdgeKind::eWalk, 365, 390);
+    const BotCore::Cell stoodRight = map.NodeAt(540, 260, false);
+    EXPECT_TRUE(BotCore::ReckonedWays::CameAlong(map, fromTheRight, up, stoodRight));
+    EXPECT_FALSE(BotCore::ReckonedWays::CameAlong(map, fromTheLeft, up, stoodRight));
+    EXPECT_FALSE(BotCore::ReckonedWays::CameAlong(map, fromTheRight, up, up.mFrom)); // (he stood there already: no step came before)
+    EXPECT_FALSE(BotCore::ReckonedWays::CameAlong(map, up, up, stoodRight));
 }
 
 // A moving bomb that stands in a gap until a switch sets it going hangs on the lever of that switch: pulled, the bomb that stopped him is another
