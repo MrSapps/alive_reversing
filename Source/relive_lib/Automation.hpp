@@ -194,7 +194,8 @@ class ResourceManager;
 //       The bot takes Abe to the floor cell at that world position (half: on a background floor), by its nav graph.
 //       Fails if it can't.
 //   bot_log <file>
-//       The bot's decisions, written when the script ends.
+//       The bot's decisions, written when the script ends. Each world the bot is stuck in is kept beside it, for load_world:
+//       <file>.stuck_<level>_<path>_<x>_<y>.json, the last one of each place.
 //   bot_nav_dump <file> [saves]
 //       The bot's nav graph of the current path as text: its floors, and every edge that isn't a plain step.
 //       saves: as a run that saves Mudokons has them (its ways and its planning problem).
@@ -279,6 +280,8 @@ private:
     bool Screenshot(const std::string& path);
     bool WaitUntil(const Command& command, BaseMap& map, bool betweenFrames) const;
     void SavePathEntry(BaseMap& map);
+    void SaveWholeWorld(BaseMap& map, const std::string& file);
+    void SaveStuckWorld(BaseMap& map);
     // The InputCommands bits of a +-joined button list, false with error for an unknown name
 public:
     static bool ParseButtons(const std::string& buttons, u32& bits, std::string& error);
@@ -375,6 +378,7 @@ private:
     std::unique_ptr<IBotDriver> mBot;
     std::string mBotTracePath;
     std::string mBotLogPath;
+    bool mBotTurnBetweenFrames = false; // the turn the bot has now: a world can be saved in it
     std::size_t mBotLogSaved = 0; // how much of the log is in its file
     u32 mBotLogTurns = 0; // the log is saved as it grows, every so many turns, so a run that is cut off still tells what it did
     // replay's buttons and how far it is through them

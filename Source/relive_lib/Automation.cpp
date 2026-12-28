@@ -1049,6 +1049,7 @@ Automation::Result Automation::Update(BaseMap& map, bool betweenFrames)
 
 void Automation::TakeBotTurn(BaseMap& map, bool betweenFrames)
 {
+    mBotTurnBetweenFrames = betweenFrames;
     mBot->Turn(map, betweenFrames);
     gPsxDisplay.mTrying = gPsxDisplay.mSkipDraw && mBot->OracleTrying();
     static const u32 kLogEvery = 20000; // how often what the log has grown by is written
@@ -1063,6 +1064,7 @@ IBotDriver& Automation::TheBot()
     if (!mBot)
     {
         mBot = GetGameType() == GameType::eAe ? IBotDriver::MakeAe() : IBotDriver::MakeAo();
+        mBot->OnStuck([this](BaseMap& map) { SaveStuckWorld(map); });
     }
     return *mBot;
 }
@@ -2905,18 +2907,20 @@ void Automation::SavePathEntry(BaseMap& map)
     }
     const std::string file = mSavePathsDir + "/" + LevelName(map.mCurrentLevel) + "_" + std::to_string(map.mCurrentPath) + "_f" + std::to_string(mFrames) + ".json";
     LOG_INFO("[save_paths] %s: he is %s", file.c_str(), mBot ? mBot->Abe().mMove.c_str() : "nobody's to say");
+    if (GetGameType() != GameType::eAe && !mSavePathsWorld)
+    {
+        SaveText(file, AO::SaveGame::SaveToJson(map));
+        return;
+    }
+    SaveWholeWorld(map, file);
+}
+
+// The world as save_world writes it. The game's own quicksave is put back as it was
+void Automation::SaveWholeWorld(BaseMap& map, const std::string& file)
+{
     if (GetGameType() != GameType::eAe)
     {
-        if (!mSavePathsWorld)
-        {
-            SaveText(file, AO::SaveGame::SaveToJson(map));
-            return;
-        }
-        if (!AO::gAbe)
-        {
-            return;
-        }
-        SaveText(file, AoWorldText(map));
+        AO::gAbe ? SaveText(file, AoWorldText(map)) : false;
         return;
     }
     if (!gAbe)
@@ -2929,6 +2933,20 @@ void Automation::SavePathEntry(BaseMap& map)
     to_json(j, QuikSave::gActiveQuicksaveData);
     QuikSave::gActiveQuicksaveData = *active;
     SaveText(file, j.dump());
+}
+
+// The bot is stuck and will go back to an earlier world: this one is kept beside its log, a file for each place, so that the place can be looked at
+// without playing the path up to it again
+void Automation::SaveStuckWorld(BaseMap& map)
+{
+    if (mBotLogPath.empty() || !mBotTurnBetweenFrames || !Bot::Checkpoint::CanSave(map))
+    {
+        return;
+    }
+    const IBotDriver::AbeNow abe = mBot->Abe();
+    const std::string file = mBotLogPath + ".stuck_" + LevelName(map.mCurrentLevel) + "_" + std::to_string(map.mCurrentPath) + "_" + std::to_string(abe.mX) + "_" + std::to_string(abe.mY) + ".json";
+    LOG_INFO("[bot_log] stuck at frame %u: %s", abe.mFrame, file.c_str());
+    SaveWholeWorld(map, file);
 }
 
 bool Automation::WaitUntil(const Command& command, BaseMap& map, bool betweenFrames) const

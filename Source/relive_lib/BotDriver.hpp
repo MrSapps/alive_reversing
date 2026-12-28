@@ -48,6 +48,8 @@ public:
     }
     // The bot acts on what the last frame left
     virtual void Turn(BaseMap& map, bool betweenFrames) = 0;
+    // Called each time he is stuck, in the world he is stuck in: before the bot goes back to an earlier one
+    virtual void OnStuck(std::function<void(BaseMap&)> /*tell*/) {}
     // The frames of the tries the game is asked are not frames of the run
     virtual bool OracleTrying() = 0;
 
