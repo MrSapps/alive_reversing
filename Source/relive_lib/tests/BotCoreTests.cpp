@@ -1170,6 +1170,29 @@ TEST(BotCoreLine, AHoistUpHoldsUpOnlyUntilHePullsHimselfUp)
     EXPECT_EQ(steps[1].mUntilBits, 0u); // (up held any longer would begin the hoist above this one)
 }
 
+// He climbs down over a shaft and lets go, and the well at its bottom throws him to the edge of a ledge: down is held only until the well has him, or he would drop off that too
+TEST(BotCoreLine, AClimbDownIntoAWellLetsGoOfDownOnceTheWellHasHim)
+{
+    for (const s32 well : {-1, 7})
+    {
+        Bot::NavEdge edge;
+        edge.mKind = Bot::EdgeKind::eHoistDown;
+        edge.mTo = 5;
+        edge.mWell = well;
+        std::vector<u64> asked;
+        const std::vector<Bot::LineStep> steps = BotCore::EdgeSteps(edge, Bot::NavNode(), [&asked](const BotCore::Fact& fact) {
+            asked.push_back(fact.mKey);
+            return std::function<bool()>([]() { return false; });
+        });
+        ASSERT_FALSE(steps.empty());
+        EXPECT_EQ(steps[0].mUntilBits, static_cast<u32>(Bot::Btn::eDown));
+        EXPECT_EQ(steps[0].mUntilName, BotCore::FactText(well < 0 ? BotCore::At(BotCore::Who::Abe(), 5) : BotCore::InWell()));
+        const auto holds = [&steps](u32 bits) { return std::count_if(steps.begin(), steps.end(), [bits](const Bot::LineStep& step) { return step.mUntilBits == bits; }); };
+        EXPECT_EQ(holds(Bot::Btn::eDown), 1);
+        EXPECT_EQ(holds(Bot::Btn::eUp), well < 0 ? 0 : 1);
+    }
+}
+
 // A well that throws him to a ledge's edge leaves him with his hands on it (the map's hung way): up is held again until he pulls himself up. One that puts
 // him on his feet has no such step
 TEST(BotCoreLine, AWellThatThrowsHimAtALedgeHasHimPullUp)
