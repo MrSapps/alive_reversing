@@ -2419,6 +2419,7 @@ add_executable(relive_lib_tests
     tests/bot/WalkTest.cpp
     tests/BotTestsShared.hpp
     tests/BinaryPathTests.cpp
+    tests/CollisionsTests.cpp
     tests/GridSnapTests.cpp
     tests/SerializedObjectDataTests.cpp
     tests/PlacementTests.cpp

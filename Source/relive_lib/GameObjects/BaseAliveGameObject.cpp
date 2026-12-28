@@ -407,6 +407,14 @@ void BaseAliveGameObject::SetAliveObjectState(const AliveObjectStateSaveState& s
                     pFound = pLine;
                 }
             }
+            const bool cleared = state.mCollisionLineX == 0 && state.mCollisionLineY == 0 && state.mCollisionLineW == 0 && state.mCollisionLineH == 0;
+            if (!pFound && cleared)
+            {
+                // A trap door that opens clears its line and takes it from those it carries. A Fleech is on it without being carried: it is on the
+                // cleared line until it falls. With none it falls at once, as it did not in the game
+                pFound = gCollisions->Free_Dynamic_Collision_Line();
+                pFound->mLineType = static_cast<eLineTypes>(state.mCollisionLineType);
+            }
             if (!pFound)
             {
                 BaseGameObject* pPlatform = sObjectIds.Find_Impl(state.mPlatformId);
