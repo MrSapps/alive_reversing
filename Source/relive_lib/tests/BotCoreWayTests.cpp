@@ -3075,6 +3075,42 @@ TEST_F(BotCoreWays, WhoStoppedHimBeforeThePassageIsNotOwedForIt)
     EXPECT_EQ(back.Owed(view).size(), 1u);
 }
 
+// He is put back before the portal for a Slig beyond it, and with that debt there is nothing at all he can do there (Mudanchee's path 6: the other way, by the lever and the lock he had
+// run past, was never thought of): the portal is shut after all, the debt falls, and it is that same world again. Not once he has done something there: then it is as it always was
+TEST_F(BotCoreWays, WhereWhatIsOwedLeavesNothingToDoThePassageIsShut)
+{
+    for (const bool doesSomething : {false, true})
+    {
+        NavGraph map;
+        map.Build(WithAbesPortal());
+        const BotCore::Cell from = map.NodeAt(300, 260, false);
+        const BotCore::Cell near = map.NodeAt(400, 260, false);
+        const BotCore::Cell to = map.NodeAt(1424, 260, false);
+        const BotCore::View view(map);
+        const auto world = []() {
+            Bot::Checkpoint kept;
+            kept.mFrame = 10;
+            return kept;
+        };
+        BotCore::Never::Stopper slig;
+        slig.mType = ReliveTypes::eSlig;
+        slig.mGuid = slig.mTlv = Guid::NewGuid();
+        slig.mSaid = 11;
+        BotCore::WayBack back;
+        std::string what;
+        back.Note(view, near, to, "Go through", world);
+        ASSERT_TRUE(back.Choose(map, {slig}, what));
+        ASSERT_EQ(back.Owed(view).size(), 1u) << what;
+        back.Begin(world());
+        back.Note(view, -1, near, "", world); // (as he is put back there)
+        doesSomething ? back.Note(view, from, near, "Go", world) : void();
+        ASSERT_TRUE(back.Choose(map, {}, what) || doesSomething);
+        EXPECT_EQ(what.find("it is shut now") != std::string::npos, !doesSomething) << what;
+        EXPECT_EQ(back.Owed(view).empty(), !doesSomething);
+        EXPECT_EQ(back.BackTo(), 10u);
+    }
+}
+
 // What is owed there is what was owed when that door was kept: a debt made later, beyond the portal that is shut now, falls, and one from before stays (the Stockyards' path 3: a Slig that
 // was in his way only beyond the portal had to be on another screen before it too, and the lure that had passed from that world did no more)
 TEST_F(BotCoreWays, GoneBackToADoorOnceMoreOnlyWhatWasOwedThenIsOwed)

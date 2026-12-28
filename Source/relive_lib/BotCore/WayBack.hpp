@@ -18,7 +18,8 @@ class NavGraph;
 // what is where he comes down he can not look at first), is only as good as what he can do there. The world from before each such line is kept; when nothing goes on
 // any more he is put back before the last of them. Creatures ended him beyond it: they are owed, the action that took him there needs them changed first (fed, drawn
 // off, shot), and he goes again. Nobody did: that passage is shut. And when nothing is left that way either, it was not the passage but what he did: the passages are open
-// again, and that action is a never from where he was before it. A try the size of a room, in the real game.
+// again, and that action is a never from where he was before it. Where what is owed leaves him nothing at all to do before that passage, it is shut after all, and he is there once
+// more. A try the size of a room, in the real game.
 // May know: the map's ways (View), the world before the line (Checkpoint), what a never is (Plan).
 namespace BotCore {
 
@@ -35,7 +36,7 @@ public:
     // The same with the world as it is now, and what is owed there
     std::vector<Never> Begin(BaseMap& map, const View& view, AskPort& game);
     // A line was played: the world from before it, what it was of and where he stood, kept until the next one is
-    void Keep(Bot::Checkpoint world, const std::string& action, Cell from) { mLine = {std::move(world), action, from, true}; }
+    void Keep(Bot::Checkpoint world, const std::string& action, Cell from) { mLine = {std::move(world), action, from, true}; mOwing = {}; }
     bool KeepsALine() const { return mLine.mHere; }
     Bot::Checkpoint TakeLine();
     // He is dead: the world from before the last line that was played is loaded, and that line is a never from there under who ended him. False when there is none
@@ -75,6 +76,7 @@ private:
     };
     bool Load(BaseMap& map, bool chosen);
     bool ChooseAnotherAction(Bot::NavGraph& nav, std::string& what);
+    bool ShutsWhatOwes(Bot::NavGraph& nav, std::string& what);
     std::string DropTheDebtsSince(const Passage& door);
     // The last line that was played
     struct Line final
@@ -85,6 +87,14 @@ private:
         bool mHere = false; // (else its world is the last passage's: it took him through one)
     };
     Line mLine;
+    // The passage he was put back before for the creatures owed beyond it, while he has done nothing since
+    struct Owing final
+    {
+        s32 mEdge = -1; // (-1: none, or a door, or one with a way back: those are never shut)
+        std::size_t mOwedThen = 0;
+        std::size_t mPassagesThen = 0;
+    };
+    Owing mOwing;
     s32 mDeaths = 0; // on this path
     std::vector<Never> mOwed;
     s32 mTimesOwed = 0; // on this path

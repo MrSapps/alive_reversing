@@ -39,6 +39,7 @@ void WayBack::Note(const View& view, Cell before, Cell now, const std::string& a
 {
     bool blind = false;
     const s32 edge = PassageOf(view, before, now, &blind);
+    mOwing = before < 0 ? mOwing : Owing(); // (he was put there: that is nothing he did)
     Never took;
     took.mAction = action;
     took.mWayFrom = before;
@@ -102,8 +103,28 @@ static std::string NameOf(const Bot::NavGraph& nav, s32 passage)
     return std::string(Bot::EdgeKindName(edge.mKind)) + " at " + std::to_string(from.mX) + "," + std::to_string(from.mY);
 }
 
+// He stands where he was put back to and has nothing to do there: what is owed first is not to be had. The passage is shut after all, and it is the same world once more
+bool WayBack::ShutsWhatOwes(Bot::NavGraph& nav, std::string& what)
+{
+    const Owing owing = std::exchange(mOwing, Owing());
+    if (owing.mEdge < 0)
+    {
+        return false;
+    }
+    what = NameOf(nav, owing.mEdge) + ", once more: what is owed there leaves nothing to do, it is shut now";
+    mOwed.erase(mOwed.begin() + static_cast<std::ptrdiff_t>(std::min(owing.mOwedThen, mOwed.size())), mOwed.end());
+    mPassages.erase(mPassages.begin() + static_cast<std::ptrdiff_t>(std::min(owing.mPassagesThen, mPassages.size())), mPassages.end());
+    nav.Shut(owing.mEdge);
+    mShut++;
+    return true;
+}
+
 bool WayBack::Choose(Bot::NavGraph& nav, const std::vector<Never::Stopper>& stoppedBy, std::string& what)
 {
+    if (ShutsWhatOwes(nav, what))
+    {
+        return true;
+    }
     // (not to a door he has done nothing beyond. With nobody to owe a passage with a way back is no trap, the one before it may be. But the world at a door is another one once a
     // passage has been shut since: the plan that led him away from it is no longer to be had)
     const auto did = [](const Passage& passage) { return !passage.mTook.mAction.empty(); };
@@ -133,6 +154,7 @@ bool WayBack::Choose(Bot::NavGraph& nav, const std::vector<Never::Stopper>& stop
     what = NameOf(nav, passage.mEdge);
     if (!beyond.empty())
     {
+        mOwing = {passage.mBlind ? -1 : passage.mEdge, mOwed.size(), mPassages.size()};
         // (each of them: two that hunt together are not dealt with by feeding one)
         for (const Never::Stopper& stopper : beyond)
         {
