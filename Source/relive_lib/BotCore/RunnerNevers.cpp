@@ -275,7 +275,7 @@ void Runner::GiveUpWidth(const Action& action, const View& view, const Bot::Answ
         return;
     }
     early ? NoteTried(action) : void();
-    if (!early && (GiveUpTheWishes(action, view, true) || TheFirstWayLater(action, view, kWidthsBeforeTheLever) || StopOnTheWay(action, view, answer) || LooksCloser() || StopWhereHeIsSeen(action, view, answer)))
+    if (!early && (GiveUpTheWishes(action, view, true) || TheFirstWayLater(action, view, kWidthsBeforeTheLever) || StopOnTheWay(action, view, answer) || StopWhereHeIsSeen(action, view, answer) || LooksCloser()))
     {
         return;
     }
