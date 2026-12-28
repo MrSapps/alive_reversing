@@ -192,6 +192,18 @@ static u32 HoneyUnder(const Bot::World& world, const Bot::Entity& sack)
     return sack.mKind == Bot::EntityKind::eHoneySack && honey != world.mEntities.end() ? NumberOfGuid(honey->mGuid) : 0;
 }
 
+void View::NoteSleepers(const Bot::World& world)
+{
+    for (std::size_t i = 0; i < std::min({world.mSlogsAsleepAt.size(), world.mSlogAsleepTlvs.size(), world.mSlogsAsleepGone.size()}); i++)
+    {
+        const auto& at = world.mSlogsAsleepAt[i];
+        if (!world.mSlogsAsleepGone[i])
+        {
+            mSleepers.push_back({NumberOfGuid(static_cast<const relive::Path_TLV*>(world.mSlogAsleepTlvs[i])->mId), CellNear(mMap, at.mX, at.mY, at.mHalf)});
+        }
+    }
+}
+
 // What he has to throw, what gives it and what it can be thrown at; the bombs he can turn off by hand
 void View::NoteThrowing(const Bot::World& world, const Bot::AbeState& abe)
 {

@@ -81,7 +81,7 @@ public:
     const std::vector<Sligger>& Sligs() const { return mSligs; }
     bool OnScreenOf(const Sligger& slig) const;
     const std::vector<Hunter>& Hunters() const { return mHunters; }
-    const std::vector<Kennel>& Kennels() const { return mKennels; }
+    const std::vector<Kennel>& Kennels() const { return mKennels; } const std::vector<Sleeper>& Sleepers() const { return mSleepers; }
     const std::vector<FloorMine>& FloorMines() const { return mMines; }
     bool GoesByAKennel(Place place) const; // his way there
     bool HunterIsOnHisFloor() const; // one that hunts is on his floor and screen, asleep or not
@@ -171,7 +171,7 @@ public:
     }
     void Add(const Works& works) { mWorks.push_back(works); }
     void Add(const Hunter& hunter) { mHunters.push_back(hunter); }
-    void Add(const Kennel& kennel) { mKennels.push_back(kennel); }
+    void Add(const Kennel& kennel) { mKennels.push_back(kennel); } void Add(const Sleeper& sleeper) { mSleepers.push_back(sleeper); }
     void Add(const FloorMine& mine) { mMines.push_back(mine); }
     void Add(const Giver& giver) { mGivers.push_back(giver); }
     void Add(Bomb bomb);
@@ -231,7 +231,7 @@ private:
     void NotePlaces();
     void Put(u32 key, s32 value);
     void NoteSligs(const Bot::World& world);
-    void NoteHunters(const Bot::World& world);
+    void NoteHunters(const Bot::World& world); void NoteSleepers(const Bot::World& world);
     void NotePlates(const Bot::World& world);
     void NoteBeast(const Bot::World& world, const Bot::AbeState& abe);
     void NoteGlukkons(const Bot::World& world);
@@ -280,7 +280,7 @@ private:
     std::vector<Lever> mLevers, mSteps;
     std::vector<Sligger> mSligs;
     std::vector<Hunter> mHunters;
-    std::vector<Kennel> mKennels;
+    std::vector<Kennel> mKennels; std::vector<Sleeper> mSleepers;
     std::vector<FloorMine> mMines;
     std::vector<Plate> mPlates;
     std::vector<Giver> mGivers;
