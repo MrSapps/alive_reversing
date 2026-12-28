@@ -52,7 +52,11 @@ void GoUnseen::Find(const View& view, Offers& offers)
         return;
     }
     const Cell here = view.CellOf(Who::Abe());
+    // (by the map alone: what had him on that way before is a creature as often as not, and it will not see him now)
+    const std::vector<s32> dear = view.DearEdges();
+    view.SetDearEdges({});
     const std::vector<s32> frames = view.FramesFrom(here);
+    view.SetDearEdges(dear);
     for (const Place& place : view.Places())
     {
         const std::vector<Cell> cells = place.mKind == PlaceKind::eLeverStand || place.mKind == PlaceKind::eExit ? view.CellsOf(place) : std::vector<Cell>();
