@@ -795,3 +795,31 @@ TEST(BotMap, AWellLeadsWhereTheGameLeftHim)
         EXPECT_EQ(edge.mCost, its.mTurns);
     }
 }
+
+// Two mines on the run-up of a jump: each has to be got rid of, and the way counts each until it is gone
+TEST(BotMap, EveryMineOnTheRunUpCounts)
+{
+    NavInput in = AFloorOverAnother();
+    in.mLines = {Line(250, 260, 480, 260, 0), Line(560, 260, 800, 260, 0)};
+    NavGraph plain;
+    plain.Build(in);
+    const auto x = [&plain](s32 at) { return plain.Nodes()[static_cast<std::size_t>(plain.NodeAt(at, 260, false))].mX; };
+    for (const s32 at : {390, 440})
+    {
+        in.mFeatures.push_back(Feature(FeatureKind::eHazard, x(at) - 5, 240, x(at) + 5, 262));
+        in.mFeatures.back().mSwitch = 70 + at;
+    }
+    MadeMove jump = Made(MadeMove::Kind::eRunJump, false, x(365), 260, x(600), 260, 45);
+    jump.mTakeOff = x(465);
+    in.mMeasured = true;
+    in.mMade = {jump};
+    NavGraph map;
+    map.Build(in);
+    const auto made = std::find_if(map.Edges().begin(), map.Edges().end(), [](const NavEdge& e) { return e.mKind == EdgeKind::eRunJump && e.mMeasured; });
+    ASSERT_NE(made, map.Edges().end());
+    EXPECT_EQ(made->mClear, 0);
+    EXPECT_EQ(made->mMinesOnIt, (std::vector<s32>{0, 1}));
+    EXPECT_EQ(made->MinesBeside({}), 1);
+    EXPECT_EQ(made->MinesBeside({0}), 1);
+    EXPECT_EQ(made->MinesBeside({1}), 0);
+}

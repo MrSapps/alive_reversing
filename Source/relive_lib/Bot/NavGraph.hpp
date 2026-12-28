@@ -265,6 +265,10 @@ struct NavEdge final
     // A running jump whose run-up (a measured move: or what he runs over from where he comes down to where he stands) goes over a hazard that can be got rid of (its feature): the edge's mClear, when
     // neither end has one of its own
     s32 mRunUpClear = -1;
+    // All the hazards a measured move runs over on the floor, before he takes off and after he comes down (their features): each has to be gone, mClear is one of them or that of an end
+    std::vector<s32> mMinesOnIt;
+    // How many of those still lie there besides mClear (gone: the features that are no more)
+    s32 MinesBeside(const std::vector<s32>& gone) const;
     // The other barriers (features) in the cell a walk crosses besides mFeature, the one the edge's condition carries (two electric walls of different
     // switches stand on the Rupture Farms return's path 18 at 278..303): each must be open as well. Domain makes them preconditions, Bot::EdgeCostFn
     // refuses while one is shut
@@ -778,8 +782,8 @@ private:
     // portals and exits there.
     void MakeTheWaysFromEveryCell(Making& making);
     bool WalksThereToo(const std::map<s32, std::vector<s32>>& walks, s32 from, s32 to) const;
-    bool RunUpIsFree(const NavEdge& jump, s32& clear) const;
-    bool RunOutIsFloor(const MadeMove& move, s32& clear) const;
+    bool RunUpIsFree(const NavEdge& jump, std::vector<s32>& mines) const;
+    bool RunOutIsFloor(const MadeMove& move, std::vector<s32>& mines) const;
     s32 LedgeOf(const NavNode& up) const;
     s32 ShaftHeCrosses(const NavNode& from, s32 downX) const;
     void DropWhatTheGameHasTried(std::vector<NavEdge>& edges) const;

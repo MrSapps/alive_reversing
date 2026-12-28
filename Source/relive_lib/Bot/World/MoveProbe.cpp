@@ -2,6 +2,7 @@
 #include "../GameView.hpp"
 #include "../../BaseMap.hpp"
 #include "../../BinaryPath.hpp"
+#include "../../ResourceManager.hpp"
 #include "../../Collisions.hpp"
 #include "../../SwitchStates.hpp"
 #include "../../data_conversion/relive_tlvs.hpp"
@@ -47,7 +48,12 @@ std::vector<MoveProbe::Move> MoveProbe::Moves() const
             const s32 beside = mMap.NodeAt(n.mX + (left ? -1 : 1) * NavGraph::GridStep(n.mHalf), n.mY, n.mHalf);
             const bool endOfFloor = beside < 0 || mMap.Nodes()[static_cast<std::size_t>(beside)].mLine != n.mLine;
             moves.push_back({Kind::eHop, left, cell});
-            moves.push_back({Kind::eUp, left, cell});
+            // (up at a way out of the path is no climb: one well there leads to a screen that is none)
+            const bool leadsOut = std::any_of(mMap.Exits().begin(), mMap.Exits().end(), [cell](const NavExit& exit) { return exit.mNode == cell; });
+            if (!leadsOut)
+            {
+                moves.push_back({Kind::eUp, left, cell});
+            }
             moves.push_back({Kind::eDown, left, cell});
             if (endOfFloor)
             {
@@ -347,6 +353,11 @@ bool MoveProbe::GoesOut(BaseMap& map, const AbeState& abe) const
     {
         return true;
     }
+    // (out of a well he flies over the top of the screen, where the path may have none, and comes down again)
+    if (mMoves[mAt].mKind == Kind::eWell || mMoves[mAt].mKind == Kind::eWellOn)
+    {
+        return false;
+    }
     BinaryPath& path = *map.GetPathResourceBlockPtr(static_cast<u32>(mPath));
     const BinaryPath::CamEntry* camera = abe.mX < 0 || abe.mY < 0 ? nullptr : path.CameraAt(abe.mX / path.Geometry()->mGridWidth, abe.mY / path.Geometry()->mGridHeight);
     return !camera || camera->mName.empty();
@@ -437,7 +448,8 @@ bool MoveProbe::Step(BaseMap& map, bool betweenFrames)
             }
             BinaryPath& path = *map.GetPathResourceBlockPtr(static_cast<u32>(map.mCurrentPath));
             const BinaryPath::CamEntry* camera = path.CameraAt(node.mX / path.Geometry()->mGridWidth, (node.mY - 5) / path.Geometry()->mGridHeight); // packing: on the floor, not under it
-            if (!camera || camera->mName.empty())
+            // (nor one the data has no picture of: the game can not show it)
+            if (!camera || camera->mName.empty() || !GameSide::Now().Abe()->GetResMan().HasCam(map.mCurrentLevel, static_cast<u32>(map.mCurrentPath), static_cast<u32>(path.CameraNameAsInteger(camera->mName.c_str()))))
             {
                 Note(move, "no screen there", node.mX, node.mY, node.mHalf);
                 Next(true);

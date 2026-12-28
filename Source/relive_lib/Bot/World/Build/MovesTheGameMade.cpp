@@ -18,6 +18,12 @@ static bool IsNotTried(const NavEdge& edge, const std::vector<NavNode>& nodes)
 
 static const s32 kNothingClearsIt = -2; // packing: no feature has it
 
+s32 NavEdge::MinesBeside(const std::vector<s32>& gone) const
+{
+    const auto lies = [&](s32 mine) { return mine != mClear && std::find(gone.begin(), gone.end(), mine) == gone.end(); };
+    return static_cast<s32>(std::count_if(mMinesOnIt.begin(), mMinesOnIt.end(), lies));
+}
+
 static EdgeKind KindOf(const MadeMove& move)
 {
     return move.mKind == MadeMove::Kind::eHop ? EdgeKind::eHop : move.mKind == MadeMove::Kind::eStepOff ? EdgeKind::eFall : EdgeKind::eRunJump;
@@ -67,31 +73,32 @@ bool NavGraph::WalksThereToo(const std::map<s32, std::vector<s32>>& walks, s32 f
     return false;
 }
 
-// The first thing that lies in the cells he runs over to his take-off (the path was measured without them): the feature that has to be gone first, -1 none.
+// The things that lie in the cells he runs over to his take-off (the path was measured without them): the features that have to be gone first.
 // False: one that can not be got rid of
-bool NavGraph::RunUpIsFree(const NavEdge& jump, s32& clear) const
+bool NavGraph::RunUpIsFree(const NavEdge& jump, std::vector<s32>& mines) const
 {
     const NavNode& from = mNodes[static_cast<std::size_t>(jump.mFrom)];
     const s32 step = GridStep(from.mHalf) * (jump.mLeft ? -1 : 1);
-    clear = -1;
     for (s32 x = from.mX + step; (jump.mX - x) * step >= 0; x += step)
     {
         const s32 cell = NodeOnLine(from.mLine, x);
         const NavNode* node = cell >= 0 ? &mNodes[static_cast<std::size_t>(cell)] : nullptr;
         if (node && node->mHazard && std::abs(node->mX - x) * 2 <= std::abs(step))
         {
-            clear = node->mClear;
-            return clear >= 0;
+            if (node->mClear < 0)
+            {
+                return false;
+            }
+            mines.push_back(node->mClear);
         }
     }
     return true;
 }
 
 // He came down short of where he stood, and was on the floor in between: on a trap door that was shut as it was measured, or beside a lift that was there then (false:
-// the move was not made as he would make it now), or over a thing the path was measured without (clear: its feature, or kNothingClearsIt when it can not be got rid of)
-bool NavGraph::RunOutIsFloor(const MadeMove& move, s32& clear) const
+// the move was not made as he would make it now), or over things the path was measured without (mines: their features, kNothingClearsIt for one that can not be got rid of)
+bool NavGraph::RunOutIsFloor(const MadeMove& move, std::vector<s32>& mines) const
 {
-    clear = -1;
     const s32 way = move.mToX < move.mLandX ? -1 : 1;
     for (s32 x = move.mLandX; move.mEnd == MadeMove::End::eStands && (move.mToX - x) * way > 0; x += way * GridStep(move.mToHalf))
     {
@@ -101,7 +108,7 @@ bool NavGraph::RunOutIsFloor(const MadeMove& move, s32& clear) const
         {
             return false;
         }
-        clear = node && node->mHazard && clear == -1 ? (node->mClear >= 0 ? node->mClear : kNothingClearsIt) : clear;
+        mines.insert(mines.end(), node && node->mHazard ? 1 : 0, node && node->mClear >= 0 ? node->mClear : kNothingClearsIt);
     }
     return true;
 }
@@ -144,8 +151,8 @@ void NavGraph::DropWhatTheGameHasTried(std::vector<NavEdge>& edges) const
     std::set<std::tuple<s32, EdgeKind, bool, s32>> tried;
     for (const MadeMove& move : mInput.mMade)
     {
-        s32 clear = -1;
-        if (RunOutIsFloor(move, clear) && move.Crosses() && move.mEnd != MadeMove::End::eNotSeen && (!move.Lands() || NodeAt(move.mToX, move.mToY, move.mToHalf) >= 0))
+        std::vector<s32> mines;
+        if (RunOutIsFloor(move, mines) && move.Crosses() && move.mEnd != MadeMove::End::eNotSeen && (!move.Lands() || NodeAt(move.mToX, move.mToY, move.mToHalf) >= 0))
         {
             tried.insert(std::make_tuple(NodeAt(move.mX, move.mY, move.mHalf), KindOf(move), move.mLeft, move.mKind == MadeMove::Kind::eRunJump ? move.mTakeOff : 0));
         }
@@ -201,11 +208,14 @@ bool NavGraph::EdgeOfAMove(const MadeMove& move, const std::map<s32, std::vector
     {
         return false;
     }
-    s32 clear = -1;
-    const bool floor = RunOutIsFloor(move, clear);
-    const bool blown = clear == kNothingClearsIt || (to.mHazard && to.mClear < 0); // (he comes down on what can not be got rid of: the path was measured without it)
-    const bool free = edge.mKind != EdgeKind::eRunJump || RunUpIsFree(edge, edge.mRunUpClear);
-    edge.mRunUpClear = edge.mRunUpClear < 0 ? clear : edge.mRunUpClear;
+    std::vector<s32> runOut;
+    const bool floor = RunOutIsFloor(move, runOut);
+    const bool blown = std::count(runOut.begin(), runOut.end(), kNothingClearsIt) != 0 || (to.mHazard && to.mClear < 0); // (he comes down on what can not be got rid of: the path was measured without it)
+    const bool free = edge.mKind != EdgeKind::eRunJump || RunUpIsFree(edge, edge.mMinesOnIt);
+    edge.mMinesOnIt.insert(edge.mMinesOnIt.end(), runOut.begin(), runOut.end());
+    edge.mRunUpClear = edge.mMinesOnIt.empty() ? -1 : edge.mMinesOnIt.front();
+    std::sort(edge.mMinesOnIt.begin(), edge.mMinesOnIt.end()); // (one that lies in two cells is one)
+    edge.mMinesOnIt.erase(std::unique(edge.mMinesOnIt.begin(), edge.mMinesOnIt.end()), edge.mMinesOnIt.end());
     const bool his = floor && !blown && !IsNotTried(edge, mNodes) && free;
     edge.mShaft = his ? ShaftHeCrosses(from, move.mLandX) : -1;
     return his;
@@ -320,9 +330,9 @@ void NavGraph::TakeTheMovesTheGameMade(Making& making)
     EndTheWellsWhereTheGameDid(edges);
     const std::map<s32, std::vector<s32>> walks = WalksOf(edges);
     DropWhatTheGameHasTried(edges);
-    // (from one cell to another by several run-ups: the one that took him the fewest turns, but one over a mine that has to be gone first only where there is no other)
+    // (from one cell to another by several run-ups: the one over the fewest mines that have to be gone first, and of those the one that took him the fewest turns)
     std::map<std::tuple<s32, s32, EdgeKind>, NavEdge> quickest;
-    const auto isBetter = [](const NavEdge& a, const NavEdge& b) { return std::make_tuple(a.mRunUpClear >= 0, a.mCost) < std::make_tuple(b.mRunUpClear >= 0, b.mCost); };
+    const auto isBetter = [](const NavEdge& a, const NavEdge& b) { return std::make_tuple(a.mMinesOnIt.size(), a.mCost) < std::make_tuple(b.mMinesOnIt.size(), b.mCost); };
     std::vector<NavEdge> comesDown;
     for (const MadeMove& move : mInput.mMade)
     {
