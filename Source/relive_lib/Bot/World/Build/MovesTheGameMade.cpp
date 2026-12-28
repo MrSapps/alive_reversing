@@ -23,13 +23,13 @@ static EdgeKind KindOf(const MadeMove& move)
     return move.mKind == MadeMove::Kind::eHop ? EdgeKind::eHop : move.mKind == MadeMove::Kind::eStepOff ? EdgeKind::eFall : EdgeKind::eRunJump;
 }
 
-// The cells he walks to from each, a step of the map's walks at a time
+// The cells he walks to from each, a step of the map's walks at a time. Past an electric wall or a slam door too: shut it stops a jump there as it stops a walk
 static std::map<s32, std::vector<s32>> WalksOf(const std::vector<NavEdge>& edges)
 {
     std::map<s32, std::vector<s32>> walks;
     for (const NavEdge& edge : edges)
     {
-        if (edge.mKind == EdgeKind::eWalk && edge.mFeature < 0)
+        if (edge.mKind == EdgeKind::eWalk)
         {
             walks[edge.mFrom].push_back(edge.mTo);
         }

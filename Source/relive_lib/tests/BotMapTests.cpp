@@ -665,3 +665,50 @@ TEST(BotMap, TheRunOutOverTheEndOfAScreenIsItsCells)
     ASSERT_NE(edge, map.Edges().end());
     EXPECT_EQ(edge->mCost, 50 - 2 * 4);
 }
+
+// Along a floor he can walk no jump is wanted, whatever shuts that floor off by a switch: it stops the jump as well. Over a gap in it the jump is the way
+TEST(BotMap, AJumpAlongAFloorWithADoorOnItIsNoWay)
+{
+    for (const bool gap : {false, true})
+    {
+        NavInput in = AFloorOverAnother();
+        in.mLines = {Line(250, 260, gap ? 400 : 700, 260, 0), Line(490, 260, 700, 260, 0)};
+        in.mLines.resize(gap ? 2 : 1);
+        NavFeature door = Feature(FeatureKind::eBarrier, 515, 200, 525, 260);
+        door.mSwitch = 77;
+        door.mSolid = true;
+        in.mFeatures = {door};
+        NavGraph plain;
+        plain.Build(in);
+        const auto x = [&plain](s32 at) { return plain.Nodes()[static_cast<std::size_t>(plain.NodeAt(at, 260, false))].mX; };
+        MadeMove jump = Made(MadeMove::Kind::eRunJump, false, x(340), 260, x(560), 260, 45);
+        jump.mTakeOff = x(390);
+        in.mMeasured = true;
+        in.mMade = {jump};
+        NavGraph map;
+        map.Build(in);
+        const auto made = std::count_if(map.Edges().begin(), map.Edges().end(), [](const NavEdge& e) { return e.mKind == EdgeKind::eRunJump && e.mMeasured; });
+        EXPECT_EQ(made, gap ? 1 : 0);
+    }
+}
+
+// Down a step: the wall that holds up its floor is behind him as he falls. One that stands on beyond the floor's end keeps him from the cell the map says
+TEST(BotMap, TheWallUnderTheEndOfAFloorIsNotInTheWayOfAFall)
+{
+    for (const bool under : {true, false})
+    {
+        NavInput in = AFloorOverAnother();
+        const s32 end = 400;
+        const s32 wall = under ? end : end + 6;
+        in.mLines = {Line(250, 160, end, 160, 0), Line(end, 200, 610, 200, 0), Line(wall, under ? 160 : 150, wall, 200, static_cast<s32>(eLineTypes::eWallLeft_1))};
+        NavGraph map;
+        map.Build(in);
+        const auto fall = std::find_if(map.Edges().begin(), map.Edges().end(), [](const NavEdge& e) { return e.mKind == EdgeKind::eFall && !e.mLeft; });
+        ASSERT_NE(fall, map.Edges().end());
+        ASSERT_GT(map.Nodes()[static_cast<std::size_t>(fall->mTo)].mX, wall);
+        const BotCore::View view(map);
+        const std::vector<s32> way = view.WayEdges(fall->mFrom, fall->mTo);
+        ASSERT_FALSE(way.empty());
+        EXPECT_EQ(way.front() == static_cast<s32>(fall - map.Edges().begin()), under);
+    }
+}

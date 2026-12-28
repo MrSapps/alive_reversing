@@ -165,6 +165,35 @@ TEST(BotCoreCrew, TheWheelsAreWorkedWithHimAtOneOfThem)
     EXPECT_EQ(line.back().mFact, BotCore::SwitchIs(43, 1));
 }
 
+// He hops down from before the end of his floor and those that follow walk off its end: he waits as far from under that end as when he had walked off it himself
+TEST(BotCoreCrew, WhereHeWaitsForThoseThatFollowIsMeasuredFromTheEndOfTheFloor)
+{
+    const SideOf game(GameType::eAe);
+    NavInput in = TwoFloors();
+    NavGraph plain;
+    plain.Build(in);
+    MadeMove hop;
+    hop.mX = plain.Nodes()[static_cast<std::size_t>(plain.NodeAt(350, 160, false))].mX;
+    hop.mY = 160;
+    hop.mToX = plain.Nodes()[static_cast<std::size_t>(plain.NodeAt(450, 260, false))].mX;
+    hop.mToY = 260;
+    hop.mTurns = 49;
+    in.mMade = {hop};
+    in.mMeasured = true;
+    NavGraph map;
+    map.Build(in);
+    BotCore::View view(map);
+    CrewAndWheels(map, view);
+    const auto edge = std::find_if(map.Edges().begin(), map.Edges().end(), [](const NavEdge& e) { return e.mKind == EdgeKind::eHop && e.mMeasured; });
+    ASSERT_NE(edge, map.Edges().end());
+    const BotCore::Line line = BotCore::Work::WayWithACrew(view, {static_cast<s32>(edge - map.Edges().begin())}, Gait::eWalk, {5, 6});
+    ASSERT_GE(line.size(), 3u);
+    const BotCore::Step& waits = line[line.size() - 3];
+    ASSERT_EQ(waits.mKind, BotCore::Step::Kind::eMoveTo);
+    const s32 end = map.Nodes()[static_cast<std::size_t>(map.NodeAt(400, 160, false))].mX;
+    EXPECT_EQ(map.Nodes()[static_cast<std::size_t>(waits.mCell)].mX, end + (GameSide::Now().CellsAFollowerStopsFromHim() + 1) * NavGraph::GridStep(false));
+}
+
 // A wheel alone is turned like a ring is pulled: up held until its switch is set
 TEST(BotCoreCrew, AWheelIsTurnedWithUpHeld)
 {

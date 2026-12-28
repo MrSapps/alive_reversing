@@ -21,23 +21,24 @@ static const s32 kOpensByItself = 200; // search: more than a jump is dearer tha
 // In among the doves of a portal: they are gone, and only a trip off the screen and back brings them again. Only the order, as above
 static const s32 kScaresDoves = 400; // search: about the frames of that trip
 
-// A roll where he can stand and walk between the same two cells is no way he needs: a roll is only for where he can not stand
-// A wall stands between where he falls from and the cell the map has him land in: he comes down on this side of it
+// A wall stands between where he falls from and the cell the map reckons he lands in: he comes down on this side of it. Not one under his own floor's end (a step's)
 static bool FallsBeforeAWall(const Bot::NavGraph& map, const Bot::NavEdge& edge)
 {
     const Bot::NavNode& from = map.Nodes()[static_cast<std::size_t>(edge.mFrom)];
     const Bot::NavNode& to = map.Nodes()[static_cast<std::size_t>(edge.mTo)];
+    const Bot::NavLine& floor = map.Input().mLines[static_cast<std::size_t>(std::max(from.mLine, 0))];
     const auto stands = [&](const Bot::NavLine& l) {
-        const eLineTypes type = static_cast<eLineTypes>(l.mType);
-        const bool wall = to.mHalf ? type == eLineTypes::eBackgroundWallLeft_5 || type == eLineTypes::eBackgroundWallRight_6 : type == eLineTypes::eWallLeft_1 || type == eLineTypes::eWallRight_2;
-        return wall && std::min(from.mX, to.mX) < l.mX1 && l.mX1 < std::max(from.mX, to.mX) && std::min(l.mY1, l.mY2) < to.mY && to.mY <= std::max(l.mY1, l.mY2);
+        const bool wall = l.mType == static_cast<s32>(to.mHalf ? eLineTypes::eBackgroundWallLeft_5 : eLineTypes::eWallLeft_1) || l.mType == static_cast<s32>(to.mHalf ? eLineTypes::eBackgroundWallRight_6 : eLineTypes::eWallRight_2);
+        const bool under = std::min(l.mY1, l.mY2) >= from.mY && std::min(floor.mX1, floor.mX2) <= l.mX1 && l.mX1 <= std::max(floor.mX1, floor.mX2);
+        return wall && !under && std::min(from.mX, to.mX) < l.mX1 && l.mX1 < std::max(from.mX, to.mX) && std::min(l.mY1, l.mY2) < to.mY && to.mY <= std::max(l.mY1, l.mY2);
     };
-    return edge.mKind == Bot::EdgeKind::eFall && std::any_of(map.Input().mLines.begin(), map.Input().mLines.end(), stands);
+    return edge.mKind == Bot::EdgeKind::eFall && !edge.mMeasured && std::any_of(map.Input().mLines.begin(), map.Input().mLines.end(), stands);
 }
 
 static const s32 kBeastComes = 9;    // search: the beast's walk to him when he calls it, for each cell
 static const s32 kOnFootIsDear = 4;  // search: what his own steps cost more in a way that keeps to the beast (Beast::Way::eRidesFar)
 
+// A roll where he can stand and walk between the same two cells is no way he needs: a roll is only for where he can not stand
 static bool WalksToo(const Bot::NavGraph& map, const Bot::NavEdge& roll)
 {
     return map.Once(Bot::NavGraph::Known::eWalksToo, static_cast<s32>(&roll - map.Edges().data()), [&]() {

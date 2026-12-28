@@ -233,7 +233,9 @@ PilotStatus Pilot::StepRoll(const AbeState& abe, u32& bits)
     {
         return Fail("roll timed out");
     }
-    if (abe.mX == mLastX)
+    // (as he comes out of a door or a well he takes no key: he stands still there, and nothing holds him up)
+    const bool noKeyYet = mStuck == 0 && abe.mMove == Move::eBusy;
+    if (abe.mX == mLastX && !noKeyYet)
     {
         mStuck++;
     }

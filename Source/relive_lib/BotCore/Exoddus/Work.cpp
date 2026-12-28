@@ -43,6 +43,19 @@ std::size_t Work::GaitsPerWay() const
     return std::size(kGaits);
 }
 
+// The end of his floor that way, to where one that follows walks after him and steps off: he may have hopped from before it
+static s32 EndOfFloor(const Bot::NavGraph& map, Cell from, bool left)
+{
+    const Bot::NavNode& at = map.Nodes()[static_cast<std::size_t>(from)];
+    s32 end = at.mX;
+    for (Cell cell = from; cell >= 0 && map.Nodes()[static_cast<std::size_t>(cell)].mLine == at.mLine;)
+    {
+        end = map.Nodes()[static_cast<std::size_t>(cell)].mX;
+        cell = map.NodeAt(end + (left ? -1 : 1) * Bot::NavGraph::GridStep(at.mHalf), at.mY, at.mHalf);
+    }
+    return end;
+}
+
 // The way with those that follow: below each drop he goes on from under the floor's end, a cell further than one that follows stops from him, so that
 // they step off it, and waits until each is down
 Line Work::WayWithACrew(const View& view, const std::vector<s32>& edges, Bot::Gait gait, const std::vector<u32>& crew)
@@ -76,7 +89,7 @@ Line Work::WayWithACrew(const View& view, const std::vector<s32>& edges, Bot::Ga
             continue;
         }
         add();
-        const Cell on = map.NodeAt(from.mX + (edge.mLeft ? -cells : cells) * Bot::NavGraph::GridStep(to.mHalf), to.mY, to.mHalf);
+        const Cell on = map.NodeAt(EndOfFloor(map, edge.mFrom, edge.mLeft) + (edge.mLeft ? -cells : cells) * Bot::NavGraph::GridStep(to.mHalf), to.mY, to.mHalf);
         if (on >= 0 && view.StretchOf(on) == view.StretchOf(edge.mTo))
         {
             line.push_back(Step::MoveTo(on, gait));
