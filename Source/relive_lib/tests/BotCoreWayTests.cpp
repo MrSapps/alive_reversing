@@ -2045,6 +2045,42 @@ TEST_F(BotCoreWays, HeWalksOffDownTheShaftOnlyWhileTheLiftIsBelow)
     }
 }
 
+// He rides the lift down to its lowest stop and wants to be on the floor under that: the shaft is no way down there, the platform he came on fills it. He goes off the other end
+// of the floor. While the lift is up at its top stop and he is on the floor below already, the shaft is open and the shorter way
+TEST_F(BotCoreWays, HeDoesNotFallDownTheShaftPastTheStopHeRodeTheLiftTo)
+{
+    NavInput in;
+    in.mCamW = 1024;
+    in.mCamH = 720;
+    in.mLines.push_back(Line(250, 160, 450, 160, 0));
+    in.mLines.push_back(Line(525, 260, 575, 260, 0));
+    in.mLines.push_back(Line(400, 340, 610, 340, 0));
+    in.mLines.push_back(Line(522, 60, 522, 190, 2)); // (no jump over the shaft)
+    for (const s32 y : {160, 260})
+    {
+        NavFeature stop = Feature(FeatureKind::eLiftStop, 450, y, 524, y + 20);
+        stop.mA = y == 160 ? 1 : 0;
+        in.mFeatures.push_back(stop);
+    }
+    NavGraph map;
+    map.Build(in);
+    World world;
+    AbeState abe;
+    abe.mValid = true;
+    abe.mOnGround = true;
+    abe.mX = 325;
+    abe.mY = 160;
+    const BotCore::View view(world, abe, map);
+    const auto down = [&](const std::vector<s32>& way) { return std::any_of(way.begin(), way.end(), [&](s32 at) { return map.Edges()[static_cast<std::size_t>(at)].mShaft >= 0; }); };
+    const std::vector<s32> rides = view.WayEdges(map.NodeAt(325, 160, false), map.NodeAt(500, 340, false));
+    ASSERT_FALSE(rides.empty()) << map.Text();
+    EXPECT_TRUE(std::any_of(rides.begin(), rides.end(), [&](s32 at) { return map.Edges()[static_cast<std::size_t>(at)].mKind == EdgeKind::eLift; }));
+    EXPECT_FALSE(down(rides));
+    EXPECT_TRUE(down(view.WayEdges(map.NodeAt(540, 260, false), map.NodeAt(500, 340, false))));
+    // (nor is it what bars the way: the lift that stands at its top stop is no thing before it)
+    EXPECT_TRUE(view.ThingsBefore(map.NodeAt(325, 160, false), {map.NodeAt(500, 340, false)}).empty());
+}
+
 // Four stops, from each of which the lift goes to more than one other: followed from stop to stop they lead round, and each is taken once (it had no end before)
 TEST_F(BotCoreWays, ARopeStandsOnceForEachStopOfAShaftWhoseRidesLeadRound)
 {

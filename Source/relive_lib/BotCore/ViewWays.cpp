@@ -1,5 +1,6 @@
 #include "../Bot/World/GameSide.hpp"
 #include "View.hpp"
+#include "ViewPlaces.hpp"
 #include "Line.hpp"
 #include "PortalWay.hpp"
 #include "Prices.hpp"
@@ -131,12 +132,30 @@ bool View::GoesThroughAThing(s32 frames)
     return frames >= kThroughAThing;
 }
 
+// NavGraph::FindPath, and the lifts he rides on that way leave it open. (An edge knows only where they stand now)
+bool View::FindWay(Cell from, const std::function<bool(s32)>& there, const Bot::NavGraph::EdgeCost& cost, std::vector<s32>& edges, s32& total) const
+{
+    std::vector<s32> shut;
+    const auto open = [&](const Bot::NavEdge& edge) { return std::find(shut.begin(), shut.end(), static_cast<s32>(&edge - mMap.Edges().data())) != shut.end() ? -1 : cost(edge); };
+    while (from >= 0 && mMap.FindPath(from, there, open, edges, &total))
+    {
+        const s32 falls = FallsWhereHeRodeTo(mMap, edges);
+        if (falls < 0)
+        {
+            return true;
+        }
+        shut.push_back(falls);
+    }
+    return false;
+}
+
 std::vector<s32> View::ThingsBefore(Cell from, const std::vector<Cell>& to, bool trapDoors) const
 {
     std::vector<s32> edges;
     std::vector<s32> things;
     const auto there = [&to](s32 node) { return std::find(to.begin(), to.end(), node) != to.end(); };
-    if (from >= 0 && mMap.FindPath(from, there, LineCost(false, true), edges))
+    s32 total = 0;
+    if (FindWay(from, there, LineCost(false, true), edges, total))
     {
         for (const s32 at : edges)
         {
@@ -199,10 +218,9 @@ std::vector<s32> View::WayEdges(Cell from, Cell to, bool byRun, bool onFoot) con
 {
     std::vector<s32> edges;
     s32 total = 0;
-    if (!mMap.FindPath(from, to, LineCost(byRun, false, onFoot ? Beast::Way::eOnFoot : Beast::Way::eAsItIs), edges, &total) || total >= kNoLine)
-    {
-        edges.clear();
-    }
+    const auto there = [to](s32 node) { return node == to; };
+    const bool goes = FindWay(from, there, LineCost(byRun, false, onFoot ? Beast::Way::eOnFoot : Beast::Way::eAsItIs), edges, total) && total < kNoLine;
+    goes ? void() : edges.clear();
     // Off the beast and then over a gap on his own feet: it would have carried him over, and it is left behind. The way that rides as far as it can instead
     bool off = false;
     bool jumps = false;
@@ -213,7 +231,7 @@ std::vector<s32> View::WayEdges(Cell from, Cell to, bool byRun, bool onFoot) con
         jumps = jumps || (off && (kind == Bot::EdgeKind::eRunJump || kind == Bot::EdgeKind::eHop));
     }
     std::vector<s32> ridden;
-    return jumps && mMap.FindPath(from, to, LineCost(byRun, false, Beast::Way::eRidesFar), ridden, &total) && total < kNoLine ? ridden : edges;
+    return jumps && FindWay(from, there, LineCost(byRun, false, Beast::Way::eRidesFar), ridden, total) && total < kNoLine ? ridden : edges;
 }
 
 std::vector<s32> View::SligsWay(Cell from, Cell to) const

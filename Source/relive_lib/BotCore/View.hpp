@@ -244,7 +244,7 @@ private:
     std::vector<Drop> mDrops;
     std::vector<s32> mStretches; // by cell
     std::vector<s32> mFloors; // the same, low ceilings and all (FloorOf)
-    Bot::NavGraph::EdgeCost LineCost(bool byRun = false, bool overThings = false, Beast::Way beast = Beast::Way::eAsItIs) const;
+    bool FindWay(Cell from, const std::function<bool(s32)>& there, const Bot::NavGraph::EdgeCost& cost, std::vector<s32>& edges, s32& total) const; Bot::NavGraph::EdgeCost LineCost(bool byRun = false, bool overThings = false, Beast::Way beast = Beast::Way::eAsItIs) const;
     std::vector<bool> mDovesMind; // by cell: in it he scares the doves of a portal that is not used up
     std::vector<s32> mGoneFeatures; // the map's things that are gone now (ViewWays.cpp)
     void NoteThrowing(const Bot::World& world, const Bot::AbeState& abe);
