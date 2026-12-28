@@ -21,6 +21,8 @@ struct MadeMove final
         eRun,  // from a stand to a stand in the cell of mTakeOff
         eWalk,
         eSneak,
+        eWell,   // into the well he stands at, with its switch off
+        eWellOn, // and with it on
     };
     enum class End : u8
     {

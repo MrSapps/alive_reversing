@@ -17,7 +17,7 @@ static const char* const kExoddus[] = {
 
 static const std::string kPathWord = "path ";
 
-static const std::string kKinds = "horudtnws"; // (as MadeMove::Kind)
+static const std::string kKinds = "horudtnwseg"; // (as MadeMove::Kind)
 
 static bool KindOf(char word, MadeMove::Kind& kind)
 {

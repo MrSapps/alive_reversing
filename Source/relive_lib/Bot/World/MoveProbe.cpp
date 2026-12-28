@@ -3,6 +3,7 @@
 #include "../../BaseMap.hpp"
 #include "../../BinaryPath.hpp"
 #include "../../Collisions.hpp"
+#include "../../SwitchStates.hpp"
 #include "../../data_conversion/relive_tlvs.hpp"
 #include "../../../AliveLibAE/Input.hpp"
 #include "GameSide.hpp"
@@ -58,6 +59,7 @@ std::vector<MoveProbe::Move> MoveProbe::Moves() const
     AddGait(moves, Kind::eRun, kCellsOfARun);
     AddGait(moves, Kind::eWalk, {1, 2});
     AddGait(moves, Kind::eSneak, {1, 2});
+    AddWells(moves);
     AddRunJumps(moves);
     // (screen by screen, so that few screens are loaded)
     std::stable_sort(moves.begin(), moves.end(), [this](const Move& a, const Move& b) {
@@ -206,6 +208,42 @@ void MoveProbe::AddGait(std::vector<Move>& moves, Kind gait, const std::vector<s
     }
 }
 
+// Into every well the map has a way through, both ways round where it hangs on a switch
+void MoveProbe::AddWells(std::vector<Move>& moves) const
+{
+    for (const NavEdge& edge : mMap.Edges())
+    {
+        if (edge.mKind != EdgeKind::eWell || mMap.Nodes()[static_cast<std::size_t>(edge.mFrom)].mRide)
+        {
+            continue;
+        }
+        moves.push_back({Kind::eWell, false, edge.mFrom});
+        if (mMap.Input().mFeatures[static_cast<std::size_t>(edge.mWell)].mSwitch > 1)
+        {
+            moves.push_back({Kind::eWellOn, false, edge.mFrom});
+        }
+    }
+}
+
+// The well he is to go into leads where its switch says: it is turned before he goes, and back after the move
+void MoveProbe::TurnTheWell(const Move& move)
+{
+    if (mTurnedSwitch > 1)
+    {
+        SwitchStates_Set(static_cast<u16>(mTurnedSwitch), static_cast<s8>(mSwitchWas));
+    }
+    mTurnedSwitch = 0;
+    const auto its = std::find_if(mMap.Edges().begin(), mMap.Edges().end(), [&move](const NavEdge& edge) { return edge.mKind == EdgeKind::eWell && edge.mFrom == move.mFrom; });
+    const bool well = (move.mKind == Kind::eWell || move.mKind == Kind::eWellOn) && its != mMap.Edges().end();
+    const s32 switchId = well ? mMap.Input().mFeatures[static_cast<std::size_t>(its->mWell)].mSwitch : 0;
+    if (switchId > 1)
+    {
+        mTurnedSwitch = switchId;
+        mSwitchWas = SwitchStates_Get(static_cast<u16>(switchId));
+        SwitchStates_Set(static_cast<u16>(switchId), move.mKind == Kind::eWellOn ? 1 : 0);
+    }
+}
+
 static LineStep StepOf(const Prim& prim)
 {
     LineStep one;
@@ -224,6 +262,8 @@ std::vector<LineStep> MoveProbe::LineOf(const Move& move) const
         case Kind::eRunJump:
             return {StepOf(Prim::RunJump(move.mTakeOff, move.mLeft))};
         case Kind::eUp:
+        case Kind::eWell:
+        case Kind::eWellOn:
             return {StepOf(Prim::Wait(kTurnsOfAKey, Btn::eUp))};
         case Kind::eDown:
             return {StepOf(Prim::Wait(kTurnsOfAKey, Btn::eDown))};
@@ -239,7 +279,7 @@ std::vector<LineStep> MoveProbe::LineOf(const Move& move) const
 
 void MoveProbe::Note(const Move& move, const char* how, s32 x, s32 y, bool half)
 {
-    static const char* const kNames[] = {"hop", "off", "runjump", "up", "down", "turn", "run", "walk", "sneak"}; // (as Kind)
+    static const char* const kNames[] = {"hop", "off", "runjump", "up", "down", "turn", "run", "walk", "sneak", "well", "wellon"}; // (as Kind)
     const NavNode& n = mMap.Nodes()[static_cast<std::size_t>(move.mFrom)];
     mText += std::string(kNames[static_cast<std::size_t>(move.mKind)]) + (move.mLeft ? " left " : " right ") + std::to_string(n.mX) + "," + std::to_string(n.mY) + (n.mHalf ? " half" : " full") + " -> " + how + " " +
              std::to_string(x) + "," + std::to_string(y) + (half ? " half" : " full") + " turns " + std::to_string(mTurns - std::max(0, mStill - 1)) + " takes off " + std::to_string(move.mTakeOff != 0 ? move.mTakeOff : n.mX) +
@@ -422,6 +462,7 @@ bool MoveProbe::Step(BaseMap& map, bool betweenFrames)
                 mPhase = Phase::eStand;
                 break;
             }
+            TurnTheWell(move);
             if (PutHimThere(map, node))
             {
                 mPhase = Phase::eStands;

@@ -786,6 +786,7 @@ private:
     bool EdgeOfAMove(const MadeMove& move, const std::map<s32, std::vector<s32>>& walks, NavEdge& edge) const;
     bool EndsWhereHeComesDown(const std::map<s32, std::vector<s32>>& walks, NavEdge& edge) const;
     void PriceTheClimbs(std::vector<NavEdge>& edges) const;
+    void EndTheWellsWhereTheGameDid(std::vector<NavEdge>& edges) const;
     void TakeThePaces();
     void TakeTheMovesTheGameMade(Making& making);
     // Every level loader is a way out of the path, from no cell.

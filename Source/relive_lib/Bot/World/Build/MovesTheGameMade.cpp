@@ -254,6 +254,37 @@ void NavGraph::PriceTheClimbs(std::vector<NavEdge>& edges) const
     }
 }
 
+// Where a well leaves him, on his feet or with his hands on a ledge, is where the game saw him come to rest: for all that go into it, by a step or in a fall
+void NavGraph::EndTheWellsWhereTheGameDid(std::vector<NavEdge>& edges) const
+{
+    std::map<std::pair<s32, bool>, const MadeMove*> outs; // (the well, whether its switch was on)
+    for (const MadeMove& move : mInput.mMade)
+    {
+        const s32 from = move.mKind == MadeMove::Kind::eWell || move.mKind == MadeMove::Kind::eWellOn ? NodeAt(move.mX, move.mY, move.mHalf) : -1;
+        const auto into = std::find_if(edges.begin(), edges.end(), [from](const NavEdge& e) { return from >= 0 && e.mKind == EdgeKind::eWell && e.mFrom == from; });
+        if (into != edges.end() && move.Lands() && NodeAt(move.mToX, move.mToY, move.mToHalf) >= 0 && NodeAt(move.mToX, move.mToY, move.mToHalf) != from)
+        {
+            outs.insert({{into->mWell, move.mKind == MadeMove::Kind::eWellOn}, &move});
+        }
+    }
+    const auto cell = [this](const MadeMove& move) { return NodeAt(move.mToX, move.mToY, move.mToHalf); };
+    for (NavEdge& edge : edges)
+    {
+        const auto off = outs.find({edge.mWell, false});
+        const auto on = outs.find({edge.mWell, true});
+        // (one way whatever its switch says: only where it was so when the game went both)
+        const bool alike = off != outs.end() && (on == outs.end() ? mInput.mFeatures[static_cast<std::size_t>(edge.mWell)].mSwitch <= 1 : cell(*off->second) == cell(*on->second));
+        const auto out = edge.mWhen == 1 ? on : edge.mWhen == 0 || alike ? off : outs.end();
+        if (edge.mWell >= 0 && out != outs.end() && cell(*out->second) != edge.mFrom)
+        {
+            edge.mTo = cell(*out->second);
+            edge.mHung = out->second->mEnd == MadeMove::End::ePullsUp;
+            edge.mCost = edge.mKind == EdgeKind::eWell ? out->second->mTurns : edge.mCost;
+            edge.mMeasured = true;
+        }
+    }
+}
+
 // A turn round; and from two runs of another length what one cell takes him who runs on: the cells between them took the turns between them
 void NavGraph::TakeThePaces()
 {
@@ -286,6 +317,7 @@ void NavGraph::TakeTheMovesTheGameMade(Making& making)
     TakeThePaces();
     std::vector<NavEdge>& edges = making.mEdges;
     PriceTheClimbs(edges);
+    EndTheWellsWhereTheGameDid(edges);
     const std::map<s32, std::vector<s32>> walks = WalksOf(edges);
     DropWhatTheGameHasTried(edges);
     // (from one cell to another by several run-ups: the one that took him the fewest turns, but one over a mine that has to be gone first only where there is no other)

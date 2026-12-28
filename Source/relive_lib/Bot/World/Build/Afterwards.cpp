@@ -134,7 +134,7 @@ void NavGraph::MakeWaysThrownAtALedgeHang(Making& making)
     static const s32 kAtItsTop = 12; // search: the floor of a ledge is at the top of its edge's box
     for (NavEdge& e : making.mEdges)
     {
-        if (!mInput.mThrownAtALedgeHeHangs || e.mWell < 0 || e.mHung)
+        if (!mInput.mThrownAtALedgeHeHangs || e.mWell < 0 || e.mHung || e.mMeasured)
         {
             continue;
         }

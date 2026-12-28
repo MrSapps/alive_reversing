@@ -743,3 +743,55 @@ TEST(BotMap, ADoorIsShutBehindAMineThatIsGoneToo)
     view.SetTrue(BotCore::SwitchIs(77, 1));
     EXPECT_FALSE(view.GateIsShut(*made));
 }
+
+// The game threw him out of a well on to a ledge's edge, where his hands hold: that is where the way through it leads, not where the throw is reckoned to come down.
+// With its switch on it threw him elsewhere, and that is the other way's end
+TEST(BotMap, AWellLeadsWhereTheGameLeftHim)
+{
+    NavInput in = AFloorOverAnother();
+    NavFeature well = Feature(FeatureKind::eWellLocal, 290, 236, 315, 262);
+    well.mSwitch = 77;
+    well.mC = 450;
+    well.mD = 250;
+    well.mOnC = 550;
+    well.mOnD = 250;
+    in.mFeatures = {well};
+    NavGraph plain;
+    plain.Build(in);
+    const auto wells = [](const NavGraph& map) {
+        std::vector<NavEdge> found;
+        std::copy_if(map.Edges().begin(), map.Edges().end(), std::back_inserter(found), [](const NavEdge& e) { return e.mKind == EdgeKind::eWell && e.mWhen >= 0; });
+        return found;
+    };
+    ASSERT_GE(wells(plain).size(), 2u);
+    ASSERT_EQ(plain.Nodes()[static_cast<std::size_t>(wells(plain)[0].mTo)].mY, 260);
+    const NavNode& at = plain.Nodes()[static_cast<std::size_t>(wells(plain)[0].mFrom)];
+    MadeMove off;
+    off.mKind = MadeMove::Kind::eWell;
+    off.mEnd = MadeMove::End::ePullsUp;
+    off.mX = at.mX;
+    off.mY = at.mY;
+    off.mToX = plain.Nodes()[static_cast<std::size_t>(plain.NodeAt(390, 160, false))].mX;
+    off.mToY = 160;
+    off.mTurns = 130;
+    MadeMove on = off;
+    on.mKind = MadeMove::Kind::eWellOn;
+    on.mEnd = MadeMove::End::eStands;
+    on.mToX = plain.Nodes()[static_cast<std::size_t>(plain.NodeAt(500, 260, false))].mX;
+    on.mToY = 260;
+    on.mTurns = 90;
+    in.mMeasured = true;
+    in.mMade = {off, on};
+    NavGraph map;
+    map.Build(in);
+    const std::vector<NavEdge> made = wells(map);
+    ASSERT_EQ(made.size(), wells(plain).size());
+    for (const NavEdge& edge : made)
+    {
+        const MadeMove& its = edge.mWhen == 1 ? on : off;
+        EXPECT_EQ(map.Nodes()[static_cast<std::size_t>(edge.mTo)].mX, its.mToX);
+        EXPECT_EQ(map.Nodes()[static_cast<std::size_t>(edge.mTo)].mY, its.mToY);
+        EXPECT_EQ(edge.mHung, edge.mWhen == 0);
+        EXPECT_EQ(edge.mCost, its.mTurns);
+    }
+}

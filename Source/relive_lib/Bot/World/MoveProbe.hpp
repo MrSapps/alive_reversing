@@ -30,6 +30,8 @@ public:
         eRun,  // some cells of a gait, from a stand to a stand
         eWalk,
         eSneak,
+        eWell,   // into the well he stands at, with its switch off
+        eWellOn, // and with it on
     };
     struct Move final
     {
@@ -60,6 +62,8 @@ private:
     std::vector<Move> Moves() const;
     void AddRunJumps(std::vector<Move>& moves) const;
     void AddGait(std::vector<Move>& moves, Kind gait, const std::vector<s32>& cells) const;
+    void AddWells(std::vector<Move>& moves) const;
+    void TurnTheWell(const Move& move);
     static void NothingIsMade(BaseMap& map);
     void EmptyThePath(BaseMap& map) const;
     bool PutHimThere(BaseMap& map, const NavNode& node) const;
@@ -80,6 +84,8 @@ private:
     s32 mStill = 0; // turns he has been at rest
     LinePlayer mPlayer;
     bool mLineOver = false;
+    s32 mTurnedSwitch = 0; // the switch of the well he goes into (0: none was turned for this move), and what it was before
+    s32 mSwitchWas = 0;
     bool mHung = false;
     bool mLoading = false;
     bool mInTheAir = false;
