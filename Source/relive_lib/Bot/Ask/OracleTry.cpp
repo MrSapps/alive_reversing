@@ -151,6 +151,8 @@ void Oracle::EndRecording(BaseMap& map, bool pass, StopKind kind)
         mState.mBeginThen = true;
         return;
     }
+    // (no world was kept at its end: the game is over there, or can not be saved. What is played on with the line before it is played all the same)
+    mAnswer.mToTheNextAsk = mAsk.mPlayOn ? mAnswer.mButtons : std::vector<u32>();
     FinishThen(map); // (it is the last of its chain, or alone: the first base is put back)
 }
 
