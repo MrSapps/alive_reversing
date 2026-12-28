@@ -783,7 +783,6 @@ private:
     void MakeTheWaysFromEveryCell(Making& making);
     bool WalksThereToo(const std::map<s32, std::vector<s32>>& walks, s32 from, s32 to) const;
     bool RunUpIsFree(const NavEdge& jump, std::vector<s32>& mines) const;
-    bool JumpsAPlateOfItsBarrier(const NavNode& from, const NavNode& to) const;
     bool RunOutIsFloor(const MadeMove& move, std::vector<s32>& mines) const;
     s32 LedgeOf(const NavNode& up) const;
     s32 ShaftHeCrosses(const NavNode& from, s32 downX) const;
