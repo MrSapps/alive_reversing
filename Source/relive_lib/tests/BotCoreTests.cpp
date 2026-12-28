@@ -100,10 +100,11 @@ public:
     {
         return mCanAsk;
     }
-    std::function<bool()> Live(const BotCore::Fact&) override
+    std::function<bool()> Live(const BotCore::Fact& fact) override
     {
-        return []() { return true; };
+        return [so = !(mLands && fact == BotCore::HeStands())]() { return so; };
     }
+    bool mLands = false; // he does not stand yet
     std::function<s32()> AbeCell() override
     {
         return []() { return -1; };
@@ -286,7 +287,7 @@ TEST(BotCoreRunner, WhenTheGameCanNotBeAskedHeStandsAndAsksAgainNextTurn)
     EXPECT_EQ(scene.mPort.mPuts, 1);
 }
 
-// The cheapest action has no line from where he stands: he plans again. The game gets a turn for that, but not with one that hunts on his screen
+// The cheapest action has no line from where he stands: he plans again. The game gets a turn for that, but not while he lands with one that hunts on his screen
 class HasNoLine final : public BotCore::Action
 {
 public:
@@ -298,7 +299,7 @@ public:
     std::string Text() const override { return "Has no line"; }
 };
 
-TEST(BotCoreRunner, WithAHunterHereHePlansAgainInTheSameTurn)
+TEST(BotCoreRunner, LandingWithAHunterHereHePlansAgainInTheSameTurn)
 {
     Bot::NavInput in;
     in.mPath = 5;
@@ -307,9 +308,10 @@ TEST(BotCoreRunner, WithAHunterHereHePlansAgainInTheSameTurn)
     in.mLines.push_back(Line(250, 260, 610, 260, 0));
     Bot::NavGraph map;
     map.Build(in);
-    for (const bool here : {true, false})
+    for (const auto& [here, lands] : std::vector<std::pair<bool, bool>>{{true, true}, {true, false}, {false, true}})
     {
         TablePort port;
+        port.mLands = lands;
         BotCore::Offers offers;
         BotCore::Runner runner{port, offers, [](const BotCore::View&, BotCore::Offers& all) { all.Add<HasNoLine>(), all.Add<DoIt>(); }};
         BotCore::View view(map);
@@ -321,7 +323,7 @@ TEST(BotCoreRunner, WithAHunterHereHePlansAgainInTheSameTurn)
         view.Add(slog);
         runner.Begin(view, {BotCore::Rescued(7)});
         EXPECT_EQ(runner.Step(view), BotCore::Turn::eAsking);
-        EXPECT_EQ(port.mPuts, here ? 1 : 0);
+        EXPECT_EQ(port.mPuts, here && lands ? 1 : 0);
         runner.Step(view);
         EXPECT_GE(port.mPuts, 1);
     }

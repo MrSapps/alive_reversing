@@ -103,7 +103,6 @@ private:
     static void ReadWhereAbeIsAndWhatHeHas(Reading& reading);
     static void ReadTheUxbs(Reading& reading);
     static void ReadTheSlogs(Reading& reading);
-    static void ReadTheTimers(Reading& reading);
     static void ReadTheMudokons(Reading& reading);
     static void ReadTheMineCar(Reading& reading);
     static bool BeastTakesAKey(BaseAliveGameObject& beast); // (a Paramite or a Scrab: it stands, or hangs still in a web)

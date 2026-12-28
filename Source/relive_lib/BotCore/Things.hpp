@@ -85,7 +85,6 @@ struct Works final
     std::vector<s32> mInputs; // all of them
     std::vector<u32> mHangs;  // what hangs on the one they set
     bool mAtOnce = false;     // one is on only while its wheel turns: they are not set one after the other
-    s32 mByATimer = 0;        // it wants none of them: a timer that runs sets it, in so many turns at most
 };
 struct Sligger final
 {

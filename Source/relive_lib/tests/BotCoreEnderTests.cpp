@@ -2,7 +2,6 @@
 #include "BotCore/Action.hpp"
 #include "BotCore/Actions/EmptyKennel.hpp"
 #include "BotCore/Actions/TakeOver.hpp"
-#include "BotCore/Exoddus/AllOn.hpp"
 #include "BotCore/Exoddus/StepOn.hpp"
 #include "BotCore/Exoddus/TeleportOn.hpp"
 #include "BotCore/Line.hpp"
@@ -275,37 +274,6 @@ TEST(BotCoreEnder, WithAbeOnTheKennelsFloorTheSligStandsBetweenThem)
         ASSERT_FALSE(lines.empty());
         const s32 x = map.Nodes()[static_cast<std::size_t>(lines[0][0].mCell)].mX;
         EXPECT_EQ(x > 425, at > 425) << x;
-    }
-}
-
-// A gate that a running timer opens is waited for, as long as the timer takes; one that does not run is no offer
-TEST(BotCoreEnder, WhatARunningTimerTurnsOnIsWaitedFor)
-{
-    NavGraph map;
-    map.Build(TwoFloorsAndAPlate(159, false));
-    for (const bool runs : {true, false})
-    {
-        World world;
-        Entity timer = MakeEntity(EntityKind::eSwitchLogic, 63, 600, 300, 624, 320);
-        timer.mSwitch = 117;
-        timer.mHoldOnly = true;
-        timer.mInputs[0] = 112;
-        timer.mInputs[5] = 700;
-        timer.mLive = runs;
-        world.mEntities = {timer};
-        const BotCore::View view(world, StandsAt(300, 260), map);
-        BotCore::Offers offers;
-        BotCore::AllOn::Find(view, offers);
-        ASSERT_EQ(offers.All().size(), runs ? 1u : 0u);
-        if (runs)
-        {
-            EXPECT_TRUE(offers.All()[0]->Needs().empty());
-            EXPECT_TRUE(offers.All()[0]->OnlyMakesRoom()); // (alone it is no way on: he stands where he stood)
-            const BotCore::Lines lines = offers.All()[0]->Do(view);
-            ASSERT_FALSE(lines.empty());
-            EXPECT_EQ(lines[0][0].mFact, BotCore::SwitchIs(117, 1));
-            EXPECT_GT(lines[0][0].mMaxFrames, 700);
-        }
     }
 }
 

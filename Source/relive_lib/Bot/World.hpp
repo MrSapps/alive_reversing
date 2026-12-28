@@ -274,7 +274,7 @@ struct Entity final
 
     // Its TLV says it is gone for good: a Mudokon saved or dead
     bool mGone = false;
-    // There is an object for it now, at mLiveX, mLiveY (of an output of a timer: the timer runs now)
+    // There is an object for it now, at mLiveX, mLiveY
     bool mLive = false;
     s32 mLiveX = 0;
     s32 mLiveY = 0;

@@ -20,17 +20,6 @@ public:
 
     virtual void VGetSaveState(SerializedObjectData& pSaveBuffer) override;
     static void CreateFromSaveState(SerializedObjectData& pData, ResourceManager& resMan, BaseMap& map);
-
-    const Guid& TlvInfo() const
-    {
-        return mTlvInfo;
-    }
-    // Its input has changed and its outputs have not been toggled for that yet
-    bool Runs() const
-    {
-        return mState == TimerTriggerStates::eWaitForFirstTrigger_1 || mState == TimerTriggerStates::eWaitForSecondTrigger_3;
-    }
-
 private:
     void ToggleAllIds();
 
