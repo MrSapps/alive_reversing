@@ -86,7 +86,7 @@ public:
     const std::vector<Kennel>& Kennels() const { return mKennels; }
     const std::vector<FloorMine>& FloorMines() const { return mMines; }
     bool GoesByAKennel(Place place) const; // his way there
-    bool HunterIsHere() const; // one that hunts is on his screen, asleep or not
+    bool HunterIsOnHisFloor() const; // one that hunts is on his floor and screen, asleep or not
     const std::vector<Plate>& Plates() const { return mPlates; }
     // The nearest cell of each floor on another level than that of a creature's cell, from a cell he is to run from, the nearest floor first
     std::vector<Cell> Rests(Cell its, Cell in, bool offItsScreen, std::size_t most) const;

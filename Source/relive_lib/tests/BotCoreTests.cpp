@@ -287,7 +287,7 @@ TEST(BotCoreRunner, WhenTheGameCanNotBeAskedHeStandsAndAsksAgainNextTurn)
     EXPECT_EQ(scene.mPort.mPuts, 1);
 }
 
-// The cheapest action has no line from where he stands: he plans again. The game gets a turn for that, but not while he lands with one that hunts on his screen
+// The cheapest action has no line from where he stands: he plans again. The game gets a turn for that, but not while he lands on the floor of one that hunts
 class HasNoLine final : public BotCore::Action
 {
 public:
@@ -299,13 +299,13 @@ public:
     std::string Text() const override { return "Has no line"; }
 };
 
-TEST(BotCoreRunner, LandingWithAHunterHereHePlansAgainInTheSameTurn)
+TEST(BotCoreRunner, LandingBesideAHunterHePlansAgainInTheSameTurn)
 {
     Bot::NavInput in;
     in.mPath = 5;
     in.mCamW = 1024;
     in.mCamH = 480;
-    in.mLines.push_back(Line(250, 260, 610, 260, 0));
+    in.mLines = {Line(250, 260, 610, 260, 0), Line(250, 160, 610, 160, 0)};
     Bot::NavGraph map;
     map.Build(in);
     for (const auto& [here, lands] : std::vector<std::pair<bool, bool>>{{true, true}, {true, false}, {false, true}})
@@ -314,12 +314,18 @@ TEST(BotCoreRunner, LandingWithAHunterHereHePlansAgainInTheSameTurn)
         port.mLands = lands;
         BotCore::Offers offers;
         BotCore::Runner runner{port, offers, [](const BotCore::View&, BotCore::Offers& all) { all.Add<HasNoLine>(), all.Add<DoIt>(); }};
-        BotCore::View view(map);
-        view.PretendAt(BotCore::Who::Abe(), map.NodeAt(300, 260, false));
+        Bot::AbeState abe;
+        abe.mValid = true;
+        abe.mOnGround = true;
+        abe.mMove = Bot::Move::eIdle;
+        abe.mPath = in.mPath;
+        abe.mX = 300;
+        abe.mY = 260;
+        BotCore::View view(Bot::World(), abe, map);
         BotCore::Hunter slog;
         slog.mId = 4;
         slog.mAsleep = true;
-        slog.mCell = here ? map.NodeAt(500, 260, false) : -1;
+        slog.mCell = map.NodeAt(500, here ? 260 : 160, false); // (his floor, or the one over it)
         view.Add(slog);
         runner.Begin(view, {BotCore::Rescued(7)});
         EXPECT_EQ(runner.Step(view), BotCore::Turn::eAsking);

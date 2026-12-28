@@ -271,10 +271,10 @@ void View::NotePlaces()
     NoteAirPlaces();
 }
 
-bool View::HunterIsHere() const
+bool View::HunterIsOnHisFloor() const
 {
-    const s32 here = ScreenOfCell(CellOf(Who::Abe()));
-    return here >= 0 && std::any_of(mHunters.begin(), mHunters.end(), [this, here](const Hunter& hunter) { return ScreenOfCell(hunter.mCell) == here; });
+    const Cell here = CellOf(Who::Abe());
+    return here >= 0 && std::any_of(mHunters.begin(), mHunters.end(), [this, here](const Hunter& hunter) { return hunter.mCell >= 0 && ScreenOfCell(hunter.mCell) == ScreenOfCell(here) && FloorOf(hunter.mCell) == FloorOf(here); });
 }
 
 Cell View::CellOf(Who who) const

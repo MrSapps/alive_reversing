@@ -94,7 +94,7 @@ Line StepOn::To(const View& view, Cell cell, Bot::Gait gait) const
     return line;
 }
 
-// Each cell by each gait. With one that hunts on his screen each once more at a run that begins as he lands or turns: the stand and the walk before a run are the end of him then
+// Each cell by each gait. With one that hunts on his floor each once more at a run that begins as he lands or turns: the stand and the walk before a run are the end of him then
 Lines StepOn::Do(const View& view) const
 {
     Lines lines;
@@ -103,7 +103,7 @@ Lines StepOn::Do(const View& view) const
     {
         std::transform(std::begin(kGaits), std::end(kGaits), std::back_inserter(lines), [&](Bot::Gait gait) { return To(view, cell, gait); });
     }
-    for (const Cell cell : view.HunterIsHere() ? cells : std::vector<Cell>())
+    for (const Cell cell : view.HunterIsOnHisFloor() ? cells : std::vector<Cell>())
     {
         Line line = To(view, cell, Bot::Gait::eRun);
         const bool runs = !line.empty() && line[0].mKind == Step::Kind::eMoveTo;
