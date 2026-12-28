@@ -172,6 +172,7 @@ void Runner::MakePlan(const View& view, bool spendsTheLast)
         mOffers.HasDropped() ? mAsk.Log("[core] the last he has is kept: what spends it is not in this plan") : void();
     }
     mOffers.SetTurnedAway(mTurnedAway);
+    mOffers.SetGates(mGates);
     mAtCell = view.CellOf(Who::Abe());
     for (const auto& no : mNoLine)
     {

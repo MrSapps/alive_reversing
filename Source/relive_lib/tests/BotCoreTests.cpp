@@ -3976,6 +3976,68 @@ TEST(BotCoreRunner, AWayStillBarredJustAfterTheSwitchWasTurnedHasNotFailedTheOth
     gPsxDisplay.mWidth = widthBefore;
 }
 
+// A lever has opened the gate on his way, and a hunter it can shut in stops him beyond it. The lever once more would change the hunter, and shut the gate on that same way: that is no
+// plan. What draws the hunter off is, though it costs more (Mudanchee's vault, path 4)
+TEST(BotCoreRunner, AGateOpenedForAWayIsNotShutAgainOnTheWayThere)
+{
+    Bot::NavInput in;
+    in.mCamW = 1024;
+    in.mCamH = 480;
+    in.mLines = {Line(250, 260, 610, 260, 0)};
+    Bot::NavFeature gate = Feature(Bot::FeatureKind::eBarrier, 450, 230, 474, 260);
+    gate.mSwitch = 121;
+    gate.mStartClosed = true;
+    gate.mSolid = true;
+    gate.mGuid = Guid::NewGuid();
+    in.mFeatures = {gate};
+    Bot::NavGraph map;
+    map.Build(in);
+    TablePort port;
+    const Guid hunter = Guid::NewGuid();
+    s32 pulls = 0;
+    bool drawnOff = false;
+    port.mKeyOf = [&](const Guid& id) { return id == hunter ? (drawnOff ? 9ull : 5ull) : 0ull; };
+    port.mRespond = [&](const Bot::Ask& ask, Bot::Answer& answer) {
+        answer = Bot::Answer();
+        const bool fails = ask.mLine.size() != 3 && ask.mLine.size() != 5 && !drawnOff;
+        answer.mVerdict = fails ? Bot::Verdict::eNoWay : Bot::Verdict::ePass;
+        answer.mStart = ask.mStarts.mFirst;
+        pulls += ask.mLine.size() == 3 ? 1 : 0;
+        port.mSwitches[121] = pulls % 2;
+        drawnOff = drawnOff || ask.mLine.size() == 5;
+        Bot::Answer::Stop stop;
+        stop.mKind = Bot::StopKind::eAbeDead;
+        stop.mBy = ReliveTypes::eScrab;
+        stop.mById = stop.mByTlv = hunter;
+        fails ? answer.mStops.push_back(stop) : void();
+        answer.mTried.push_back({0, !fails});
+    };
+    const BotCore::Place far{BotCore::PlaceKind::eLeverStand, 3};
+    BotCore::Offers offers;
+    BotCore::Runner runner(port, offers, [&](const BotCore::View& view, BotCore::Offers& o) {
+        o.Add<FakeAction>("Pull", BotCore::Facts{}, BotCore::Facts{BotCore::SwitchIs(121, 1 - pulls % 2), BotCore::Changed(BotCore::NumberOfGuid(gate.mGuid)), BotCore::Changed(BotCore::NumberOfGuid(hunter))}, 3u);
+        pulls > 0 ? o.Add<FakeAction>("Draw it off", BotCore::Facts{}, BotCore::Facts{BotCore::Changed(BotCore::NumberOfGuid(hunter))}, 5u) : void();
+        o.Add<BotCore::Go>(BotCore::Who::Abe(), far, 0, view.GoesByAKennel(far));
+    });
+    const auto world = [&]() {
+        BotCore::View view(Bot::World(), Bot::AbeState(), map);
+        BotCore::Lever lever;
+        lever.mId = 3;
+        lever.mStands.push_back({map.NodeAt(575, 260, false), true});
+        view.Add(lever);
+        view.PretendAt(BotCore::Who::Abe(), map.NodeAt(275, 260, false));
+        view.SetTrue(BotCore::SwitchIs(121, pulls % 2));
+        return view;
+    };
+    runner.Begin(world(), {BotCore::In(BotCore::Who::Abe(), far)});
+    for (int i = 0; i < 400 && !drawnOff && pulls < 3; i++)
+    {
+        runner.Step(world());
+    }
+    EXPECT_EQ(pulls, 1) << port.Said();
+    EXPECT_TRUE(drawnOff) << port.Said();
+}
+
 // The last action of a goal turns a switch, and what is wanted after it kills him from there at every start: the lever is not pulled
 TEST(BotCoreRunner, ASwitchIsNotTurnedWhenItLeavesHimNoWayOn)
 {

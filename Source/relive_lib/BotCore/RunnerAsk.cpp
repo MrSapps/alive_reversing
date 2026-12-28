@@ -186,6 +186,10 @@ bool Runner::ThingsBarIt(const Action& action, const View& view, const std::vect
         Never::Stopper stopper = Never::OfThing(thing);
         stopper.mKey = KeyOf(stopper);
         mStoppers.push_back(stopper);
+        if (thing.mKind == Bot::FeatureKind::eBarrier && thing.mSwitch > 1)
+        {
+            mGates[{action.Text(), thing.mSwitch}] = thing.mStartClosed ? 1 : 0;
+        }
     }
     if (!things.empty())
     {

@@ -14,7 +14,6 @@
 // its line he stands unhurt and none dies for W frames, W = the span of starts the next ask may use (Starts::mLast); the next ask is put in
 // the turn the line ends. Changes already true before an ask: the action is skipped (one chant can take two). A never nothing offered can
 // change: the action's other lines, the other way, the goal last; then eStuck with a sentence naming the stopper. Never wait-and-ask-again.
-// No wait, no margin, no retry counter, no flee: the played frames are the tried ones. The Runner never rewrites or joins lines.
 // May know: Action, AskPort, View, Plan. About 330 lines (Runner.cpp), the one place that has a state machine.
 namespace BotCore {
 
@@ -234,6 +233,7 @@ private:
     std::map<std::string, std::vector<Bot::Answer::Stop>> mResumeHits; // and where its tries had ended on the way
     std::map<std::pair<std::string, u32>, u64> mLeverTried; // (action, stopper) -> the stopper's state key then: planned around once; tried for good only once changed since (and still stopping)
     std::map<u32, s32> mTurnedAway; // a creature (Action::TurnsAway) -> how often it was fed or drawn off on this path
+    Offers::Gates mGates;
     std::set<std::size_t> mBadVariants; // the variants of this step of the plan that failed by themselves, whatever the start
     bool mVaryingShown = false; // the facts that made a search give up are in the log once
     bool mFault = false; // an action that can not work whatever the starts: the run stops with the sentence in mWhy

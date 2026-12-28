@@ -193,6 +193,7 @@ void Runner::NoteChangedOnce(const Never& never, const Never::Stopper& stopper)
 void Runner::TakeLearnedFrom(const Runner& from, bool sameWorld, bool sameFrame)
 {
     mTurnedAway = from.mTurnedAway;
+    mGates = from.mGates;
     // (the cells the game said no from: a frame later he may do it from there. Not those of a stop, whose places were the other Runner's, nor guesses)
     std::copy_if(from.mBarred.begin(), from.mBarred.end(), std::back_inserter(mBarred), [sameFrame](const Bar& bar) { return sameFrame && !bar.mGuess && bar.mPlace.mKind != PlaceKind::eNearer; });
     if (!sameWorld)
