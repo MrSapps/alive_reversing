@@ -47,6 +47,11 @@ void NavGraph::DropTheWaysIntoTheCellPastAGapBetweenScreens(Making& making)
 // so two or three become one way.
 void NavGraph::JoinRunningJumpsAlongOneFloorIntoOne(Making& making)
 {
+    // (where the game made the jumps he stops where each comes down, and no line takes two for one: View::LineCost. A long floor full of them had a hundred thousand pairs)
+    if (mInput.mMeasured && !mInput.mRide)
+    {
+        return;
+    }
     std::vector<NavEdge>& edges = making.mEdges;
 
     // Running jumps along one floor where the first comes down in the run-up of the next: taken together he

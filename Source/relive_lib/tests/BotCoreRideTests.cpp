@@ -516,8 +516,8 @@ TEST(BotCoreRide, AJumpOfTwoIsOneRun)
     EXPECT_EQ(BotCore::RunJumpOf(jump, false).mX2, 0);
 }
 
-// Two mines with some cells between them: the map has the two jumps, and both as one run, which costs less. On foot his way is the two: the line of the one would jump once and run on into
-// what the second jump is for
+// Two mines with some cells between them, jumped by the game: his way on foot is the two jumps, and a map without a beast has no run of both, which no line on foot could take: it would jump
+// once and run on into what the second jump is for
 TEST(BotCoreRide, OnFootTwoJumpsAreTwoEdges)
 {
     NavInput in;
@@ -542,7 +542,7 @@ TEST(BotCoreRide, OnFootTwoJumpsAreTwoEdges)
     in.mMeasured = true;
     NavGraph map;
     map.Build(in);
-    EXPECT_TRUE(std::any_of(map.Edges().begin(), map.Edges().end(), [](const NavEdge& edge) { return edge.mX2 != 0; }));
+    EXPECT_FALSE(std::any_of(map.Edges().begin(), map.Edges().end(), [](const NavEdge& edge) { return edge.mX2 != 0; }));
     const auto runsOfTwo = [](const NavGraph& of) {
         const std::vector<s32> way = BotCore::View(of).WayEdges(of.NodeAt(275, 260, false), of.NodeAt(575, 260, false), true);
         return std::make_pair(std::count_if(way.begin(), way.end(), [&of](s32 edge) { return of.Edges()[static_cast<std::size_t>(edge)].mKind == EdgeKind::eRunJump; }),
