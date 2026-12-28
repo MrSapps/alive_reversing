@@ -298,10 +298,24 @@ void MoveProbe::Hangs(const AbeState& abe, u32& bits)
     bits = abe.Hangs() ? (down ? Btn::eDown : Btn::eUp) : bits;
 }
 
-void MoveProbe::Watch(const AbeState& abe)
+// He goes out of the path, or off its screens: the move is over before the game has the next path in (a door asks there for the one it leads to)
+bool MoveProbe::GoesOut(BaseMap& map, const AbeState& abe) const
+{
+    const bool anotherPath = abe.mLevel != mLevel || abe.mPath != mPath || map.mCurrentPath != mPath || static_cast<s32>(map.mCurrentLevel) != mLevel || map.mNextPath != mPath
+                          || static_cast<s32>(map.mNextLevel) != mLevel;
+    if (anotherPath || abe.mThrough == Through::eDoor)
+    {
+        return true;
+    }
+    BinaryPath& path = *map.GetPathResourceBlockPtr(static_cast<u32>(mPath));
+    const BinaryPath::CamEntry* camera = abe.mX < 0 || abe.mY < 0 ? nullptr : path.CameraAt(abe.mX / path.Geometry()->mGridWidth, abe.mY / path.Geometry()->mGridHeight);
+    return !camera || camera->mName.empty();
+}
+
+void MoveProbe::Watch(BaseMap& map, const AbeState& abe)
 {
     const Move& move = mMoves[mAt];
-    if (abe.mLevel != mLevel || abe.mPath != mPath)
+    if (GoesOut(map, abe))
     {
         Note(move, "leaves", abe.mX, abe.mY, abe.mHalfScale);
         Next(false);
@@ -424,7 +438,7 @@ bool MoveProbe::Step(BaseMap& map, bool betweenFrames)
             Stands(GameView::ReadAbe(map));
             break;
         case Phase::eMoves:
-            Watch(GameView::ReadAbe(map));
+            Watch(map, GameView::ReadAbe(map));
             break;
     }
     return true;

@@ -68,7 +68,8 @@ private:
     void Next(bool whole);
     void Stands(const AbeState& abe);
     void Hangs(const AbeState& abe, u32& bits);
-    void Watch(const AbeState& abe);
+    bool GoesOut(BaseMap& map, const AbeState& abe) const;
+    void Watch(BaseMap& map, const AbeState& abe);
 
     const std::unique_ptr<NavGraph> mOwned;
     const NavGraph& mMap;
