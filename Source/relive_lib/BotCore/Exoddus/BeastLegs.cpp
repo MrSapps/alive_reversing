@@ -13,11 +13,13 @@ static const s32 kStepsOn = 2;            // search: the cells it may walk on fo
 static const s32 kWebOver = 100;          // search: how far over the floor a web may end that it jumps up to
 static const s32 kHopLong = 4;            // search: the cells of a hop: from no further off it may come down right under a ring
 static const s32 kWebNear = 750;          // search: a web this far off is walked to
+static const s32 kMoments = 5;             // search: how many later moments a hop near a ring is asked at
+static const s32 kMomentsApart = 8;       // search: the turns between them
 static const u32 kKeys[] = {Bot::Btn::eUp, Bot::Btn::eDown, Bot::Btn::eHop, Bot::Btn::eLeft, Bot::Btn::eRight};
 
 static bool Same(const Bot::NavErrand::Leg& a, const Bot::NavErrand::Leg& b)
 {
-    return a.mKeys == b.mKeys && a.mTo == b.mTo && a.mLeft == b.mLeft && a.mTwice == b.mTwice && a.mTap == b.mTap;
+    return a.mKeys == b.mKeys && a.mTo == b.mTo && a.mLeft == b.mLeft && a.mTwice == b.mTwice && a.mTap == b.mTap && a.mWait == b.mWait;
 }
 
 static bool IsFloor(const Bot::NavLine& line)
@@ -34,6 +36,20 @@ bool BeastSurvey::IsUnder(const Bot::NavLine& floor, s32 x, s32 y)
 bool BeastSurvey::IsOverhead(const Lever& ring, s32 x, s32 y)
 {
     return ring.mY < y && y - ring.mY <= kRingOver && std::abs(ring.mX - x) <= kHopLong * Bot::NavGraph::GridStep(false);
+}
+
+// By single steps, and a hop at other moments: the first tap may only turn it round, the next is the step; rocks may fall in the gap before the ring
+static void NearARing(std::vector<Bot::NavErrand::Leg>& legs)
+{
+    for (const bool twice : {false, true})
+    {
+        legs.push_back({Bot::Btn::eLeft, -1, true, twice, true});
+        legs.push_back({Bot::Btn::eRight, -1, false, twice, true});
+    }
+    for (s32 moment = 1; moment <= kMoments; moment++)
+    {
+        legs.push_back({Bot::Btn::eHop, -1, false, false, false, moment * kMomentsApart});
+    }
 }
 
 std::vector<Bot::NavErrand::Leg> BeastSurvey::LegsFrom(const Bot::NavInput& map, const std::vector<Lever>& rings, s32 x, s32 y)
@@ -88,19 +104,16 @@ std::vector<Bot::NavErrand::Leg> BeastSurvey::LegsFrom(const Bot::NavInput& map,
         legs.push_back({keys, -1, false});
     }
     legs.push_back({Bot::Btn::eUp, -1, false, true});
-    // (by single steps only where a ring is near: the first tap may only turn it round, the next is the step)
-    const bool ring = std::any_of(rings.begin(), rings.end(), [x, y](const Lever& r) { return IsOverhead(r, x, y); });
-    for (const bool twice : ring ? std::vector<bool>{false, true} : std::vector<bool>())
+    if (std::any_of(rings.begin(), rings.end(), [x, y](const Lever& ring) { return IsOverhead(ring, x, y); }))
     {
-        legs.push_back({Bot::Btn::eLeft, -1, true, twice, true});
-        legs.push_back({Bot::Btn::eRight, -1, false, twice, true});
+        NearARing(legs);
     }
     return legs;
 }
 
 std::string BeastSurvey::TextOf(const Bot::NavErrand::Leg& leg)
 {
-    return leg.mTo >= 0 ? " to " + std::to_string(leg.mTo) : std::string(leg.mTwice ? " twice" : "") + (leg.mTap ? " tap keys " : " keys ") + std::to_string(leg.mKeys);
+    return leg.mTo >= 0 ? " to " + std::to_string(leg.mTo) : std::string(leg.mWait > 0 ? " waits " + std::to_string(leg.mWait) : "") + (leg.mTwice ? " twice" : "") + (leg.mTap ? " tap keys " : " keys ") + std::to_string(leg.mKeys);
 }
 
 } // namespace BotCore

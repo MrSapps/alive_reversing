@@ -360,6 +360,7 @@ struct NavErrand final
         bool mLeft = false;
         bool mTwice = false; // (the keys once more, once it stands again: a jump in place turns it round)
         bool mTap = false;   // (the keys are let go at once: one step, not all the way)
+        s32 mWait = 0;       // (so many turns it stands first: rocks fall where it hops)
     };
     u32 mBeast = 0;
     s32 mSwitch = 0;

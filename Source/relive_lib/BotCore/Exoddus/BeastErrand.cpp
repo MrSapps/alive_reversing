@@ -26,6 +26,7 @@ Line BeastErrand::TheLeg(u32 beast, const Bot::NavErrand::Leg& leg)
     // (a hop is over as it comes down: with the key still held then it hops once more. The others are held on: up takes hold of a web, a walk goes on)
     const Step on = leg.mKeys == Bot::Btn::eHop || leg.mTap ? Step::Until(HoldsBeast(beast), kStands) : Step::HoldUntil(leg.mKeys, HoldsBeast(beast), kStands);
     Line line = {Step::Hold(leg.mKeys, kBegins), on};
+    leg.mWait > 0 ? void(line.insert(line.begin(), Step::Hold(0, leg.mWait))) : void();
     if (leg.mTwice)
     {
         line.push_back(Step::Hold(0, kBegins)); // (let go between the two: the game wants them pressed)

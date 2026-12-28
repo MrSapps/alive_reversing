@@ -56,7 +56,7 @@ TEST(BotCoreBeast, FromWhereItStandsItGoesUnderTheRingToTheWebAndToTheEnds)
     EXPECT_TRUE(WalksTo(legs, 512));
     EXPECT_FALSE(WalksTo(BotCore::BeastSurvey::LegsFrom(AFloorWithAWeb(), {RingAt(400, 420, 40)}, 300, 260), 400)); // (a ring under its floor)
     const auto keys = std::count_if(legs.begin(), legs.end(), [](const NavErrand::Leg& leg) { return leg.mTo < 0; });
-    EXPECT_EQ(keys, 10); // (five keys, up twice, and near a ring a tap to either side, once and twice)
+    EXPECT_EQ(keys, 15); // (five keys, up twice, and near a ring a tap to either side, once and twice, and the hop at five later moments)
     EXPECT_TRUE(std::all_of(legs.begin(), legs.end(), [](const NavErrand::Leg& leg) { return leg.mTo < 0 || leg.mLeft == (leg.mTo < 300); }));
     const BotCore::Line tap = BotCore::BeastErrand::TheLeg(7, {Btn::eLeft, -1, true, false, true});
     ASSERT_EQ(tap.size(), 2u);
