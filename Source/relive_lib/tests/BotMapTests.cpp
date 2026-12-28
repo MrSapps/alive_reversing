@@ -238,6 +238,43 @@ TEST(BotMap, TheRunUpOfAMadeJumpIsTheQuickestAndSeesTheMines)
     EXPECT_EQ(jumps[0].mClear, 0);
 }
 
+// Two run-ups from one cell to another, the quicker with its take-off on a mine: the way is the one that leaves the mine alone, whichever the table names first
+TEST(BotMap, ARunUpOverAMineIsNotTakenForOneThatIsFree)
+{
+    for (const bool quickerFirst : {false, true})
+    {
+        NavInput in = AFloorOverAnother();
+        in.mLines.push_back(Line(1300, 40, 1600, 40, 0));
+        NavFeature mine = Feature(FeatureKind::eHazard, 508, 240, 520, 262);
+        mine.mSwitch = 77;
+        in.mFeatures = {mine};
+        NavGraph plain;
+        plain.Build(in);
+        MadeMove before;
+        before.mKind = MadeMove::Kind::eRunJump;
+        before.mX = plain.Nodes()[static_cast<std::size_t>(plain.NodeAt(465, 260, false))].mX;
+        before.mY = 260;
+        before.mToX = plain.Nodes()[static_cast<std::size_t>(plain.NodeAt(1400, 40, false))].mX;
+        before.mToY = 40;
+        before.mTakeOff = before.mX + 25;
+        before.mTurns = 51;
+        MadeMove onIt = before;
+        onIt.mTakeOff = before.mX + 50;
+        onIt.mTurns = 49;
+        ASSERT_TRUE(plain.Nodes()[static_cast<std::size_t>(plain.NodeAt(onIt.mTakeOff, 260, false))].mHazard);
+        ASSERT_FALSE(plain.Nodes()[static_cast<std::size_t>(plain.NodeAt(before.mTakeOff, 260, false))].mHazard);
+        in.mMeasured = true;
+        in.mMade = quickerFirst ? std::vector<MadeMove>{onIt, before} : std::vector<MadeMove>{before, onIt};
+        NavGraph map;
+        map.Build(in);
+        std::vector<NavEdge> jumps;
+        std::copy_if(map.Edges().begin(), map.Edges().end(), std::back_inserter(jumps), [](const NavEdge& e) { return e.mKind == EdgeKind::eRunJump && e.mMeasured; });
+        ASSERT_EQ(jumps.size(), 1u);
+        EXPECT_EQ(jumps[0].mX, before.mTakeOff);
+        EXPECT_EQ(jumps[0].mClear, -1);
+    }
+}
+
 // Over a gap the running jump takes him fewer turns than the walk to its edge and the hop. Who walks takes the hop all the same: a running jump is no walk
 TEST(BotMap, WhoWalksHopsOverTheGapThatWhoRunsJumps)
 {

@@ -269,7 +269,9 @@ void NavGraph::TakeTheMovesTheGameMade(Making& making)
     PriceTheClimbs(edges);
     const std::map<s32, std::vector<s32>> walks = WalksOf(edges);
     DropWhatTheGameHasTried(edges);
-    std::map<std::tuple<s32, s32, EdgeKind>, NavEdge> quickest; // (from one cell to another by several run-ups: the one that took him the fewest turns)
+    // (from one cell to another by several run-ups: the one that took him the fewest turns, but one over a mine that has to be gone first only where there is no other)
+    std::map<std::tuple<s32, s32, EdgeKind>, NavEdge> quickest;
+    const auto isBetter = [](const NavEdge& a, const NavEdge& b) { return std::make_tuple(a.mRunUpClear >= 0, a.mCost) < std::make_tuple(b.mRunUpClear >= 0, b.mCost); };
     std::vector<NavEdge> comesDown;
     for (const MadeMove& move : mInput.mMade)
     {
@@ -277,7 +279,7 @@ void NavGraph::TakeTheMovesTheGameMade(Making& making)
         if (EdgeOfAMove(move, walks, edge))
         {
             const auto known = quickest.insert({std::make_tuple(edge.mFrom, edge.mTo, edge.mKind), edge});
-            known.first->second = edge.mCost < known.first->second.mCost ? edge : known.first->second;
+            known.first->second = isBetter(edge, known.first->second) ? edge : known.first->second;
             comesDown.insert(comesDown.end(), EndsWhereHeComesDown(walks, edge) ? 1 : 0, edge);
         }
     }
