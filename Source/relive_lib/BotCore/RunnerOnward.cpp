@@ -190,7 +190,7 @@ void Runner::WayOnFailed(const Bot::Answer& then, const View& view, s32 start)
         AnotherTurnsItFirst(action, then, view) ? void() : AskAgainWhereItIsDone(action);
         return;
     }
-    if (harmed && (DoesItOtherwise(action, view) || (!TurnsASwitch(action) && !mChainAction && PutsItOff(action))))
+    if (harmed && (AsksFromTheMoment(action, view) || DoesItOtherwise(action, view) || (!TurnsASwitch(action) && !mChainAction && PutsItOff(action))))
     {
         return;
     }

@@ -4177,6 +4177,65 @@ TEST(BotCoreRunner, ASwitchIsNotTurnedWhenItLeavesHimNoWayOn)
     }
 }
 
+// The lines of a pull that is asked whole and passes, with every way on from there stopped at one frame by what kills him: how the asks after the first went
+static std::vector<Bot::Ask> PullsWhereEveryWayOnEndsAt(s32 frame, std::string& said)
+{
+    Bot::NavGraph map;
+    const BotCore::Fact switched = BotCore::SwitchIs(5, 1);
+    LookingPort port(map);
+    BotCore::Offers offers;
+    BotCore::Runner runner(port, offers, [&](const BotCore::View&, BotCore::Offers& o) { o.Add<FakeAction>("Pull", BotCore::Facts{}, BotCore::Facts{switched}, 4u); });
+    runner.SetAfterwards([](const BotCore::View&) {
+        return std::vector<BotCore::Runner::Wanted>{{BotCore::Rescued(7), [](const BotCore::View&, BotCore::Offers& o) { o.Add<FakeAction>("On", BotCore::Facts{}, BotCore::Facts{BotCore::Rescued(7)}, 2u); }}};
+    });
+    std::vector<Bot::Ask> asks;
+    port.mRespond = [frame, &asks](const Bot::Ask& ask, Bot::Answer& answer) {
+        asks.push_back(ask);
+        answer = Bot::Answer();
+        answer.mVerdict = Bot::Verdict::ePass;
+        for (std::shared_ptr<Bot::Ask> then = ask.mMakeThen ? ask.mMakeThen(nullptr) : nullptr; then; then = ask.mMakeThen(answer.mThenAnswer.get()))
+        {
+            answer.mThenAnswer = std::make_shared<Bot::Answer>();
+            answer.mThenAnswer->mVerdict = Bot::Verdict::eNoWay;
+            Bot::Answer::Stop stop;
+            stop.mKind = Bot::StopKind::eAbeDead;
+            stop.mFrame = frame;
+            answer.mThenAnswer->mStops.push_back(stop);
+            answer.mThenAnswer->mTried.push_back({0, false});
+        }
+    };
+    BotCore::View view(map);
+    view.PretendAt(BotCore::Who::Abe(), 5);
+    runner.Begin(view, {switched});
+    BotCore::Turn turn = BotCore::Turn::eAsking;
+    for (int i = 0; i < 60 && turn == BotCore::Turn::eAsking; i++)
+    {
+        turn = runner.Step(view);
+    }
+    EXPECT_EQ(runner.Count().mSteps, 0); // (nothing of it is played)
+    said = port.Said();
+    return asks;
+}
+
+// He is watched for forty turns after the pull and has ten left to live then: those turns were his to go in, so the way on is looked for from the moment of the pull. When he
+// dies later than he was watched for, the turns are not what he lacks: it is a never
+TEST(BotCoreRunner, ASwitchAfterWhoseWatchHeIsAsGoodAsDeadIsAskedAgainWithoutTheWatch)
+{
+    std::string said;
+    const std::vector<Bot::Ask> soon = PullsWhereEveryWayOnEndsAt(BotCore::Widen::Tail() - 1, said);
+    const auto without = std::find_if(soon.begin(), soon.end(), [](const Bot::Ask& ask) { return ask.mThenAtGoal; });
+    ASSERT_NE(without, soon.end()) << said;
+    EXPECT_NE(without, soon.begin());
+    EXPECT_EQ(without->mSafeAfter, 0);
+    EXPECT_TRUE(without->mOnlyWithThen);
+    EXPECT_EQ(without->mStarts.mFirst, 0); // (from the first moment on again)
+    EXPECT_TRUE(std::all_of(without, soon.end(), [](const Bot::Ask& ask) { return ask.mThenAtGoal; })); // (once: it does not go back to the other)
+    EXPECT_NE(said.find("STRANDED"), std::string::npos) << said;
+    const std::vector<Bot::Ask> late = PullsWhereEveryWayOnEndsAt(BotCore::Widen::Tail(), said);
+    EXPECT_TRUE(std::none_of(late.begin(), late.end(), [](const Bot::Ask& ask) { return ask.mThenAtGoal; })) << said;
+    EXPECT_NE(said.find("STRANDED"), std::string::npos) << said;
+}
+
 // The lever can be pulled from two cells, and from the one he is in the pull is the end of him: a rock comes down there. The other side is tried before the lever is given up
 TEST(BotCoreRunner, ASwitchThatIsHisEndFromOneCellIsTriedFromTheOthers)
 {

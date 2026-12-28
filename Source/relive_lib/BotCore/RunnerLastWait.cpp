@@ -1,4 +1,6 @@
 #include "Runner.hpp"
+#include "WayOn.hpp"
+#include "Widen.hpp"
 #include <algorithm>
 
 // The wait a line ends in, for what comes by itself after a switch is turned (a gate that opens by a timer): where it is the end of him to stand there, what the line is for
@@ -34,6 +36,22 @@ bool Runner::DiedInTheLastWait(const Action& action, const Bot::Answer& answer, 
     const auto inIt = [at](const Bot::Answer::Stop& stop) { return stop.mPrim >= at && stop.mKind == Bot::StopKind::eAbeDead; };
     // (what comes by itself after it keeps him nowhere: whoever has him at once when it is done has him before it when he begins later)
     return !answer.mStops.empty() && TurnsASwitch(action) && ((!action.ComesLater().empty() && inIt(*std::min_element(answer.mStops.begin(), answer.mStops.end(), [](const Bot::Answer::Stop& a, const Bot::Answer::Stop& b) { return a.mStart < b.mStart; }))) || std::all_of(answer.mStops.begin(), answer.mStops.end(), inIt));
+}
+
+// He lives through the turns after the switch he is watched for, and at the end of them he is as good as dead: whatever he does from there, he is dead sooner than those turns
+// were long. They were his to go in: the switch is asked again without them, and the way on is looked for from the very moment it is turned. For the step in hand only
+bool Runner::AsksFromTheMoment(const Action& action, const View& view)
+{
+    const s32 watched = action.TakesHisFloorAway(view) ? 0 : Widen::Tail();
+    if (mEndsBeforeTheWait || mChainAction || !TurnsASwitch(action) || mWayOn->LastEnd() < 0 || mWayOn->LastEnd() >= watched)
+    {
+        return false;
+    }
+    mEndsBeforeTheWait = true;
+    mLater = mMoments = 0;
+    mWayOnEnds.clear();
+    mAsk.Log("[core] after " + action.Text() + " he is watched for " + std::to_string(watched) + " turns and has " + std::to_string(mWayOn->LastEnd()) + " left to live: asked without them, and the way on from that moment is played on with it");
+    return true;
 }
 
 } // namespace BotCore

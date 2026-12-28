@@ -21,6 +21,8 @@ public:
     static bool AHunterIsWithHim(const View& now);
     // He or the body he drives came to harm in a try: he is in danger there, not only without a plan
     bool Harmed() const { return mHarmed; }
+    // The frame, from the world it looks from, that no try of any way came past (-1: nothing was asked)
+    s32 LastEnd() const { return mLastEnd; }
     const JumpedThings& Jumped() const { return mJumped; } // under the jumps of the ways on that failed
     const std::vector<Bot::LineStep>& LastLine() const { return mLine; }
 
@@ -36,6 +38,7 @@ private:
     Offers mOffers;
     std::unique_ptr<Runner> mRunner;
     bool mHarmed = false;
+    s32 mLastEnd = -1;
     JumpedThings mJumped;
     std::vector<Bot::LineStep> mLine; // of the last question
     std::string mSaid; // what was looked at last, for the log
