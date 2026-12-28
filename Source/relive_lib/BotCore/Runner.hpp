@@ -14,7 +14,6 @@
 // its line he stands unhurt and none dies for W frames, W = the span of starts the next ask may use (Starts::mLast); the next ask is put in
 // the turn the line ends. Changes already true before an ask: the action is skipped (one chant can take two). A never nothing offered can
 // change: the action's other lines, the other way, the goal last; then eStuck with a sentence naming the stopper. Never wait-and-ask-again.
-// No wait, no margin, no retry counter, no flee: the played frames are the tried ones. The Runner never rewrites or joins lines.
 // May know: Action, AskPort, View, Plan. About 330 lines (Runner.cpp), the one place that has a state machine.
 namespace BotCore {
 
@@ -43,9 +42,9 @@ public:
     ~Runner();
     // The goal, from now. `saves`: whether a Mudokon killed ends the plan (it is a failure whatever else happens)
     void Begin(const View& view, const Facts& goal);
-    void BeginToStandIn(const View& view, Cell cell); // the goal is to stand there
+    void GoAndStandIn(Cell cell); // the goal it has begun with is another: to stand there
     // The next goal of the same world goes on with what the last one learned: the nevers (each is over when its stopper has changed); who was turned away how often, in every world of the path
-    void TakeLearnedFrom(const Runner& from, bool sameWorld = true);
+    void TakeLearnedFrom(const Runner& from, bool sameWorld = true, bool sameFrame = false);
     // One game turn: what the core is doing now (bits stay 0: the Ask plays the line itself)
     Turn Step(const View& view);
     const Counts& Count() const { return mCount; }
@@ -62,7 +61,7 @@ public:
     };
     void SetAfterwards(std::function<std::vector<Wanted>(const View&)> afterwards) { mAfterwards = std::move(afterwards); }
     void SetPause(std::function<bool(const View&)> pause) { mPause = std::move(pause); } // (yes at a boundary: the next action is not begun this turn, the owner looks at what the game holds)
-    void SetRounds(class Rounds* rounds) { mRounds = rounds; } void SetOnlyAWish() { mOnlyAWish = true; } // (nothing depends on it: at the first never of its way it is let go, and nothing is fed or drawn off for it)
+    void SetRounds(class Rounds* rounds) { mRounds = rounds; } void SetOnlyAWish() { mOnlyAWish = true; } // (nothing depends on it: at the first never of its way it is let go, but for a lever that turns off what is in the way)
     // Nothing is asked or played: the line before has been done and verified, the next action not begun (where a goal may be put in its place)
     bool AtBoundary() const { return mTicket == 0 && !mVerify; }
     // The next step of the plan takes him out of the path
@@ -71,6 +70,7 @@ public:
     // What a way back left owed (WayBack): nevers that only another screen of their creature ends, or its death
     void Owe(const std::vector<Never>& owed) { mNevers.insert(mNevers.end(), owed.begin(), owed.end()); }
     std::string InHand() const; // the action of the plan's step in hand (none: empty)
+    void ForgetNevers() { mNevers.clear(); mSleeping.clear(); mDearEdges.clear(); }
     void ForgetNoLines() { mNoLine.clear(); } // (what the game was asked about meanwhile gives some of them a line)
     const std::string& Why() const { return mWhy; }
     // The reason without the view of the world (the part that names what is missing)
@@ -84,7 +84,7 @@ public:
         std::vector<Never::Stopper> mStoppers = {}; // (or one of these is gone for good)
         bool mGuess = false; // only another level is looked at first: over when that leaves no plan
     };
-    const std::vector<Bar>& Barred() const { return mBarred; }
+    const std::vector<Bar>& Barred() const { return mBarred; } JumpedThings WhatHeJumped() const; // (under the jumps of all its ways that failed)
 private:
     bool BarThisCell(const Action& action, const View& view);
     bool BarThisFloor(const Action& action, const View& view, Cell from = -1, bool wholeLevel = false); // (wholeLevel: on every screen, not on his alone)
@@ -179,7 +179,7 @@ private:
     std::string PlansText() const;
     std::vector<Bot::LineStep> AskLineOf(const View& view, const Action& action, std::size_t variant);
     void LogAsk(const View& view, const Action& action);
-    void LogAnswer(const Bot::Answer& answer);
+    void LogAnswer(const Bot::Answer& answer); static std::string LineText(const std::vector<Bot::LineStep>& line);
     void LogTrace(const std::vector<Bot::Answer::TraceRow>& trace, const std::string& what);
     void LogKindTraces(const Bot::Answer& answer, bool firstIsShown);
     Facts KeepsOf(const View& view, const Action& action) const;
@@ -194,7 +194,7 @@ private:
     void AskOrPlanAgain(const View& view, const Action& action);
     bool LiftEarlyNevers();
     void NoteStoppers(const Bot::Answer& answer, const View& view); void NoteTheScreenOfItsSlig(const Action& action, const View& view); void NoteTheRow(const View& view);
-    void NoteWhatLiesBeyond(const View& view);
+    void NoteWhatLiesBeyond(const View& view); void NoteWhatHeJumps(const Action& action, const View& view); void PlanWithoutWhatHeJumps(const View& view);
     static std::vector<Guid> Beyond(const Never& never, const Action& action, const View& view);
     void NoteBrokenWishes(const Bot::Answer& answer);
     u64 KeyOf(const Never::Stopper& stopper) const { return KeyOf(mAsk, stopper); }
@@ -233,6 +233,7 @@ private:
     std::map<std::string, std::vector<Bot::Answer::Stop>> mResumeHits; // and where its tries had ended on the way
     std::map<std::pair<std::string, u32>, u64> mLeverTried; // (action, stopper) -> the stopper's state key then: planned around once; tried for good only once changed since (and still stopping)
     std::map<u32, s32> mTurnedAway; // a creature (Action::TurnsAway) -> how often it was fed or drawn off on this path
+    Offers::Gates mGates;
     std::set<std::size_t> mBadVariants; // the variants of this step of the plan that failed by themselves, whatever the start
     bool mVaryingShown = false; // the facts that made a search give up are in the log once
     bool mFault = false; // an action that can not work whatever the starts: the run stops with the sentence in mWhy
@@ -249,9 +250,8 @@ private:
     std::vector<DearEdge> mDearEdges;
     std::vector<Bar> mBarred;        // the cells the game said no from (BarThisCell)
     std::vector<std::pair<Place, Place>> mApart; // going into the first no way ended in the second, though they share cells (GiveUpTheWishes)
-    std::vector<std::string> mKeepNames; // the facts the last ask kept, by the number a stop names
     s32 mKilledAtBegin = 0; // the kills when the goal began: more in the played game is the end (like a death)
-    std::vector<Fact> mKeepFacts; // the facts the last ask kept, as mKeepNames has them
+    std::vector<Fact> mKeepFacts; // the facts the last ask kept, by the number a stop names
     bool mNeedBroke = false; // a fact the next action needs broke in a try of this step of the plan
     bool mScaredThere = false; // it was a portal's doves, and somebody other than him scares them off (GamePort::WhoBreaks)
     bool mCalmWishes = true; // (the Slig wishes are given up on their own: mWishes is the next action's needs)
@@ -269,7 +269,7 @@ private:
     std::vector<Bot::Answer::Stop> mWayOnEnds; // how the last question of the way on ended at the moment before
     std::vector<Bot::LineStep> mLastLine;
     std::vector<Bot::LineStep> mChainLine; // the line of the next action asked from the end of the one under way
-    const Action* mChainAction = nullptr; // the next action asked from the end of the line under way (Put), and the cell that line ends in
+    std::map<std::string, JumpedThings> mJumped; const Action* mChainAction = nullptr; // (an action -> what NoteWhatHeJumps found for it and for the ways on from its end) the next action asked from the end of the line under way (Put), and the cell that line ends in
     Cell mChainCell = -1;
     std::unique_ptr<WayOn> mWayOn; // the search for a way on from the end of the line under way (a switch is turned)
     FromAStop mFromStop; // the look at what comes after a stop, while its ask is out

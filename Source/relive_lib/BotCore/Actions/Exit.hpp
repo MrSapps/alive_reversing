@@ -25,6 +25,7 @@ public:
     {
         return {Left(mExit)};
     }
+    Facts Ends(const View&) const override { return Changes(); } // (what stays behind is no longer his to keep)
     Lines Do(const View& view) const override;
     s32 Cost(const Bot::NavGraph&) const override
     {

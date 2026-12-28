@@ -188,6 +188,8 @@ public:
     {
         return {};
     }
+    // The beast he rides, dead too while the game has it (Oddysee's Elum; null: there is none)
+    virtual BaseAliveGameObject* TheMount() const { return nullptr; }
     // What the beast he rides eats at now and hears nobody for (Oddysee's Elum at its honey; null: it does not)
     virtual const BaseGameObject* WhatHoldsTheMount() const { return nullptr; }
     // Where he has to roll a Mudokon stops as at a wall (Oddysee: Mudokon's WallHit at the height of its head)

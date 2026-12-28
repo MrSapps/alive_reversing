@@ -1,5 +1,6 @@
 #include "stdafx.h"
 #include "BinaryPath.hpp"
+#include <sstream>
 #include "LevelColours.hpp"
 #include <algorithm>
 #include "FatalError.hpp"
@@ -433,4 +434,31 @@ PathThrowable PathThrowableFromString(const std::string& name, const char* where
         LOG_ERROR("%s has throwable \"%s\", which is not rock, meat, bone, grenade or none: none is used", where, name.c_str());
     }
     return result;
+}
+
+std::string BinaryPath::LayoutHash() const
+{
+    std::ostringstream all;
+    for (const PathLine& line : mCollisions)
+    {
+        all << static_cast<s32>(line.mLineType) << ' ' << line.mRect.x << ' ' << line.mRect.y << ' ' << line.mRect.w << ' ' << line.mRect.h << '\n';
+    }
+    for (const auto& pCam : mCameras)
+    {
+        all << pCam->mX << ' ' << pCam->mY << ' ' << pCam->mName << '\n';
+        for (const auto& pTlv : pCam->mTlvs.mTlvs)
+        {
+            all << static_cast<s32>(pTlv->mTlvType) << ' ' << pTlv->mTopLeftX << ' ' << pTlv->mTopLeftY << ' ' << pTlv->mBottomRightX << ' ' << pTlv->mBottomRightY << '\n';
+        }
+    }
+
+    // FNV-1a, 64 bits
+    u64 hash = 0xcbf29ce484222325ull;
+    for (const char c : all.str())
+    {
+        hash = (hash ^ static_cast<u8>(c)) * 0x100000001b3ull;
+    }
+    std::ostringstream text;
+    text << std::hex << hash;
+    return text.str();
 }

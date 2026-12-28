@@ -1,56 +1,93 @@
 #include "MovesTable.hpp"
+#include "../NavGraph.hpp"
+#include "../../FatalError.hpp"
+#include "../../GameType.hpp"
 #include <sstream>
 
 namespace Bot {
 
-static bool Read(std::istringstream& words, const std::string& what, MadeMove& move)
+// Each path begins a piece of its own with "path <level>/<path> <hash>", and a long one goes on in the next
+static const char* const kOddysee[] = {
+#include "Moves/oddysee.inc"
+};
+
+static const char* const kExoddus[] = {
+#include "Moves/exoddus.inc"
+};
+
+static const std::string kPathWord = "path ";
+
+static const std::string kKinds = "horudtnws"; // (as MadeMove::Kind)
+
+static bool KindOf(char word, MadeMove::Kind& kind)
 {
-    std::string scale;
-    std::string toScale;
-    std::string end;
-    if (what.size() != 2 || !(words >> move.mX >> move.mY >> scale >> move.mToX >> move.mToY >> toScale >> end >> move.mTakeOff >> move.mTurns))
-    {
-        return false;
-    }
-    static const std::map<char, MadeMove::Kind> kinds = {{'h', MadeMove::Kind::eHop}, {'o', MadeMove::Kind::eStepOff}, {'r', MadeMove::Kind::eRunJump}};
-    const auto kind = kinds.find(what[0]);
-    if (kind == kinds.end())
-    {
-        return false;
-    }
-    move.mKind = kind->second;
-    move.mLeft = what[1] == 'l';
-    move.mHalf = scale[0] == 'b';
-    move.mToHalf = toScale[0] == 'b';
-    move.mPullsUp = end[0] == 'p';
-    return true;
+    const std::size_t at = kKinds.find(word);
+    kind = static_cast<MadeMove::Kind>(at);
+    return at != std::string::npos;
 }
 
-bool MovesTable::Parse(const std::string& text, MovesTable& table, std::string& error)
+static bool EndOf(char word, MadeMove::End& end)
 {
-    static const char* const kPathWord = "path"; // (a word of the file)
-    table = {};
+    end = word == 's' ? MadeMove::End::eStands : word == 'p' ? MadeMove::End::ePullsUp : word == 'd' ? MadeMove::End::eDies : MadeMove::End::eNotSeen;
+    return word == 's' || word == 'p' || word == 'd' || word == 'u';
+}
+
+// <kind><l|r><f|b> <y> <take-off, from where he stands> <s|p|d|u> [<x> <y>, from where he stands, <f|b> <turns> [<x> <y> where he came down]] : <x>[*<cells one after the other>]...
+static bool ReadLine(const std::string& line, std::vector<MadeMove>& moves)
+{
+    std::istringstream words(line);
+    std::string what;
+    std::string end;
+    std::string scale;
+    std::string colon;
+    MadeMove move;
+    s32 takeOff = 0;
+    s32 x = 0;
+    s32 y = 0;
+    s32 landX = 0;
+    s32 landY = 0;
+    if (!(words >> what >> move.mY >> takeOff >> end) || what.size() != std::string("hrf").size() || !KindOf(what[0], move.mKind) || !EndOf(end[0], move.mEnd))
+    {
+        return false;
+    }
+    if (move.Lands() && !(words >> x >> y >> scale >> move.mTurns))
+    {
+        return false;
+    }
+    move.mLeft = what[1] == 'l';
+    move.mHalf = what[2] == 'b';
+    move.mToHalf = scale == "b";
+    move.mToY = move.mY + y;
+    words >> colon;
+    const bool ranOn = colon != ":" && words >> landY;
+    landX = ranOn ? std::stoi(colon) : x;
+    move.mLandY = move.mY + (ranOn ? landY : y);
+    ranOn ? words >> colon : words;
+    std::string cells;
+    for (; words >> cells;)
+    {
+        const std::size_t times = cells.find('*');
+        const s32 first = std::stoi(cells);
+        const s32 count = times == std::string::npos ? 1 : std::stoi(cells.substr(times + 1));
+        for (s32 i = 0; i < count; i++)
+        {
+            move.mX = first + i * NavGraph::GridStep(move.mHalf);
+            move.mToX = move.mX + x;
+            move.mLandX = move.mX + landX;
+            move.mTakeOff = move.mX + takeOff;
+            moves.push_back(move);
+        }
+    }
+    return colon == ":";
+}
+
+bool MovesTable::Parse(const std::string& text, std::vector<MadeMove>& moves, std::string& error)
+{
     std::istringstream lines(text);
     std::string line;
-    std::vector<MadeMove>* moves = nullptr;
     while (std::getline(lines, line))
     {
-        std::istringstream words(line);
-        std::string first;
-        MadeMove move;
-        if (!(words >> first))
-        {
-            continue;
-        }
-        if (first == kPathWord && words >> first)
-        {
-            moves = &table.mPaths[first];
-        }
-        else if (moves && Read(words, first, move))
-        {
-            moves->push_back(move);
-        }
-        else
+        if (!line.empty() && !ReadLine(line, moves))
         {
             error = "not a line of a table of moves: '" + line + "'";
             return false;
@@ -59,10 +96,38 @@ bool MovesTable::Parse(const std::string& text, MovesTable& table, std::string& 
     return true;
 }
 
-const std::vector<MadeMove>* MovesTable::Of(const std::string& path) const
+template <std::size_t Count>
+static std::string TextOf(const char* const (&pieces)[Count], const std::string& path)
 {
-    const auto found = mPaths.find(path);
-    return found == mPaths.end() ? nullptr : &found->second;
+    std::string text;
+    bool its = false;
+    for (const char* piece : pieces)
+    {
+        const bool begins = kPathWord.compare(0, kPathWord.size(), piece, kPathWord.size()) == 0;
+        its = begins ? std::string(piece).compare(0, kPathWord.size() + path.size() + 1, kPathWord + path + " ") == 0 : its;
+        text += its ? piece : "";
+    }
+    return text;
+}
+
+MovesTable::Found MovesTable::Of(const std::string& path, const std::string& hash, std::vector<MadeMove>& moves)
+{
+    const std::string text = GetGameType() == GameType::eAo ? TextOf(kOddysee, path) : TextOf(kExoddus, path);
+    const std::size_t first = text.find('\n');
+    if (first == std::string::npos)
+    {
+        return Found::eNotMeasured;
+    }
+    if (text.substr(0, first) != kPathWord + path + " " + hash)
+    {
+        return Found::eOtherData;
+    }
+    std::string error;
+    if (!Parse(text.substr(first + 1), moves, error))
+    {
+        ALIVE_FATAL("%s: %s", path.c_str(), error.c_str());
+    }
+    return Found::eMeasured;
 }
 
 } // namespace Bot

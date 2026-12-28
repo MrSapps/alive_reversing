@@ -9,7 +9,6 @@
 class BaseMap;
 namespace Bot
 {
-class MovesTable;
 class NavGraph;
 } // namespace Bot
 
@@ -21,9 +20,9 @@ class Maps final
 public:
     Maps();
     ~Maps();
-    // The table of the moves the game made on each path: the maps built from then on have them
-    bool TakeMoves(const std::string& text, std::string& error);
     Bot::NavGraph& Of(BaseMap& map, s32 level, s32 path, bool saves, const std::function<void(const std::string&)>& log);
+    // One with nothing in it that the game made (MovesTable): for the probe that is to find that out
+    static std::unique_ptr<Bot::NavGraph> Reckoned(BaseMap& map);
     // The map of another path of the level he is in, as its floors and things are laid out: he has not been there, so nothing of it is kept. None when it is of another level
     static std::unique_ptr<Bot::NavGraph> OfAnother(BaseMap& map, const std::string& level, s32 path);
     // He has left the path: what was shut in its map was shut in the world he left it in. He comes in to another one
@@ -34,7 +33,6 @@ public:
 private:
     struct One;
     std::vector<One> mMaps;
-    std::unique_ptr<Bot::MovesTable> mMoves;
 };
 
 } // namespace BotCore

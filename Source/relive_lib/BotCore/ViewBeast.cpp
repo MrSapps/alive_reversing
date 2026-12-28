@@ -10,21 +10,22 @@ namespace BotCore {
 
 static const s32 kOnTheSpot = 2; // the game: he gets on within two pixels of it (Abe::TryMountElum)
 
+// Alive in this path, wherever it is
+static bool Lives(const Bot::World& world, const Bot::NavGraph& map)
+{
+    return world.mMount.mLive && world.mMount.mPath == map.Input().mPath;
+}
+
 // The cell it stands in, alive in this path (-1: there is none here)
 static Cell CellOfBeast(const Bot::World& world, const Bot::NavGraph& map)
 {
-    const Bot::World::MountAt& beast = world.mMount;
-    if (!beast.mLive || beast.mPath != map.Input().mPath)
-    {
-        return -1;
-    }
-    return Ride::Under(map, beast.mX, beast.mY, false);
+    return Lives(world, map) ? Ride::Under(map, world.mMount.mX, world.mMount.mY, false) : -1;
 }
 
 // It has come when it is where a way can find it: on it, or with it in a cell of the map (a bell makes it off his screen, and it comes down from there)
 static bool HasCome(const Bot::World& world, const Bot::AbeState& abe, const Bot::NavGraph& map)
 {
-    return world.mMount.mLive && world.mMount.mPath == map.Input().mPath && (abe.mRiding || CellOfBeast(world, map) >= 0);
+    return Lives(world, map) && (abe.mRiding || CellOfBeast(world, map) >= 0);
 }
 
 // The beast could carry him to that cell, and from there on foot some way out of the path only lacks the beast. (A way out is two in the map, that of who walks and that
@@ -109,7 +110,7 @@ void View::NoteBeast(const Bot::World& world, const Bot::AbeState& abe)
     Put(BeastEats().mKey, world.mMount.mEating ? 1 : 0);
     for (const Bot::Entity& e : world.mEntities)
     {
-        if (e.mKind == Bot::EntityKind::eHoney && !e.mGone && world.mMount.mLive && world.mMount.mPath == mMap.Input().mPath && !world.mMount.mStung)
+        if (e.mKind == Bot::EntityKind::eHoney && !e.mGone && Lives(world, mMap) && !world.mMount.mStung)
         {
             mBeast.mHoneys.push_back({NumberOfGuid(e.mGuid), mMap.NodeAt(e.CentreX(), e.mY2, e.mHalf)});
         }
@@ -123,9 +124,9 @@ void View::NoteBeast(const Bot::World& world, const Bot::AbeState& abe)
 // It stands and listens: only then does it hear a word or let him on (not on its way to him, not at the honey)
 bool View::LiveBeast(const Bot::World& world, const Bot::AbeState& abe, const Bot::NavGraph& map, const Fact& fact)
 {
-    if (fact == BeastCame())
+    if (fact == BeastCame() || fact == BeastLives())
     {
-        return HasCome(world, abe, map);
+        return fact == BeastLives() ? Lives(world, map) : HasCome(world, abe, map);
     }
     if (fact.mKey == HoldsBeast(0).mKey)
     {

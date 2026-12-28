@@ -89,7 +89,7 @@ void Runner::NoteNearest(const Bot::Answer& answer)
     {
         const Near near{mVariant, stop.mStart, static_cast<s32>(mLastLine.size()) - stop.mPrim, stop.mFrame - stop.mStart};
         const bool known = std::any_of(mNearest.begin(), mNearest.end(), [&near](const Near& n) { return n.mVariant == near.mVariant && std::abs(n.mStart - near.mStart) <= kCloseUp; });
-        if (stop.mPrim > 0 && Widen::TheGameStoppedIt(stop.mKind) && mCloseUp < 0 && !known)
+        if (stop.mPrim > 0 && Widen::TheGameStoppedIt(stop) && mCloseUp < 0 && !known)
         {
             mNearest.push_back(near);
         }
@@ -264,6 +264,12 @@ Never Runner::MakeNever(const Action& action, const Bot::Answer& answer) const
         stopper.mKey = answer.mNever.mKey;
         stopper.mObject = answer.mNever.mKey;
         never.mStoppers.push_back(stopper);
+    }
+    const auto jumped = mJumped.find(never.mAction);
+    for (const auto& thing : jumped == mJumped.end() ? JumpedThings() : jumped->second)
+    {
+        never.mJumped.push_back(thing.second);
+        never.mJumped.back().mKey = KeyOf(thing.second);
     }
     std::vector<Guid> guids;
     std::transform(never.mStoppers.begin(), never.mStoppers.end(), std::back_inserter(guids), [](const Never::Stopper& stopper) { return stopper.mTlv; });

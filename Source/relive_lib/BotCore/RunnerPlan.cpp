@@ -21,11 +21,6 @@ bool Runner::NeverIsOver(const Never& never, const View& view) const
     return (never.mWaited.mKey != 0 && view.IsTrue(never.mWaited)) || std::any_of(never.mStoppers.begin(), never.mStoppers.end(), [&](const Never::Stopper& stopper) { return stopper.mScreen >= 0 ? OwedIsDone(never, stopper, view) : HasChanged(stopper, view); });
 }
 
-std::string Runner::InHand() const
-{
-    return mHavePlan && mAt < mPlan.mSteps.size() ? mOffers.All()[static_cast<std::size_t>(mPlan.mSteps[mAt])]->Text() : std::string();
-}
-
 // A step of the plan from this one on takes the last he has: he has set out for that because nothing else got there. What he could do instead from where he has come to
 // may only lead him back to where he could do nothing else
 static bool HasSetOutForTheLast(const Bot::Goap::Plan& plan, const Offers& offers, std::size_t from)
@@ -79,7 +74,9 @@ void Runner::Replan(const View& view)
     {
         MakePlan(view, true);
     }
-    mPlan.mFound = mPlan.mFound && !(mOnlyAWish && mCount.mNevers > 0);
+    PlanWithoutWhatHeJumps(view);
+    const auto lever = [this](s32 step) { const Action& action = *mOffers.All()[static_cast<std::size_t>(step)]; return TurnsASwitch(action) && action.DoneBy() == How::eAny; }; // (past what a lever he pulls himself turns off a wish goes on)
+    mPlan.mFound = mPlan.mFound && !(mOnlyAWish && mCount.mNevers > 0 && std::none_of(mPlan.mSteps.begin(), mPlan.mSteps.end(), lever));
     mHavePlan = mPlan.mFound;
     mAt = 0;
     BeginStep();
@@ -175,6 +172,7 @@ void Runner::MakePlan(const View& view, bool spendsTheLast)
         mOffers.HasDropped() ? mAsk.Log("[core] the last he has is kept: what spends it is not in this plan") : void();
     }
     mOffers.SetTurnedAway(mTurnedAway);
+    mOffers.SetGates(mGates);
     mAtCell = view.CellOf(Who::Abe());
     for (const auto& no : mNoLine)
     {
@@ -245,6 +243,7 @@ void Runner::BeginStep()
     mEndsBeforeTheWait = false;
     mNearest.clear();
     mCloseUp = -1;
+    mAsk.OnlyLooks() ? void() : mJumped.clear();
     mKinds.clear();
     if (mHavePlan && mAt < mPlan.mSteps.size())
     {

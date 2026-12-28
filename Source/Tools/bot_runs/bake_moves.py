@@ -1,30 +1,88 @@
 #!/usr/bin/env python3
-"""bake_moves.py <dir of bot_moves files> <levels dir of the converted data> <out>: one table of what the game did with each hop, step off a floor and running jump
-of every path (the script command bot_moves, Bot/World/MoveProbe.hpp), for bot_moves_from. Left out: what ends on the same floor with nothing on it to be
-jumped over (he walks there), and what does not end on his feet. A line: <h|o|r><l|r> <from x> <from y> <f|b> <to x> <to y> <f|b> <s: lands standing, p: pulls
-himself up> <where a running jump takes off> <turns>."""
-import glob, json, os, re, sys
+"""bake_moves.py <work folder of probe_moves.py> <out.inc>: the table of what the game did with each hop, step off a floor and running jump from each cell of
+every path, with the climbs that lead somewhere, a turn round and some cells of each gait, as Bot/World/MovesTable.cpp takes it in.
+The first line of a path: path <level>/<path> <hash of what lies where in it>. Then a line for all the moves that end alike:
+<h: hop, o: step off, r: running jump, u: up, d: down, t: turn, n: run, w: walk, s: sneak><l|r><f|b> <y> <take-off (of a gait: where he goes), from where he stands>
+<s: stands, p: pulls himself up, d: dies, u: no end of it was seen> [<x> <y>, from where he stands, <f|b> <turns>[ <x> <y>: where he came down, when he stood elsewhere]]
+: <x>[*<cells one after the other>]..."""
+import glob
+import os
+import re
+import sys
 
-JUMPED = ('mine', 'uxb', 'moving_bomb', 'timed_mine', 'rolling_ball', 'death_drop', 'meat_saw', 'electric_wall', 'trap_door', 'lift_point', 'foot_switch', 'invisible_switch', 'bee_nest', 'slam_door')
-src, levels, out = sys.argv[1:4]
-rows_all = kept_all = 0
-with open(out, 'w') as o:
-    for f in sorted(glob.glob(os.path.join(src, '*.txt'))):
-        level, path = re.match(r'(.*)_(\d+)\.txt$', os.path.basename(f)).groups()
-        floors = [tuple(map(int, m)) for m in re.findall(r'^floor\d+ [fb]g x (-?\d+)\.\.(-?\d+) y (-?\d+)', open(f[:-4] + '.nav').read(), re.M)]
-        things = [c['base'] for cam in json.load(open(os.path.join(levels, level, path, 'path.json')))['map']['cameras'] for c in cam.get('map_objects', []) if c['tlv_type'] in JUMPED]
-        def same_floor(x1, y1, x2, y2):
-            for a, b, y in floors:
-                if a <= min(x1, x2) and max(x1, x2) <= b and abs(y - y1) <= 4 and abs(y - y2) <= 4:
-                    return not any(t['bottom_right_x'] >= min(x1, x2) and t['top_left_x'] <= max(x1, x2) and abs((t['top_left_y'] + t['bottom_right_y']) / 2 - y) < 60 for t in things)
-            return False
-        rows = []
-        for l in open(f):
-            m = re.match(r'(hop|off|runjump) (left|right) (-?\d+),(-?\d+) (half|full) -> (stands|pulls up) (-?\d+),(-?\d+) (half|full) turns (\d+) takes off (-?\d+)', l)
-            rows_all += 1
-            if m and not same_floor(int(m[3]), int(m[4]), int(m[7]), int(m[8])):
-                scale = {'half': 'b', 'full': 'f'}
-                rows.append(' '.join([m[1][0] + m[2][0], m[3], m[4], scale[m[5]], m[7], m[8], scale[m[9]], m[6][0], m[11], m[10]]))
-        kept_all += len(rows)
-        o.write('path %s/%s\n' % (level, path) + ''.join(r + '\n' for r in rows))
-print('%d moves made, %d kept' % (rows_all, kept_all))
+MOVE = re.compile(r"(\w+) (left|right) (-?\d+),(-?\d+) (half|full) -> ([a-z ]+?) (-?\d+),(-?\d+) (half|full) turns (\d+) takes off (-?\d+)(?: lands (-?\d+),(-?\d+))?$")
+KINDS = {"hop": "h", "off": "o", "runjump": "r", "up": "u", "down": "d", "turn": "t", "run": "n", "walk": "w", "sneak": "s"}
+ENDS = {"stands": "s", "pulls up": "p", "dies": "d"}
+GAITS = ("turn", "run", "walk", "sneak")
+CLIMB = 20  # so far up or down it was a climb: a key held where there is nothing to climb leaves him where he is
+SCALE = {"half": "b", "full": "f"}
+STEP = {"b": 13, "f": 25}  # NavGraph::GridStep
+LITERAL = 15000  # one compiler takes no longer one
+
+
+def rows(xs, step):
+    """Those x as <first>*<how many>, a step apart."""
+    out = []
+    for x in sorted(set(xs)):
+        if out and x == out[-1][0] + out[-1][1] * step:
+            out[-1][1] += 1
+        else:
+            out.append([x, 1])
+    return " ".join(str(x) if n == 1 else f"{x}*{n}" for x, n in out)
+
+
+def table(text):
+    """The lines of one path's file, the ones that end alike as one."""
+    lines = text.splitlines()
+    alike = {}
+    once = {}
+    for line in lines[1:]:
+        m = MOVE.match(line)
+        if not m:
+            continue
+        x, y, to_x, to_y, turns, takes_off = (int(m[i]) for i in (3, 4, 7, 8, 10, 11))
+        end = "s" if m[1] == "down" and m[6] == "is at" else ENDS.get(m[6], "u")
+        if (m[1] in ("up", "down") and (end not in "sp" or abs(to_y - y) < CLIMB)) or (m[1] in GAITS and (end != "s" or to_x != takes_off)):
+            continue
+        key = [KINDS[m[1]] + m[2][0] + SCALE[m[5]], y, takes_off - x, end]
+        key += [to_x - x, to_y - y, SCALE[m[9]], turns] if end in "sp" else []
+        key += [int(m[12]) - x, int(m[13]) - y] if end == "s" and m[12] and m[1] in ("hop", "off", "runjump") and int(m[12]) != to_x else []
+        if m[1] in GAITS:
+            of = (key[0], takes_off - x)  # (nothing about it is of the one floor: the quickest, for a wait of his is none of it)
+            if of in once and once[of][0] <= turns:
+                continue
+            alike.pop(once[of][1], None) if of in once else None
+            once[of] = (turns, tuple(key))
+            alike[tuple(key)] = [x]
+            continue
+        alike.setdefault(tuple(key), []).append(x)
+    return [lines[0]] + [" ".join(map(str, key)) + " : " + rows(xs, STEP[key[0][2]]) for key, xs in alike.items()]
+
+
+def literals(lines):
+    piece = ""
+    for line in lines:
+        if len(piece) + len(line) > LITERAL:
+            yield piece
+            piece = ""
+        piece += line + "\n"
+    yield piece
+
+
+def main(work, out):
+    count = 0
+    with open(out, "w") as o:
+        for name in sorted(glob.glob(os.path.join(work, "*.txt"))):
+            with open(name) as f:
+                text = f.read()
+            if not text.startswith("path "):
+                raise SystemExit(f"{name}: its first line does not name a path")
+            count += 1
+            o.writelines(f'R"m({piece})m",\n' for piece in literals(table(text)))
+    print(f"{count} paths, {os.path.getsize(out)} bytes")
+
+
+if __name__ == "__main__":
+    if len(sys.argv) != 3:
+        sys.exit(__doc__)
+    main(*sys.argv[1:])

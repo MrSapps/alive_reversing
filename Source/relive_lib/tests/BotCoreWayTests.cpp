@@ -1,4 +1,6 @@
 #include "BotTestsShared.hpp"
+#include "BotCore/WaysAlike.hpp"
+#include "BotCore/Exoddus/ReckonedWays.hpp"
 #include "BotCore/WayBack.hpp"
 #include "BotCore/Film.hpp"
 #include "BotCore/Action.hpp"
@@ -2946,7 +2948,7 @@ TEST_F(BotCoreWays, ADoorIsGoneBackToOnceMoreWhenAPassageHasBeenShutSince)
     const auto doors = [&]() {
         std::vector<u32> frames;
         back.Begin(world());
-        while (back.Choose(map, {slig}, what))
+        while (back.Choose(map, {slig}, what) && what.find("from there never") == std::string::npos)
         {
             EXPECT_NE(what.find("once more"), std::string::npos) << what;
             EXPECT_EQ(what.find("shut now"), std::string::npos) << what;
@@ -3050,15 +3052,55 @@ TEST_F(BotCoreWays, GoneBackToADoorOnceMoreOnlyWhatWasOwedThenIsOwed)
         return now;
     };
     EXPECT_EQ(owed(), made);
-    // (the doors were kept with three debts, two, one and none; the ones that fall are named)
+    // (the doors were kept with three debts, two, one and none)
     for (std::size_t left = 4; left-- > 0;)
     {
         ASSERT_TRUE(back.Choose(map, {by()}, what)) << left;
         EXPECT_EQ(owed(), std::vector<Guid>(made.begin(), made.begin() + static_cast<std::ptrdiff_t>(left))) << what;
-        EXPECT_EQ(what.find("no longer owed: Go through") != std::string::npos, left < 3) << what;
-        EXPECT_EQ(what.find(left < 3 ? made[left].ToString() : "no longer") != std::string::npos, left < 3) << what;
+        EXPECT_EQ(what.find("no longer owed: 1") != std::string::npos, left < 3) << what;
     }
-    EXPECT_FALSE(back.Choose(map, {by()}, what));
+    ASSERT_TRUE(back.Choose(map, {by()}, what));
+    EXPECT_NE(what.find("from there never Go"), std::string::npos) << what; // (no door is left: the test below)
+}
+
+// The passage that is shut was the only way on, and nothing is left: it was not the passage but what he did. All are open again, and that action is a never from where he was before it,
+// with nobody to it; so a few times and not for ever (Mudanchee's ender, path 9: every way leads over the drop he was shut in by, and he gets out when the Scrab is drawn off first)
+TEST_F(BotCoreWays, WithNoPassageLeftWhatHeDidIsANeverAndEveryPassageIsOpenAgain)
+{
+    NavGraph map;
+    map.Build(WithAbesPortal());
+    const BotCore::Cell near = map.NodeAt(400, 260, false);
+    const BotCore::Cell to = map.NodeAt(1424, 260, false);
+    const BotCore::View view(map);
+    BotCore::WayBack back;
+    std::string what;
+    const auto world = []() {
+        Bot::Checkpoint kept;
+        kept.mFrame = 77;
+        return kept;
+    };
+    EXPECT_FALSE(back.Choose(map, {}, what)); // (he has done nothing)
+    s32 times = 0;
+    for (; times < 10; times++)
+    {
+        const std::string action = "Go through " + std::to_string(times);
+        back.Note(view, near, to, action, world);
+        ASSERT_TRUE(back.Choose(map, {}, what));
+        EXPECT_NE(what.find("which is shut now"), std::string::npos) << what;
+        EXPECT_TRUE(BotCore::View(map).WayEdges(near, to).empty());
+        if (!back.Choose(map, {}, what))
+        {
+            break;
+        }
+        EXPECT_EQ(back.BackTo(), 77u);
+        EXPECT_FALSE(BotCore::View(map).WayEdges(near, to).empty());
+        const std::vector<BotCore::Never> owed = back.Owed(view);
+        ASSERT_EQ(owed.size(), static_cast<std::size_t>(times) + 1);
+        EXPECT_EQ(owed.back().mAction, action);
+        EXPECT_EQ(owed.back().mWayFrom, near);
+        EXPECT_TRUE(owed.back().mStoppers.empty());
+    }
+    EXPECT_EQ(times, 3);
 }
 
 namespace
@@ -3231,6 +3273,8 @@ TEST_F(BotCoreWays, WhatEndsHimBeyondTheDoorIsOwedByTheFirstActionAfterIt)
     EXPECT_EQ(owed[0].mStoppers[0].mScreen, view.ScreenOfCreature(paramite));
     EXPECT_GE(owed[0].mStoppers[0].mScreen, 0);
     back.Begin(Bot::Checkpoint());
+    ASSERT_TRUE(back.Choose(map, {stopper}, what)); // (put back often enough for who ended him: another action)
+    EXPECT_NE(what.find("from there never Go to place 2#4000"), std::string::npos) << what;
     EXPECT_FALSE(back.Choose(map, {stopper}, what));
     back.Clear();
     EXPECT_TRUE(back.Owed(view).empty());
@@ -3317,6 +3361,58 @@ TEST(BotCorePullLever, APulledLeverMayBeTheEndOfTheSligThatPullsIt)
     EXPECT_FALSE(BotCore::PullLever(BotCore::Who::Slig(7), lever).MayBeItsEnd());
 }
 
+// What tells one way from another for him is the order he is given at the place, not where he begins to run or what floors the jump is between
+TEST_F(BotCoreWays, TwoRunUpsToOneTakeOffAreOneWayAndAnotherTakeOffIsAnother)
+{
+    NavGraph map;
+    map.Build(TwoFloors());
+    NavEdge jump;
+    jump.mKind = EdgeKind::eRunJump;
+    jump.mFrom = map.NodeAt(390, 260, false);
+    jump.mX = 440;
+    jump.mTo = map.NodeAt(540, 260, false);
+    NavEdge longer = jump;
+    longer.mFrom = map.NodeAt(365, 260, false);
+    longer.mTo = map.NodeAt(565, 260, false);
+    EXPECT_TRUE(BotCore::WaysAlike::SameOrder(map, jump, longer));
+    NavEdge later = jump;
+    later.mX = 465;
+    EXPECT_FALSE(BotCore::WaysAlike::SameOrder(map, jump, later)); // (over the same gap)
+    NavEdge back = longer;
+    back.mLeft = true;
+    EXPECT_FALSE(BotCore::WaysAlike::SameOrder(map, jump, back));
+    NavEdge hop = jump;
+    hop.mKind = EdgeKind::eHop;
+    EXPECT_FALSE(BotCore::WaysAlike::SameOrder(map, jump, hop));
+    NavEdge hopFarther = hop;
+    hopFarther.mFrom = longer.mFrom;
+    EXPECT_FALSE(BotCore::WaysAlike::SameOrder(map, hop, hopFarther));
+}
+
+// He ended at a spot of the floor: whoever comes to it, or runs out over it from where he comes down, goes where he ended, whatever way that is
+TEST_F(BotCoreWays, WhoLandsWhereHeDiedIsDearToo)
+{
+    NavGraph map;
+    map.Build(TwoFloors());
+    NavEdge jump;
+    jump.mKind = EdgeKind::eRunJump;
+    jump.mTo = map.NodeAt(540, 260, false);
+    const s32 to = X(map, jump.mTo);
+    EXPECT_TRUE(BotCore::WaysAlike::Covers(map, jump, to + 5, 258));
+    EXPECT_FALSE(BotCore::WaysAlike::Covers(map, jump, to - 50, 258)); // (reckoned: where he comes down is not known)
+    jump.mMeasured = true;
+    jump.mLandX = to - 75;
+    EXPECT_TRUE(BotCore::WaysAlike::Covers(map, jump, to - 50, 258));
+    EXPECT_FALSE(BotCore::WaysAlike::Covers(map, jump, to - 100, 258)); // (he was in the air over it)
+    EXPECT_FALSE(BotCore::WaysAlike::Covers(map, jump, to, 160)); // (on the floor above)
+    NavEdge walk;
+    walk.mFrom = map.NodeAt(565, 260, false);
+    walk.mTo = jump.mTo;
+    EXPECT_TRUE(BotCore::WaysAlike::Covers(map, walk, to, 260));
+    std::swap(walk.mFrom, walk.mTo);
+    EXPECT_FALSE(BotCore::WaysAlike::Covers(map, walk, to, 260)); // (away from it)
+}
+
 // He walked along a floor to where he left it and a hunter had him on that floor: the step on to that cell from the side he came by is dear with the way
 // off it; the step on to it from the other side is not
 TEST_F(BotCoreWays, TheStepAlongAHuntersFloorToWhereHeLeftItIsDearWithTheWayOffIt)
@@ -3342,10 +3438,10 @@ TEST_F(BotCoreWays, TheStepAlongAHuntersFloorToWhereHeLeftItIsDearWithTheWayOffI
     const NavEdge fromTheRight = edgeOf(EdgeKind::eWalk, 415, 390);
     const NavEdge fromTheLeft = edgeOf(EdgeKind::eWalk, 365, 390);
     const BotCore::Cell stoodRight = map.NodeAt(540, 260, false);
-    EXPECT_TRUE(BotCore::CameAlong(map, fromTheRight, up, stoodRight));
-    EXPECT_FALSE(BotCore::CameAlong(map, fromTheLeft, up, stoodRight));
-    EXPECT_FALSE(BotCore::CameAlong(map, fromTheRight, up, up.mFrom)); // (he stood there already: no step came before)
-    EXPECT_FALSE(BotCore::CameAlong(map, up, up, stoodRight));
+    EXPECT_TRUE(BotCore::ReckonedWays::CameAlong(map, fromTheRight, up, stoodRight));
+    EXPECT_FALSE(BotCore::ReckonedWays::CameAlong(map, fromTheLeft, up, stoodRight));
+    EXPECT_FALSE(BotCore::ReckonedWays::CameAlong(map, fromTheRight, up, up.mFrom)); // (he stood there already: no step came before)
+    EXPECT_FALSE(BotCore::ReckonedWays::CameAlong(map, up, up, stoodRight));
 }
 
 // A moving bomb that stands in a gap until a switch sets it going hangs on the lever of that switch: pulled, the bomb that stopped him is another

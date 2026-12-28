@@ -101,7 +101,7 @@ bool Runner::StopsAreOfThisCell(const Bot::Answer& answer, s32 upFirst)
 {
     return std::all_of(answer.mStops.begin(), answer.mStops.end(), [upFirst](const Bot::Answer::Stop& stop) {
         const bool diedStanding = (stop.mKind == Bot::StopKind::eAbeDead || stop.mKind == Bot::StopKind::eAbeHurt) && stop.mPrim <= upFirst;
-        return ((stop.mBy == ReliveTypes::eNone || stop.mKind == Bot::StopKind::eKeepBroken) && !Widen::TheGameStoppedIt(stop.mKind)) || diedStanding;
+        return ((stop.mBy == ReliveTypes::eNone || stop.mKind == Bot::StopKind::eKeepBroken) && !Widen::TheGameStoppedIt(stop)) || diedStanding;
     });
 }
 
@@ -191,19 +191,6 @@ bool Runner::BarThisFloor(const Action& action, const View& view, Cell from, boo
     return false;
 }
 
-void Runner::TakeLearnedFrom(const Runner& from, bool sameWorld)
-{
-    mTurnedAway = from.mTurnedAway;
-    if (!sameWorld)
-    {
-        return;
-    }
-    mNevers = from.mNevers;
-    mSleeping = from.mSleeping;
-    mNevers.erase(std::remove_if(mNevers.begin(), mNevers.end(), [](const Never& never) { return never.mNearer >= 0; }), mNevers.end()); // (its places were the other Runner's)
-    mDearEdges = from.mDearEdges;
-}
-
 // Which kind of wish the tries broke: a Slig that did not know of him, or something the next action needs
 void Runner::NoteBrokenWishes(const Bot::Answer& answer)
 {
@@ -216,7 +203,7 @@ void Runner::NoteBrokenWishes(const Bot::Answer& answer)
             const bool calm = kind == FactKind::eCalm;
             mScaredThere = mScaredThere || (kind == FactKind::eBirdsAt && stop.mBy != ReliveTypes::eNone);
             mCalmBroke = mCalmBroke || calm;
-            mNeedBroke = mNeedBroke || (!calm && stop.mPrim >= 0);
+            mNeedBroke = mNeedBroke || (!calm && !stop.mHarm && stop.mPrim >= 0); // (what is harm to lose is no wish)
         }
         if (stop.mKind == Bot::StopKind::eAbeDead && stop.mPrim < 0)
         {

@@ -3,6 +3,8 @@
 #include "Runner.hpp"
 #include "../Bot/NavGraph.hpp"
 #include <algorithm>
+#include <iterator>
+#include <utility>
 
 namespace BotCore {
 
@@ -37,110 +39,120 @@ void WayBack::Note(const View& view, Cell before, Cell now, const std::string& a
 {
     bool blind = false;
     const s32 edge = PassageOf(view, before, now, &blind);
-    if (!mPassages.empty() && mPassages.back().mAction.empty())
+    Never took;
+    took.mAction = action;
+    took.mWayFrom = before;
+    if (!mPassages.empty() && mPassages.back().mTook.mAction.empty())
     {
-        mPassages.back().mAction = action; // (the first after the door)
+        mPassages.back().mTook = took; // (the first after the door)
     }
     if (edge >= 0)
     {
-        mPassages.push_back({edge, blind, action, world()});
-        if (mPassages.size() > kKept)
-        {
-            mPassages.erase(mPassages.begin()); // (the way he came long ago)
-        }
+        mPassages.push_back({edge, blind, took, world()});
+        mPassages.erase(mPassages.begin(), mPassages.begin() + (mPassages.size() > kKept ? 1 : 0)); // (the way he came long ago)
     }
 }
 
 static const s32 kOwedAtMost = 3; // search: how often he is put back for creatures on one path before a passage is shut after all
 
-bool WayBack::GoBack(BaseMap& map, Bot::NavGraph& nav, const std::vector<Never::Stopper>& stoppedBy, std::string& what)
+static const s32 kOthersAtMost = 3; // search: how often on one path it is what he did that is taken back, not the passage
+
+bool WayBack::Load(BaseMap& map, bool chosen)
 {
-    if (!Choose(nav, stoppedBy, what))
+    chosen ? mLoaded.Load(map) : void();
+    mTaken += chosen ? 1 : 0;
+    return chosen;
+}
+
+// No passage is left to go back before: once more the world of the last one, with every passage open. Another action may lead him through the same passage and out
+// (Mudanchee's ender, path 9: a Scrab drawn off first), so the one that led into the trap is a never from there
+bool WayBack::ChooseAnotherAction(Bot::NavGraph& nav, std::string& what)
+{
+    if (mTookFrom.mAction.empty() || mOthers == kOthersAtMost)
     {
         return false;
     }
-    mLoaded.Load(map);
-    mTaken++;
+    mOthers++;
+    nav.OpenAgain();
+    mShut = 0;
+    what = "last passage, all are open again: from there never " + mTookFrom.mAction;
+    mOwed.push_back(std::exchange(mTookFrom, Never()));
     return true;
 }
 
 // What was owed for the other side of a passage that is shut now is no debt any more in the world from before it: there he would have to do more with a creature than it takes
-// (Runner::OwedBy). The debts that go, for the log
+// (Runner::OwedBy). How many go, for the log
 std::string WayBack::DropTheDebtsSince(const Passage& door)
 {
-    std::string gone;
-    for (std::size_t i = door.mOwedThen; i < mOwed.size(); i++)
-    {
-        const Never::Stopper who = mOwed[i].mStoppers.empty() ? Never::Stopper() : mOwed[i].mStoppers[0];
-        gone += (gone.empty() ? ", no longer owed: " : "; ") + mOwed[i].mAction + " by " + ReliveTypeName(who.mType) + " " + who.mTlv.ToString();
-    }
-    mOwed.erase(mOwed.begin() + static_cast<std::ptrdiff_t>(std::min(door.mOwedThen, mOwed.size())), mOwed.end());
+    const std::size_t kept = std::min(door.mOwedThen, mOwed.size());
+    const std::string gone = kept < mOwed.size() ? ", no longer owed: " + std::to_string(mOwed.size() - kept) : "";
+    mOwed.erase(mOwed.begin() + static_cast<std::ptrdiff_t>(kept), mOwed.end());
     return gone;
 }
 
-// Who stopped him since the world from before that passage. A never from before it still stands beyond it, but it is about the way he did not go
-std::vector<Never::Stopper> WayBack::SaidBeyond(const Passage& passage, const std::vector<Never::Stopper>& stoppedBy)
+// By name, for the log
+static std::string NameOf(const Bot::NavGraph& nav, s32 passage)
 {
-    std::vector<Never::Stopper> beyond;
-    std::copy_if(stoppedBy.begin(), stoppedBy.end(), std::back_inserter(beyond), [&passage](const Never::Stopper& stopper) { return stopper.mSaid > passage.mWorld.mFrame; });
-    return beyond;
+    if (passage < 0)
+    {
+        return "door he came in by";
+    }
+    const Bot::NavEdge& edge = nav.Edges()[static_cast<std::size_t>(passage)];
+    const Bot::NavNode& from = nav.Nodes()[static_cast<std::size_t>(edge.mFrom)];
+    return std::string(Bot::EdgeKindName(edge.mKind)) + " at " + std::to_string(from.mX) + "," + std::to_string(from.mY);
 }
 
 bool WayBack::Choose(Bot::NavGraph& nav, const std::vector<Never::Stopper>& stoppedBy, std::string& what)
 {
-    // (nobody to owe: a passage with a way back is no trap, the one before it may be)
-    std::vector<Never::Stopper> beyond;
-    bool owes = false;
-    // (nor is a door he has done nothing beyond. But the world at a door is another one once a passage has been shut since: the plan that led him away from it is no longer to be had)
-    const auto isNew = [this](const Passage& passage) { return passage.mEdge < 0 && passage.mShutThen < mShut; };
-    while (!mPassages.empty())
+    // (not to a door he has done nothing beyond. With nobody to owe a passage with a way back is no trap, the one before it may be. But the world at a door is another one once a
+    // passage has been shut since: the plan that led him away from it is no longer to be had)
+    const auto did = [](const Passage& passage) { return !passage.mTook.mAction.empty(); };
+    // (who stopped him since the world from before it. A never from before that still stands beyond it, but it is about the way he did not go)
+    const auto owes = [&](const Passage& passage) {
+        std::vector<Never::Stopper> beyond;
+        std::copy_if(stoppedBy.begin(), stoppedBy.end(), std::back_inserter(beyond), [&](const Never::Stopper& stopper) { return mTimesOwed < kOwedAtMost && stopper.mSaid > passage.mWorld.mFrame; });
+        return beyond;
+    };
+    const auto trap = [&](const Passage& passage) { return did(passage) && (!passage.mBlind || (passage.mEdge < 0 && passage.mShutThen < mShut) || !owes(passage).empty()); };
+    auto last = std::find_if(mPassages.rbegin(), mPassages.rend(), trap);
+    const bool none = last == mPassages.rend();
+    last = none ? std::find_if(mPassages.rbegin(), mPassages.rend(), did) : last;
+    if (last == mPassages.rend())
     {
-        const Passage& last = mPassages.back();
-        beyond = SaidBeyond(last, stoppedBy);
-        owes = !beyond.empty() && mTimesOwed < kOwedAtMost;
-        if (!last.mAction.empty() && (owes || !last.mBlind || isNew(last)))
-        {
-            break;
-        }
-        mPassages.pop_back();
+        return ChooseAnotherAction(nav, what);
     }
-    if (mPassages.empty())
+    Passage passage = std::move(*last);
+    mPassages.erase(none ? mPassages.begin() : std::prev(last.base()), mPassages.end());
+    const std::vector<Never::Stopper> beyond = owes(passage);
+    mLoaded = std::move(passage.mWorld);
+    mTookFrom = passage.mTook;
+    if (none)
     {
-        return false;
+        return ChooseAnotherAction(nav, what);
     }
-    const s32 at = mPassages.back().mEdge;
-    what = "door he came in by";
-    if (at >= 0)
-    {
-        const Bot::NavEdge& edge = nav.Edges()[static_cast<std::size_t>(at)];
-        const Bot::NavNode& from = nav.Nodes()[static_cast<std::size_t>(edge.mFrom)];
-        what = std::string(Bot::EdgeKindName(edge.mKind)) + " at " + std::to_string(from.mX) + "," + std::to_string(from.mY);
-    }
-    if (!owes && at < 0)
-    {
-        what += ", once more: a passage has been shut since" + DropTheDebtsSince(mPassages.back());
-    }
-    else if (!owes)
-    {
-        nav.Shut(at);
-        mShut++;
-        what += ", which is shut now";
-    }
-    else
+    what = NameOf(nav, passage.mEdge);
+    if (!beyond.empty())
     {
         // (each of them: two that hunt together are not dealt with by feeding one)
         for (const Never::Stopper& stopper : beyond)
         {
-            Never owed;
-            owed.mAction = mPassages.back().mAction;
-            owed.mStoppers = {stopper};
-            mOwed.push_back(owed);
+            mOwed.push_back(passage.mTook);
+            mOwed.back().mWayFrom = -1;
+            mOwed.back().mStoppers = {stopper};
         }
         mTimesOwed++;
-        what += ": " + mPassages.back().mAction + " owes " + std::to_string(beyond.size()) + " that stopped him beyond it";
+        what += ": " + passage.mTook.mAction + " owes " + std::to_string(beyond.size()) + " that stopped him beyond it";
     }
-    mLoaded = std::move(mPassages.back().mWorld);
-    mPassages.pop_back();
+    else if (passage.mEdge < 0)
+    {
+        what += ", once more: a passage has been shut since" + DropTheDebtsSince(passage);
+    }
+    else
+    {
+        nav.Shut(passage.mEdge);
+        mShut++;
+        what += ", which is shut now";
+    }
     return true;
 }
 
@@ -155,7 +167,7 @@ static const s32 kDeathsAtMost = 5; // search: how often he is put back from his
 bool WayBack::ChooseAfterHisEnd(const View& view, const Bot::Answer::Stop& by, std::string& what)
 {
     what = ", ended by " + (by.mBy == ReliveTypes::eNone ? std::string("nobody the game names") : std::string(ReliveTypeName(by.mBy))) + " in: " + mLine.mAction;
-    const bool passage = !mLine.mHere && !mPassages.empty() && mPassages.back().mAction == mLine.mAction;
+    const bool passage = !mLine.mHere && !mPassages.empty() && mPassages.back().mTook.mAction == mLine.mAction;
     if (mLine.mAction.empty() || !(mLine.mHere || passage) || mDeaths >= kDeathsAtMost)
     {
         return false;
@@ -176,23 +188,9 @@ bool WayBack::ChooseAfterHisEnd(const View& view, const Bot::Answer::Stop& by, s
     }
     mOwed.push_back(never);
     mLoaded = passage ? std::move(mPassages.back().mWorld) : TakeLine();
-    if (passage)
-    {
-        mPassages.pop_back();
-    }
+    passage ? mPassages.pop_back() : void();
     mLine = {};
     what += ": back to before it, and it is a never from there";
-    return true;
-}
-
-bool WayBack::GoBackFromHisEnd(BaseMap& map, const View& view, const Bot::Answer::Stop& by, std::string& what)
-{
-    if (!ChooseAfterHisEnd(view, by, what))
-    {
-        return false;
-    }
-    mLoaded.Load(map);
-    mTaken++;
     return true;
 }
 
@@ -237,13 +235,12 @@ std::vector<Never> WayBack::Owed(const View& view)
 {
     for (Never& owed : mOwed)
     {
-        if (owed.mStoppers.empty())
+        if (!owed.mStoppers.empty()) // (else his end was nobody's the game names, or it was what he did)
         {
-            continue; // (his end was nobody's the game names)
+            Never::Stopper& stopper = owed.mStoppers[0];
+            stopper.mScreen < 0 ? BeginsToBeOwed(stopper, view) : void();
+            owed.mStopperId = NumberOfGuids({stopper.mTlv});
         }
-        Never::Stopper& stopper = owed.mStoppers[0];
-        stopper.mScreen < 0 ? BeginsToBeOwed(stopper, view) : void();
-        owed.mStopperId = NumberOfGuids({stopper.mTlv});
     }
     return mOwed;
 }

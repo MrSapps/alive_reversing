@@ -43,7 +43,7 @@ static bool WalksTo(const std::vector<NavErrand::Leg>& legs, s32 x)
 // Two facts under one key would be one and the same: a wait for the one ends by the other
 TEST(BotCoreBeast, EachOfItsFactsHasAKeyOfItsOwn)
 {
-    const BotCore::Facts all = {BotCore::BeastBy(), BotCore::BeastCame(), BotCore::RidesStill(), BotCore::BeastEats(), BotCore::BeastFreed(), BotCore::BeastStays(), BotCore::BeastIn(1), BotCore::HoldsBeast(1), BotCore::HeReaches(1, false), BotCore::HeStands(), BotCore::BeastIsCharged(), BotCore::BeastReaches(1, false)};
+    const BotCore::Facts all = {BotCore::BeastBy(), BotCore::BeastCame(), BotCore::BeastLives(), BotCore::RidesStill(), BotCore::BeastEats(), BotCore::BeastFreed(), BotCore::BeastStays(), BotCore::BeastIn(1), BotCore::HoldsBeast(1), BotCore::HeReaches(1, false), BotCore::HeStands(), BotCore::BeastIsCharged(), BotCore::BeastReaches(1, false)};
     std::set<u32> keys;
     std::for_each(all.begin(), all.end(), [&keys](const BotCore::Fact& fact) { keys.insert(fact.mKey); });
     EXPECT_EQ(keys.size(), all.size());

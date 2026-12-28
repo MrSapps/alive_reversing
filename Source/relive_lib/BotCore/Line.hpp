@@ -108,9 +108,6 @@ bool SligSteps(const Line& line, const Bot::NavGraph& map, const LiveFact& live,
 std::vector<Bot::LineStep> ToAskLine(Who who, const Line& line, const Bot::NavGraph& map, const LiveFact& live);
 std::function<bool()> SoOrNoLonger(const Fact& so, const Facts& others, const std::function<std::function<bool()>(const Fact&)>& live); // (LiveFacts.cpp)
 
-// The walk is the step on to the cell where the other edge leaves the floor, from the side of it he stood on (WayLine.cpp)
-bool CameAlong(const Bot::NavGraph& map, const Bot::NavEdge& walk, const Bot::NavEdge& off, Cell stood);
-
 // How far to each side these lines take who does them along the floor of that cell (0: nowhere)
 s32 ReachOf(const Bot::NavGraph& map, const Lines& lines, Cell from);
 

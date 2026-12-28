@@ -28,6 +28,11 @@ const BaseAliveGameObject* AoSide::WhomAChantTakes() const
     return AO::Abe::FindObjectToPossess();
 }
 
+BaseAliveGameObject* AoSide::TheMount() const
+{
+    return AO::gElum;
+}
+
 const BaseGameObject* AoSide::WhatHoldsTheMount() const
 {
     if (!AO::gElum || AO::gElum->GetDead() || AO::gElum->mBrainIdx != AO::Elum::kHoneyBrain || AO::gElum->mStrugglingWithBees)

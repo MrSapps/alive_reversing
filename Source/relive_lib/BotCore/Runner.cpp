@@ -42,10 +42,10 @@ void Runner::Begin(const View& view, const Facts& goal)
     mScaredThere = false;
 }
 
-void Runner::BeginToStandIn(const View& view, Cell cell)
+void Runner::GoAndStandIn(Cell cell)
 {
     mNearer = {{cell}};
-    Begin(view, {In(Who::Abe(), {PlaceKind::eNearer, 0})});
+    mGoal = {In(Who::Abe(), {PlaceKind::eNearer, 0})};
 }
 
 // What the game says of one fact, each turn of a try: a place is Abe's live cell in its cells; the rest the port reads
@@ -117,7 +117,7 @@ void Runner::Absorb(const Bot::Answer& answer, const View& view)
             }
             if (answer.mThenAnswer)
             {
-                mAsk.Log("[core] the next action passes from the end of this line (" + std::to_string(answer.mThenAnswer->mTried.size()) + " tried): the line is played");
+                mAsk.Log("[core] the next action passes from the end of this line (" + std::to_string(answer.mThenAnswer->mTried.size()) + " tried): the line is played" + (mWayOn ? ", then" + LineText(mWayOn->LastLine()) : std::string()));
             }
             mProven = !answer.mThenAnswer ? "" : mFromStop.mAction ? mFromStop.mAction->Text() : mChainAction ? mChainAction->Text() : "";
             mProvenAt = answer.mThenAnswer ? answer.mThenAnswer->mStart : 0;

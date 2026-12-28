@@ -132,6 +132,9 @@ TEST(BotCoreThrow, WhoHasTooFewThrowsThemAwayBeforeTheMachineGivesMore)
         ASSERT_FALSE(lines.empty());
         const auto thrown = std::count_if(lines[0].begin(), lines[0].end(), [](const BotCore::Step& step) { return step.mKind == BotCore::Step::Kind::eHoldUntil; });
         EXPECT_EQ(thrown, 2);
+        // (the blast of the first knocks him down: the second begins from where he stands and is up again)
+        const auto back = std::count_if(lines[0].begin(), lines[0].end(), [](const BotCore::Step& step) { return step.mKind == BotCore::Step::Kind::eMoveTo; });
+        EXPECT_EQ(back, 2);
     }
 }
 

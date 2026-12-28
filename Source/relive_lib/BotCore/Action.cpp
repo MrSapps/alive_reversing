@@ -93,9 +93,13 @@ std::vector<Bot::Goap::Action> Offers::ForSearch(const View& view, const std::ve
         a.mName = action->Text();
         a.mPre = action->Needs();
         // What Abe does is done with the pad his: the search puts the Leave in before it when it is a Slig's
-        if (action->WhoDoes().mKind == Who::Kind::eAbe)
+        a.mPre.insert(a.mPre.end(), action->WhoDoes().mKind == Who::Kind::eAbe ? 1 : 0, HoldsNobody());
+        for (const auto& [gate, open] : mGates)
         {
-            a.mPre.push_back(HoldsNobody());
+            if (gate.first == a.mName && view.IsTrue(SwitchIs(gate.second, open)))
+            {
+                a.mPre.push_back(SwitchIs(gate.second, open));
+            }
         }
         a.mEffects = action->Changes();
         // (turned away that often and in his way again: once more only for what ends something, the ball that needs it fed first)
@@ -118,21 +122,16 @@ std::vector<Bot::Goap::Action> Offers::ForSearch(const View& view, const std::ve
             // an action that changes one of the stoppers changes the set
             const Facts changes = action->Changes();
             const bool noHelp = never.mFailedBothWays && std::any_of(changes.begin(), changes.end(), [](const Fact& fact) { return KindOf(fact) == FactKind::eSwitch; });
-            for (const Never::Stopper& stopper : noHelp ? std::vector<Never::Stopper>() : never.mStoppers)
+            const auto isChanged = [&changes](const Never::Stopper& stopper) {
+                return std::any_of(changes.begin(), changes.end(), [&stopper](const Fact& fact) { return fact.mKey == Changed(NumberOfGuid(stopper.mTlv)).mKey; });
+            };
+            if (!noHelp && std::any_of(never.mStoppers.begin(), never.mStoppers.end(), isChanged) && (!worn || endsSomething(never.mAction)))
             {
-                for (const Fact& effect : action->Changes())
-                {
-                    if (effect.mKey == Changed(NumberOfGuid(stopper.mTlv)).mKey && (!worn || endsSomething(never.mAction)))
-                    {
-                        a.mEffects.push_back(Changed(setOf(never)));
-                    }
-                }
+                a.mEffects.push_back(Changed(setOf(never)));
             }
         }
-        for (const Fact& left : action->Leaves(view))
-        {
-            a.mEffects.push_back({left.mKey, 0});
-        }
+        const Facts left = action->Leaves(view);
+        std::transform(left.begin(), left.end(), std::back_inserter(a.mEffects), [](const Fact& fact) { return Fact{fact.mKey, 0}; });
         out.push_back(std::move(a));
     }
     return out;

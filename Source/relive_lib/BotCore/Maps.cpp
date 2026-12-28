@@ -2,6 +2,8 @@
 #include "../Bot/GameView.hpp"
 #include "../Bot/NavGraph.hpp"
 #include "../BaseMap.hpp"
+#include "../BinaryPath.hpp"
+#include "../FatalError.hpp"
 
 namespace BotCore {
 
@@ -12,12 +14,25 @@ struct Maps::One final
     std::unique_ptr<Bot::NavGraph> mNav;
 };
 
-Maps::Maps() : mMoves(std::make_unique<Bot::MovesTable>()) {}
+Maps::Maps() = default;
 Maps::~Maps() = default;
 
-bool Maps::TakeMoves(const std::string& text, std::string& error)
+// The moves the game made on that path. Made on other data they are none, and there is nothing to fall back on
+static void TakeTheMoves(BaseMap& map, const std::string& name, Bot::NavInput& input)
 {
-    return Bot::MovesTable::Parse(text, *mMoves, error);
+    const Bot::MovesTable::Found found = Bot::MovesTable::Of(name, map.GetPathResourceBlockPtr(static_cast<u32>(map.mCurrentPath))->LayoutHash(), input.mMade);
+    if (found == Bot::MovesTable::Found::eOtherData)
+    {
+        ALIVE_FATAL("%s is not the path its table of moves was made on: make it anew (Source/Tools/bot_runs/probe_moves.py and bake_moves.py)", name.c_str());
+    }
+    input.mMeasured = found == Bot::MovesTable::Found::eMeasured;
+}
+
+std::unique_ptr<Bot::NavGraph> Maps::Reckoned(BaseMap& map)
+{
+    auto nav = std::make_unique<Bot::NavGraph>();
+    nav->Build(Bot::GameView::BuildNavInput(map));
+    return nav;
 }
 
 Bot::NavGraph& Maps::Of(BaseMap& map, s32 level, s32 path, bool saves, const std::function<void(const std::string&)>& log)
@@ -32,17 +47,13 @@ Bot::NavGraph& Maps::Of(BaseMap& map, s32 level, s32 path, bool saves, const std
     Bot::NavInput input = Bot::GameView::BuildNavInput(map, saves);
     input.mSaves = saves;
     const std::string name = Bot::GameView::LevelName(level) + "/" + std::to_string(path);
-    if (const std::vector<Bot::MadeMove>* made = mMoves->Of(name))
-    {
-        input.mMeasured = true;
-        input.mMade = *made;
-    }
+    TakeTheMoves(map, name, input);
     One made;
     made.mLevel = level;
     made.mPath = path;
     made.mNav = std::make_unique<Bot::NavGraph>();
     made.mNav->Build(input);
-    log("nav graph for " + Bot::GameView::LevelName(level) + " " + std::to_string(path) + ": " + std::to_string(made.mNav->Nodes().size()) + " cells, " + std::to_string(made.mNav->Edges().size()) + " edges" + (input.mMeasured ? ", " + std::to_string(input.mMade.size()) + " moves of the game's own" : ""));
+    log("nav graph for " + name + ": " + std::to_string(made.mNav->Nodes().size()) + " cells, " + std::to_string(made.mNav->Edges().size()) + " edges" + (input.mMeasured ? ", " + std::to_string(input.mMade.size()) + " moves of the game's own" : ", NOT MEASURED: its jumps and falls are reckoned"));
     mMaps.push_back(std::move(made));
     return *mMaps.back().mNav;
 }

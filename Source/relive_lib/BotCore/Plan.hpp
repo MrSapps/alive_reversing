@@ -33,6 +33,7 @@ struct Never final
     std::vector<Stopper> mStoppers;
     bool mLookedBeyond = false;
     std::vector<Guid> mBeyond; // the mines on that same way after the one that was the end of him: with one gone he comes as far as the next
+    std::vector<Stopper> mJumped; // what can be got rid of and its ways, and the ways on from their end, jump over: stoppers too once nothing else leaves a plan
     static Stopper OfThing(const Bot::NavFeature& thing); // a thing of the map that bars a way (a lift that is away, a shut door, a mine): no key yet
     u32 mStopperId = 0;  // the number of the set of the stoppers' Guids (27 bits): what Changed(id) is about; 0 when the answers named none
     s32 mFirstTried = -1; // the starts that were tried (the answer's): a never from a coarse grid is not proven for the starts between

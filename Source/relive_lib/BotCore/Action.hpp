@@ -140,38 +140,31 @@ public:
     {
         mActions.push_back(std::make_unique<T>(std::forward<Args>(args)...));
     }
-    // Without the actions of that text (what has no line from where he stands)
-    void Drop(const std::string& text)
+    template <class If>
+    void DropIf(If what)
     {
-        for (std::size_t i = mActions.size(); i-- > 0;)
-        {
-            if (mActions[i]->Text() == text)
-            {
-                mActions.erase(mActions.begin() + static_cast<std::ptrdiff_t>(i));
-            }
-        }
+        mActions.erase(std::remove_if(mActions.begin(), mActions.end(), [&what](const std::unique_ptr<Action>& a) { return what(*a); }), mActions.end());
     }
-    // Only the actions of that way, and those that go with each
+    // Without the actions of that text (what has no line from where he stands)
+    void Drop(const std::string& text) { DropIf([&text](const Action& a) { return a.Text() == text; }); }
     // What takes the last he has of something is not offered, and that there was such is remembered
     void DropWhatSpendsTheLast()
     {
         const std::size_t before = mActions.size();
-        mActions.erase(std::remove_if(mActions.begin(), mActions.end(), [](const std::unique_ptr<Action>& a) { return a->SpendsTheLast(); }), mActions.end());
+        DropIf([](const Action& a) { return a.SpendsTheLast(); });
         mDropped = mActions.size() < before;
     }
     bool HasDropped() const { return mDropped; }
-    void KeepOnly(How how)
-    {
-        mActions.erase(std::remove_if(mActions.begin(), mActions.end(), [how](const std::unique_ptr<Action>& a) { return a->DoneBy() != How::eAny && a->DoneBy() != how; }), mActions.end());
-    }
+    // Only the actions of that way, and those that go with each
+    void KeepOnly(How how) { DropIf([how](const Action& a) { return a.DoneBy() != How::eAny && a.DoneBy() != how; }); }
     // Without the actions that let the held Slig go: what is planned to be done with it
-    void DropEndsOfPossession()
-    {
-        mActions.erase(std::remove_if(mActions.begin(), mActions.end(), [](const std::unique_ptr<Action>& a) { return a->EndsPossession(); }), mActions.end());
-    }
-    void DropWhatOnlyMakesRoom() { mActions.erase(std::remove_if(mActions.begin(), mActions.end(), [](const std::unique_ptr<Action>& a) { return a->OnlyMakesRoom(); }), mActions.end()); }
+    void DropEndsOfPossession() { DropIf([](const Action& a) { return a.EndsPossession(); }); }
+    void DropWhatOnlyMakesRoom() { DropIf([](const Action& a) { return a.OnlyMakesRoom(); }); }
     // How often each creature has been turned away on this path: the price of doing it again doubles each time, and after kTurnedAwayMost it is no offer
     void SetTurnedAway(const std::map<u32, s32>& times) { mTurnedAway = times; }
+    // The gates the map has said lie on an action's way (its text and their switch), and the value each is open at: with one open, no plan shuts it before that action
+    using Gates = std::map<std::pair<std::string, s32>, s32>;
+    void SetGates(const Gates& gates) { mGates = gates; }
     const std::vector<std::unique_ptr<Action>>& All() const
     {
         return mActions;
@@ -183,6 +176,7 @@ public:
 private:
     std::vector<std::unique_ptr<Action>> mActions;
     std::map<u32, s32> mTurnedAway;
+    Gates mGates;
     bool mDropped = false;
 };
 

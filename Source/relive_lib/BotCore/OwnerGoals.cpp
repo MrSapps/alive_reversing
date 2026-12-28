@@ -79,8 +79,10 @@ void Owner::Begin(const View& view, const Fact& goal, const Runner::Finder& find
     if (last)
     {
         mSpent.Add(last->Count());
-        mRunner->TakeLearnedFrom(*last, learned);
+        const bool sameFrame = mBegunIn == mPort.Frame(); // (that the last one began in: the game says no to the same)
+        mRunner->TakeLearnedFrom(*last, learned || sameFrame, sameFrame);
     }
+    mBegunIn = mPort.Frame();
     mRunner->Owe(mOwed);
 }
 

@@ -169,8 +169,7 @@ bool Runner::DoesItOtherwise(const Action& action, const View& view)
     {
         return false;
     }
-    mLater = 0;
-    mMoments = 0;
+    mLater = mMoments = 0;
     way ? mAsk.Log("[core] " + action.Text() + ": another way of it") : void();
     return true;
 }
@@ -245,6 +244,7 @@ void Runner::ChainFailed(const Bot::Answer& then, const View& view, s32 start)
 {
     if (mWayOn)
     {
+        mJumped[mChainAction ? mChainAction->Text() : InHand()].insert(mWayOn->Jumped().begin(), mWayOn->Jumped().end());
         WayOnFailed(then, view, start);
         return;
     }
@@ -260,12 +260,11 @@ void Runner::ChainFailed(const Bot::Answer& then, const View& view, s32 start)
         AnotherTurnsItFirst(next, then, view) ? void() : void(mSafeEnds.insert({next.Text(), mChainCell}));
         return;
     }
-    mAsk.Log("[core] the line passed, but " + next.Text() + " fails from its end (cell " + std::to_string(mChainCell) + "): verdict " + std::to_string(static_cast<s32>(then.mVerdict)) + ", " + std::to_string(then.mTried.size()) + " tried; nothing was played");
+    const auto harm = std::find_if(then.mStops.begin(), then.mStops.end(), [](const Bot::Answer::Stop& stop) { return stop.Harms() || (stop.mKind == Bot::StopKind::eMudokonKilled && stop.mPrim < 0); }); // (a Mudokon dies while he only stands there)
+    const bool harmed = harm != then.mStops.end();
+    mAsk.Log("[core] the line passed, but " + next.Text() + " fails from its end (cell " + std::to_string(mChainCell) + "): verdict " + std::to_string(static_cast<s32>(then.mVerdict)) + ", " + std::to_string(then.mTried.size()) + " tried" + (harmed && harm->mHarm ? ", which broke " + harm->mFact : "") + "; nothing was played");
     LogKindTraces(then, false); // (what stopped the action that was to follow, seen as it happened)
-    // (no harm came to him there: he goes, and every width is asked from there)
-    const bool harmed = std::any_of(then.mStops.begin(), then.mStops.end(), [](const Bot::Answer::Stop& stop) { return stop.mKind == Bot::StopKind::eAbeDead || stop.mKind == Bot::StopKind::eAbeHurt || stop.mKind == Bot::StopKind::eDrivenDead || (stop.mKind == Bot::StopKind::eMudokonKilled && stop.mPrim < 0); }); // (a Mudokon dies while he only stands there)
-    // (it is a matter of the moment, and he need not be there yet: he sets out a little later, some times over)
-    // (or what the path's data has nothing of ended him: it was made on the way, a swarm out of its hole, and is not there for ever)
+    // (it is a matter of the moment, and he need not be there yet: he sets out a little later, some times over. Or what the path's data has nothing of ended him: it was made on the way, a swarm out of its hole, and is not there for ever)
     const bool hunted = std::any_of(then.mStops.begin(), then.mStops.end(), [&view](const Bot::Answer::Stop& stop) { return ByAHunter(view, stop) || (stop.mBy != ReliveTypes::eNone && stop.mByTlv == stop.mById); });
     const bool mayPass = (next.IsAMatterOfWhen() || (harmed && hunted)) && next.WhoDoes() == mChainWho;
     mLater = mayPass ? NextMoment(start) : 0;
@@ -275,7 +274,7 @@ void Runner::ChainFailed(const Bot::Answer& then, const View& view, s32 start)
     }
     if (!harmed && next.WhoDoes() == mChainWho)
     {
-        mSafeEnds.insert({next.Text(), mChainCell});
+        mSafeEnds.insert({next.Text(), mChainCell}); // (he goes, and every width is asked from there)
         return;
     }
     NoteStoppers(then, view);

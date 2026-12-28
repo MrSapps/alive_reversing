@@ -2,7 +2,8 @@
 #include "../Bot/World/GameSide.hpp"
 #include <algorithm>
 
-// What a never says of the way behind who stopped him: a plan that does away with one mine knows how many are left, and nobody before a wall that is on is worth doing away with.
+// What a never says of the things that lie on its ways: of a mine that was the end of him, how many are behind it (a plan that does away with one knows how many are left);
+// that nobody before a wall that is on is worth doing away with; and what he jumps over, which kills nobody but costs him the jump.
 namespace BotCore {
 
 // A mine on the way was the end of him: the mines the way leads over after that one, those it would jump too (it did not get over the first). Not those before it, he
@@ -46,34 +47,81 @@ void Runner::NoteWhatLiesBeyond(const View& view)
     }
 }
 
-// The electric wall that is on, or the trap door that is shut, on the ways of it from where he stands: the first on the last of them (-1: there is a way without one)
-static s32 WallOnEveryWay(const Action& action, const View& view)
+// The things that can be got rid of (mines, bombs) in the cells under the jumps of the way that has failed: the map is right that he gets over them, so no try dies on one
+void Runner::NoteWhatHeJumps(const Action& action, const View& view)
 {
-    const Cell here = view.CellOf(Who::Abe());
-    const std::size_t ways = here >= 0 && action.WhoDoes().mKind == Who::Kind::eAbe ? action.Do(view).size() : 0;
-    s32 wall = -1;
-    for (std::size_t way = 0; way < ways; way++)
+    const Lines lines = action.Do(view);
+    const std::vector<Bot::NavNode>& nodes = view.Map().Nodes();
+    JumpedThings& jumped = mJumped[action.Text()];
+    for (const BotCore::Step& step : action.WhoDoes().mKind == Who::Kind::eAbe && mVariant < lines.size() ? lines[mVariant] : Line())
     {
-        wall = -1;
-        const Cell end = action.EndCell(view, way);
-        for (const s32 at : end < 0 ? std::vector<s32>() : view.WayEdges(here, end))
+        const Bot::NavEdge* edge = step.mKind == BotCore::Step::Kind::eEdge ? &view.Map().Edges()[static_cast<std::size_t>(step.mEdge)] : nullptr;
+        if (!edge || (edge->mKind != Bot::EdgeKind::eRunJump && edge->mKind != Bot::EdgeKind::eHop))
         {
-            wall = wall < 0 ? view.WallThatIsOn(view.Map().Edges()[static_cast<std::size_t>(at)]) : wall;
+            continue;
         }
-        if (wall < 0)
+        const Bot::NavNode& from = nodes[static_cast<std::size_t>(edge->mFrom)];
+        const Bot::NavNode& to = nodes[static_cast<std::size_t>(edge->mTo)];
+        for (const Bot::NavNode& cell : nodes)
         {
-            return -1;
+            const bool under = (cell.mLine == from.mLine || cell.mLine == to.mLine) && std::min(from.mX, to.mX) < cell.mX && cell.mX < std::max(from.mX, to.mX);
+            if (under && cell.mClear >= 0 && !view.IsGone(cell.mClear))
+            {
+                jumped.insert({cell.mClear, Never::OfThing(view.Map().Input().mFeatures[static_cast<std::size_t>(cell.mClear)])});
+            }
         }
     }
-    return wall;
 }
 
-// No start got there, and every way of it goes through an electric wall that is on or a trap door that is shut: when an action turns that, it is what the never is about
+JumpedThings Runner::WhatHeJumped() const
+{
+    JumpedThings all;
+    std::for_each(mJumped.begin(), mJumped.end(), [&all](const auto& of) { all.insert(of.second.begin(), of.second.end()); });
+    return all;
+}
+
+// No plan is left, and some never has ways over such things: with them gone he need not stop for the jump, and who is after him may not have him. They are what it is about
+// as well from now on
+void Runner::PlanWithoutWhatHeJumps(const View& view)
+{
+    const std::vector<Never> asSaid = mNevers;
+    std::string of;
+    for (std::size_t i = 0; !mPlan.mFound && !mAsk.OnlyLooks() && i < mNevers.size(); i++)
+    {
+        Never& never = mNevers[i];
+        of += never.mJumped.empty() ? "" : " " + never.mAction + " (" + std::to_string(never.mJumped.size()) + ")";
+        never.mStoppers.insert(never.mStoppers.end(), never.mJumped.begin(), never.mJumped.end());
+        never.mJumped.clear();
+        std::vector<Guid> guids;
+        std::transform(never.mStoppers.begin(), never.mStoppers.end(), std::back_inserter(guids), [](const Never::Stopper& stopper) { return stopper.mTlv; });
+        never.mStopperId = never.mStoppers.size() == asSaid[i].mStoppers.size() ? never.mStopperId : NumberOfGuids(guids);
+    }
+    if (of.empty())
+    {
+        return;
+    }
+    mAsk.Log("[core] nothing else leaves a plan: without the things the ways jump over:" + of);
+    MakePlan(view, false);
+    mNevers = mPlan.mFound ? mNevers : asSaid;
+}
+
+// The electric walls that are on and the trap doors that are shut on the ways of it from where he stands (none: there is a way without one)
+static std::vector<s32> WallsOnEveryWay(const Action& action, const View& view)
+{
+    std::vector<Cell> ends(action.WhoDoes().mKind == Who::Kind::eAbe ? action.Do(view).size() : 0);
+    for (std::size_t way = 0; way < ends.size(); way++)
+    {
+        ends[way] = action.EndCell(view, way);
+    }
+    return std::any_of(ends.begin(), ends.end(), [](Cell end) { return end < 0; }) ? std::vector<s32>() : view.WallsOnEveryWay(view.CellOf(Who::Abe()), ends);
+}
+
+// No start got there, and every way of it goes through an electric wall that is on or a trap door that is shut: when an action turns one, they are what the never is about
 // and nothing else, for what else ended him on the way is no use to do away with before (an early never, let go when it leaves no plan)
 bool Runner::AWallIsOnBeforeIt(const Action& action, const View& view)
 {
-    const s32 wall = WallOnEveryWay(action, view);
-    return wall >= 0 && IsAboutThoseAlone(action, view, {wall});
+    const std::vector<s32> walls = WallsOnEveryWay(action, view);
+    return !walls.empty() && IsAboutThoseAlone(action, view, walls);
 }
 
 // The never of it is about those things of the map and nothing else, when an action changes one of them (an early one: let go when it leaves no plan)
@@ -96,21 +144,16 @@ bool Runner::IsAboutThoseAlone(const Action& action, const View& view, const std
     return true;
 }
 
-// No start got there at any width, and the wall on every way ended him at some of them, those at which nobody before it did. The never is about the wall alone:
+// No start got there at any width, and a wall on every way ended him at some of them, those at which nobody before it did. The never is about the walls alone:
 // with the others gone he comes as far as the wall
 void OnlyTheWallCounts(const Action& action, const View& view, std::vector<Never::Stopper>& stoppers)
 {
-    const s32 wall = WallOnEveryWay(action, view);
-    if (wall < 0)
-    {
-        return;
-    }
-    const Guid its = view.Map().Input().mFeatures[static_cast<std::size_t>(wall)].mGuid;
-    const auto isTheWall = [&its](const Never::Stopper& stopper) { return stopper.mTlv == its && stopper.mHurts > 0; };
-    if (std::any_of(stoppers.begin(), stoppers.end(), isTheWall))
-    {
-        stoppers.erase(std::remove_if(stoppers.begin(), stoppers.end(), [&isTheWall](const Never::Stopper& stopper) { return !isTheWall(stopper); }), stoppers.end());
-    }
+    const std::vector<s32> walls = WallsOnEveryWay(action, view);
+    const auto isAWall = [&](const Never::Stopper& stopper) {
+        return stopper.mHurts > 0 && std::any_of(walls.begin(), walls.end(), [&](s32 wall) { return view.Map().Input().mFeatures[static_cast<std::size_t>(wall)].mGuid == stopper.mTlv; });
+    };
+    const auto others = std::stable_partition(stoppers.begin(), stoppers.end(), isAWall);
+    stoppers.erase(others == stoppers.begin() ? stoppers.end() : others, stoppers.end()); // (none of them is a wall: they stay)
 }
 
 } // namespace BotCore

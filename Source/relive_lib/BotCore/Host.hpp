@@ -40,7 +40,6 @@ public:
     bool ProfileOk(const std::string& text, std::string& error) override;
     void Start(const std::string& profile) override;
     void Stop() override;
-    bool TakeMoves(const std::string& text, std::string& error) override { return mMaps.TakeMoves(text, error); }
     bool TakeOrder(const std::string& text, std::string& error) override
     {
         return Order::Parse(text, mOrder, error);
