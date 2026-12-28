@@ -244,6 +244,8 @@ void Runner::NoLine(const Action& action, const View& view)
     }
     mNoLine.erase(action.Text());
     mNoLine.insert({action.Text(), mAtCell});
+    mNoWayTo.erase(action.Text());
+    hisWay ? void(mNoWayTo.insert({action.Text(), {place, view.CellsOf(place)}})) : void();
     mAsk.Log("[core] no line for " + action.Text() + " from cell " + std::to_string(mAtCell) + " " + action.WhyNoLine(view));
     mCount.mNoLines++;
     mHavePlan = false;

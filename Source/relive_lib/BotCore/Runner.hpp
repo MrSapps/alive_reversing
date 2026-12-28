@@ -293,7 +293,7 @@ private:
     s32 mStandsFor = 0; // frames he stands and nothing is asked: what was asked about ends by itself then
     Cell mAtCell = -1;
     Fact mFirstWait; // of the line asked last: the first fact it waits for that did not hold then (key 0: none)
-    std::multimap<std::string, Cell> mNoLine; // action text -> the cell he stood in when it had no line (the last), or where it began and ended to no use (each)
+    std::map<std::string, std::pair<Place, std::vector<Cell>>> mNoWayTo; std::multimap<std::string, Cell> mNoLine; // action text -> the cell he stood in when it had no line (the last), or where it began and ended to no use (each)
 };
 
 } // namespace BotCore

@@ -1145,14 +1145,54 @@ TEST(BotCoreKnockDown, TheMeatOfASackOverALedgeFeedsWhoIsBelow)
     add(4, 350, 315, false);
     BotCore::Offers offers;
     BotCore::KnockDown::Find(view, offers);
-    ASSERT_EQ(offers.All().size(), 1u);
-    const BotCore::Action& knock = *offers.All()[0];
+    ASSERT_EQ(offers.All().size(), 2u);
+    const BotCore::Action& knock = *offers.All()[1];
     EXPECT_EQ(knock.Text(), "Knock down for Paramite#1 what sack#15002 gives");
     const BotCore::Facts changes = knock.Changes();
     EXPECT_NE(std::find(changes.begin(), changes.end(), BotCore::Changed(1)), changes.end());
     const BotCore::Lines lines = knock.Do(view);
     ASSERT_EQ(lines.size(), 1u);
     EXPECT_EQ(lines[0].back().mFact, BotCore::Eats(1)); // (seen to eat: that is what the line waits for)
+}
+
+// A sack beside a gap: what it gives falls past the floor he stands on. For himself it is knocked down too, and the line ends when it lies: he has it only once he has gone there, so
+// that is not asked of the line. With one on him, or one out, the sack gives none (FeeCo's path 2: he left without bones, and the next path's Slogs are kept busy with them)
+TEST(BotCoreKnockDown, WhatASackGivesIsFetchedFromWhereItFell)
+{
+    const BotCore::KnockDown knock(4000, 4);
+    const BotCore::Facts needs = knock.Needs();
+    const BotCore::Facts later = knock.ComesLater();
+    const BotCore::Facts changes = knock.Changes();
+    const auto has = [](const BotCore::Facts& facts, const BotCore::Fact& fact) { return std::find(facts.begin(), facts.end(), fact) != facts.end(); };
+    EXPECT_TRUE(has(needs, BotCore::Thrown(BotCore::Throwing::eGiven, false)));
+    EXPECT_TRUE(has(changes, BotCore::CarriesSoMany(4)) && has(later, BotCore::CarriesSoMany(4)));
+    EXPECT_TRUE(has(changes, BotCore::Thrown(BotCore::Throwing::eLies)) && !has(later, BotCore::Thrown(BotCore::Throwing::eLies)));
+    const NavGraph map;
+    BotCore::View view(map);
+    const BotCore::Lines lines = knock.Do(view);
+    ASSERT_EQ(lines.size(), 1u);
+    EXPECT_EQ(lines[0].back().mFact, BotCore::Thrown(BotCore::Throwing::eLies));
+    BotCore::Giver sack;
+    sack.mId = 4000;
+    sack.mSack = true;
+    EXPECT_GT(knock.Cost(map), BotCore::TakeThrowable(sack).Cost(map)); // (from the floor he stands on first)
+    // (he flew through it: what falls is waited for, wherever he is; what lies needs no wait)
+    for (const BotCore::Cell at : {-1, 3})
+    {
+        BotCore::View falls(map);
+        BotCore::Giver piece;
+        piece.mLies = true;
+        piece.mAt = at;
+        falls.Add(piece);
+        BotCore::Offers offers;
+        BotCore::KnockDown::Find(falls, offers);
+        ASSERT_EQ(offers.All().size(), at < 0 ? 1u : 0u);
+        if (at < 0)
+        {
+            EXPECT_EQ(offers.All()[0]->Do(falls)[0].size(), 1u);
+            EXPECT_EQ(offers.All()[0]->Needs().size(), 2u);
+        }
+    }
 }
 
 // What lies is a Paramite's meal only when it is the piece that one eats. One far off that the game has let stand in the middle of its meal keeps no other piece from him (the temple

@@ -4806,6 +4806,59 @@ TEST(BotCoreRunner, ADropWithNoWayBackIsLookedBeyondBeforeItIsPlayed)
     EXPECT_EQ(AsksOfADropIntoATrap(false, true), "drop looked beyond;way round looked beyond;drop looked beyond;drop played;");
 }
 
+// To where a thing lies that is still falling: there is a way only to the one cell of it
+class FetchesIt final : public FakeAction
+{
+public:
+    explicit FetchesIt(BotCore::Cell with) : FakeAction("Fetch", BotCore::Facts{}, BotCore::Facts{BotCore::Rescued(7)}, 1u), mWith(with) {}
+    bool Destination(BotCore::Place& place) const override
+    {
+        place = {BotCore::PlaceKind::eGiver, 0};
+        return true;
+    }
+    BotCore::Lines Do(const BotCore::View& view) const override
+    {
+        const std::vector<BotCore::Cell> cells = view.CellsOf({BotCore::PlaceKind::eGiver, 0});
+        return cells == std::vector<BotCore::Cell>{mWith} ? FakeAction::Do(view) : BotCore::Lines();
+    }
+
+private:
+    BotCore::Cell mWith;
+};
+
+// No way to where it fell past him; once it lies elsewhere there is one, from the very cell he stands in: that there was none is not held against it
+TEST(BotCoreRunner, NoWayToAPlaceIsForgottenWhenThePlaceIsElsewhere)
+{
+    Bot::NavInput in;
+    in.mLines = {Line(250, 260, 610, 260, 0)};
+    Bot::NavGraph map;
+    map.Build(in);
+    const BotCore::Cell past = map.NodeAt(300, 260, false);
+    const BotCore::Cell there = map.NodeAt(500, 260, false);
+    TablePort port;
+    BotCore::Offers offers;
+    BotCore::Runner runner{port, offers, [there](const BotCore::View&, BotCore::Offers& all) { all.Add<FetchesIt>(there); }};
+    const auto with = [&map](BotCore::Cell lies) {
+        BotCore::View view(map);
+        view.PretendAt(BotCore::Who::Abe(), map.NodeAt(400, 260, false));
+        BotCore::Giver piece;
+        piece.mLies = true;
+        piece.mStands = {lies};
+        view.Add(piece);
+        return view;
+    };
+    const BotCore::View falls = with(past);
+    runner.Begin(falls, {BotCore::Rescued(7)});
+    runner.Step(falls);
+    runner.Step(falls);
+    EXPECT_EQ(port.mPuts, 0);
+    const BotCore::View lies = with(there);
+    runner.Begin(lies, {BotCore::Rescued(7)});
+    runner.Step(lies);
+    runner.Step(lies);
+    EXPECT_GE(port.mPuts, 1);
+}
+
 // What was seen to pass from the end of the line before at one start alone: he is two frames later there, so the starts around it are asked frame by frame
 TEST(BotCoreRunner, AStartSeenToPassIsLookedForFrameByFrame)
 {
