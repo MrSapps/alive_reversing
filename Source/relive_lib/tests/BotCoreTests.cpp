@@ -4,6 +4,7 @@
 #include "BotCore/Explain.hpp"
 #include "BotCore/WayBack.hpp"
 #include "BotCore/WayOn.hpp"
+#include "Bot/Ask/Oracle.hpp"
 #include "BotCore/Widen.hpp"
 #include "BotCore/Actions/Go.hpp"
 #include "BotCore/HubDoors.hpp"
@@ -3799,6 +3800,123 @@ TEST(BotCoreWayOn, WhatWasJustDoneIsNoWayOn)
         BotCore::WayOn wayOn(port, {{switched, pull}}, learned, done);
         EXPECT_EQ(wayOn.Next(nullptr) == nullptr, done.back() == "Pull") << done.front();
     }
+}
+
+// A game with a hunter beside him where one step after the other can be done and none leaves him where he can stay: Step 1, from its end Step 2, and so on
+class StepsWithAHunter
+{
+public:
+    StepsWithAHunter()
+    {
+        Bot::NavInput in;
+        in.mLines.push_back(Line(250, 110, 350, 110, 0));
+        mMap.Build(in);
+        mPort.mLook = [this]() {
+            auto now = std::make_unique<BotCore::View>(mMap);
+            BotCore::Hunter hunter;
+            hunter.mId = 9;
+            hunter.mCell = 2;
+            now->Add(hunter);
+            now->PretendAt(BotCore::Who::Abe(), 1);
+            return now;
+        };
+    }
+    // As the Oracle does it: asked until one passes or there is no more to ask; one that goes on passes when something passes from its end
+    bool Passes(const std::function<std::shared_ptr<Bot::Ask>(const Bot::Answer*)>& next, s32 link)
+    {
+        Bot::Answer answer;
+        for (std::shared_ptr<Bot::Ask> ask = next(nullptr); ask; ask = next(&answer))
+        {
+            mDone = link - 1;
+            mDeepest = std::max(mDeepest, link);
+            mAsks.push_back(*ask);
+            answer = Bot::Answer();
+            answer.mVerdict = mVerdict(link, ask->mSafeAfter > 0);
+            answer.mTried.push_back({0, answer.mVerdict == Bot::Verdict::ePass});
+            if (answer.mVerdict != Bot::Verdict::ePass)
+            {
+                Bot::Answer::Stop died;
+                died.mKind = Bot::StopKind::eAbeDead;
+                died.mFrame = 100 * link;
+                answer.mStops.push_back(died);
+                continue;
+            }
+            if (!ask->mOnlyWithThen)
+            {
+                return true;
+            }
+            mDone = link;
+            if (Passes(ask->mMakeThen, link + 1))
+            {
+                return true;
+            }
+            mDone = link - 1;
+            answer.mVerdict = Bot::Verdict::eCantStay;
+        }
+        return false;
+    }
+    bool Look()
+    {
+        const BotCore::Fact wanted = BotCore::Rescued(7);
+        const auto step = [this, wanted](const BotCore::View&, BotCore::Offers& o) { o.Add<FakeAction>("Step " + std::to_string(mDone + 1), BotCore::Facts{}, BotCore::Facts{wanted}, 4u); };
+        const BotCore::Runner learned(mPort, mOffers, step);
+        mLook = std::make_unique<BotCore::WayOn>(mPort, std::vector<BotCore::Runner::Wanted>{{wanted, step}}, learned, std::vector<std::string>{}, true);
+        return Passes([this](const Bot::Answer* answer) { return mLook->Next(answer); }, 1);
+    }
+    std::function<Bot::Verdict(s32 link, bool watched)> mVerdict;
+    Bot::NavGraph mMap;
+    TablePort mPort;
+    BotCore::Offers mOffers;
+    std::unique_ptr<BotCore::WayOn> mLook;
+    std::vector<Bot::Ask> mAsks;
+    s32 mDone = 0;
+    s32 mDeepest = 0;
+};
+
+// He can not stay at the door, and the door is open to him from there: that is a way on, and it is played to the door without the stay
+TEST(BotCoreWayOn, AStepHeCanNotStayAtTheEndOfIsAWayOnWhenTheNextOneLeaves)
+{
+    StepsWithAHunter game;
+    game.mVerdict = [](s32 link, bool watched) { return link == 1 && watched ? Bot::Verdict::eCantStay : Bot::Verdict::ePass; };
+    EXPECT_TRUE(game.Look()) << game.mPort.Said();
+    ASSERT_GE(game.mAsks.size(), 3u);
+    const Bot::Ask& door = game.mAsks[game.mAsks.size() - 2];
+    EXPECT_EQ(door.mSafeAfter, 0);
+    EXPECT_TRUE(door.mThenAtGoal);
+    EXPECT_TRUE(door.mPlayOn);
+    EXPECT_TRUE(Logged(game.mPort, "by Step 2"));
+}
+
+// Nothing passes from the door: it is no way on, and what is said of it is how the ones he was to stay after had ended
+TEST(BotCoreWayOn, AStepHeCanNotStayAtTheEndOfIsNoWayOnWhenNothingComesAfterIt)
+{
+    StepsWithAHunter game;
+    game.mVerdict = [](s32 link, bool watched) { return link == 2 ? Bot::Verdict::eNoWay : watched ? Bot::Verdict::eCantStay : Bot::Verdict::ePass; };
+    EXPECT_FALSE(game.Look()) << game.mPort.Said();
+    const Bot::Answer last;
+    ASSERT_EQ(game.mLook->Ended(last).mStops.size(), 1u);
+    EXPECT_EQ(game.mLook->Ended(last).mStops[0].mFrame, 100);
+}
+
+// A step that is stopped on its way, or one that leaves him where he can stay, asks nothing more than before
+TEST(BotCoreWayOn, NothingIsAskedWithoutTheStayWhereTheStayIsNotWhatFails)
+{
+    for (const Bot::Verdict verdict : {Bot::Verdict::eNoWay, Bot::Verdict::ePass})
+    {
+        StepsWithAHunter game;
+        game.mVerdict = [verdict](s32, bool) { return verdict; };
+        EXPECT_EQ(game.Look(), verdict == Bot::Verdict::ePass);
+        EXPECT_TRUE(std::none_of(game.mAsks.begin(), game.mAsks.end(), [](const Bot::Ask& ask) { return ask.mOnlyWithThen; }));
+    }
+}
+
+// Every step can be done and he can stay after none: it is looked no further than the Oracle's chain is long
+TEST(BotCoreWayOn, TheStepsWithoutAStayAreLookedAtNoDeeperThanTheChainOfTheOracle)
+{
+    StepsWithAHunter game;
+    game.mVerdict = [](s32, bool watched) { return watched ? Bot::Verdict::eCantStay : Bot::Verdict::ePass; };
+    EXPECT_FALSE(game.Look());
+    EXPECT_EQ(game.mDeepest, static_cast<s32>(Bot::Oracle::kChainDeep));
 }
 
 // What stopped a look for the way on, and in which world and when, is in the log: the ones who read it see whether he had a chance there at all
