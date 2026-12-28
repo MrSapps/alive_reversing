@@ -54,7 +54,8 @@ private:
 class Leave final : public Action
 {
 public:
-    Leave(u32 sligId, u32 stopKey, std::vector<u32> behind) : mId(sligId), mStopKey(stopKey), mBehind(std::move(behind)) {}
+    // comesAgain: what made it makes another, so it is never dead for good: then he is back when he stands there himself
+    Leave(u32 sligId, u32 stopKey, std::vector<u32> behind, bool comesAgain = false) : mId(sligId), mStopKey(stopKey), mBehind(std::move(behind)), mComesAgain(comesAgain) {}
     Who WhoDoes() const override { return Who::Slig(mId); }
     Facts Needs() const override { return {Holds(mId)}; }
     // (with it gone the next Slig of its screen is the first)
@@ -67,6 +68,7 @@ public:
         }
         return changes;
     }
+    Facts ComesLater() const override { return mComesAgain ? Facts{Dead(mId)} : Facts(); }
     Lines Do(const View&) const override; // {HoldUntil(chant, not Holds(id)), Until(Dead(id))}
     s32 Cost(const Bot::NavGraph&) const override { return kRoughCost; }
     bool EndsPossession() const override { return true; }
@@ -77,6 +79,7 @@ private:
     u32 mId;
     u32 mStopKey;
     std::vector<u32> mBehind;
+    bool mComesAgain;
 };
 
 } // namespace BotCore

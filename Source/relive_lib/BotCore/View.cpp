@@ -271,6 +271,12 @@ void View::NotePlaces()
     NoteAirPlaces();
 }
 
+bool View::HunterIsOnHisFloor() const
+{
+    const Cell here = CellOf(Who::Abe());
+    return here >= 0 && std::any_of(mHunters.begin(), mHunters.end(), [this, here](const Hunter& hunter) { return hunter.mCell >= 0 && ScreenOfCell(hunter.mCell) == ScreenOfCell(here) && FloorOf(hunter.mCell) == FloorOf(here); });
+}
+
 Cell View::CellOf(Who who) const
 {
     return mState.Get(At(who, 0).mKey) - 1;

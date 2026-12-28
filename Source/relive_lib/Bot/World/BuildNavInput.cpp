@@ -433,6 +433,7 @@ NavInput GameView::BuildNavInput(BinaryPath& path, s32 level, s32 pathId)
                         f.mHalf = t.mScale == relive::reliveScale::eHalf;
                         f.mSwitch = t.mSwitchId;
                         f.mA = OpOf(t.mAction);
+                        f.mB = t.mTriggeredBy == relive::Path_FootSwitch::FootSwitchTriggerBy::eAnyone ? 1 : 0;
                         in.mFeatures.push_back(f);
                     }
                     break;

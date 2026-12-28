@@ -5,6 +5,7 @@
 #include "../../../../AliveLibAE/EvilFart.hpp"
 #include "../../../../AliveLibAE/FlyingSlig.hpp"
 #include "../../../../AliveLibAE/Glukkon.hpp"
+#include "../../../../AliveLibAE/Slig.hpp"
 
 // The body the pad drives in Exoddus and what it does, by each class's own motions.
 namespace Bot {
@@ -141,6 +142,11 @@ HeldBody AeSide::Held() const
     held.mFacingLeft = body->GetAnimation().GetFlipX();
     held.mHalf = body->GetSpriteScale() != FP_FromInteger(1);
     return held;
+}
+
+s32 AeSide::GunKicksBackIn() const
+{
+    return sControlledCharacter && sControlledCharacter->Type() == ReliveTypes::eSlig ? static_cast<const ::Slig*>(sControlledCharacter)->KicksBackIn() : 0;
 }
 
 } // namespace Bot

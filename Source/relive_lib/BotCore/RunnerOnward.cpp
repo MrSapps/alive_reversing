@@ -48,19 +48,6 @@ std::unique_ptr<WayOn> Runner::WayOnFromHere(bool playedOn, bool whenHunted)
     return std::make_unique<WayOn>(mAsk, wanted, *this, also.empty() ? std::vector<std::string>{done ? done->Text() : InHand()} : std::vector<std::string>{done->Text(), also}, playedOn, over);
 }
 
-// The line's last step is a wait with no key held that comes after another wait (the one for the switch itself)
-static bool EndsInAWait(const std::vector<Bot::LineStep>& line)
-{
-    return line.size() > 2 && line.back().mUntil && line.back().mUntilBits == 0 && line[line.size() - 2].mUntil;
-}
-
-// The line ends before that wait, and what comes next is asked from that very moment
-static void WithoutTheWait(Bot::Ask& ask)
-{
-    ask.mLine.resize(ask.mLine.size() - (EndsInAWait(ask.mLine) ? 1 : 0));
-    ask.mSafeAfter = 0;
-}
-
 // The next action of the plan, when it has one way: asked from the cell the line ends in
 std::shared_ptr<Bot::Ask> Runner::NextOfThePlan(const View& view, const Action& action)
 {
@@ -135,23 +122,13 @@ void Runner::Put(const View& view, const Action& action)
     if (mEndsBeforeTheWait)
     {
         // (the wait at the line's end was the end of him: the line ends before it, and the way on is asked from that very moment and played on with it)
-        WithoutTheWait(ask);
+        WithoutTheWait(ask, action);
         ask.mThenAtGoal = true;
         ask.mOnlyWithThen = !mNoWayOnAsked;
         ask.mMakeThen = mNoWayOnAsked ? nullptr : WayOnFromTheEnd(true, true);
     }
     mTicket = mAsk.Put(ask);
     mCount.mAsks++;
-}
-
-// Every try of a switch's line ended in such a wait, or in the turns he is to stay unhurt after the line, and it was the end of him:
-// what the line is for is done before that wait
-bool Runner::DiedInTheLastWait(const Action& action, const Bot::Answer& answer, const std::vector<Bot::LineStep>& line)
-{
-    const s32 at = static_cast<s32>(line.size()) - (EndsInAWait(line) ? 1 : 0);
-    const auto inIt = [at](const Bot::Answer::Stop& stop) { return stop.mPrim >= at && stop.mKind == Bot::StopKind::eAbeDead; };
-    // (what comes by itself after it keeps him nowhere: whoever has him at once when it is done has him before it when he begins later)
-    return !answer.mStops.empty() && TurnsASwitch(action) && ((!action.ComesLater().empty() && inIt(*std::min_element(answer.mStops.begin(), answer.mStops.end(), [](const Bot::Answer::Stop& a, const Bot::Answer::Stop& b) { return a.mStart < b.mStart; }))) || std::all_of(answer.mStops.begin(), answer.mStops.end(), inIt));
 }
 
 // Every try of the one came to the same end as that of the other: at the same place, the same number of turns after it was begun

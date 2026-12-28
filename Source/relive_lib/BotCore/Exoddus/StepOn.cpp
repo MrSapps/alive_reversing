@@ -2,6 +2,7 @@
 #include "../Actions/Lead.hpp"
 #include "../Line.hpp"
 #include <algorithm>
+#include <iterator>
 
 namespace BotCore {
 
@@ -47,6 +48,12 @@ std::size_t StepOn::GaitsPerWay() const
     return std::size(kGaits);
 }
 
+// (the timers it starts turn theirs by themselves)
+Facts StepOn::ComesLater() const
+{
+    return mStep.mFollow;
+}
+
 std::vector<Cell> StepOn::Cells(const View& view) const
 {
     std::vector<Cell> cells = Lead::CellsByWay(view, {PlaceKind::eLeverStand, mStep.mId});
@@ -65,31 +72,45 @@ static Cell BesideIt(const View& view, const Lever& step, Cell on)
     return off == edges.end() ? -1 : off->mTo;
 }
 
+// By the map's way, or a cell off and back where he stands on it already, and until the switch is turned
+Line StepOn::To(const View& view, Cell cell, Bot::Gait gait) const
+{
+    const Cell here = view.CellOf(Who::Abe());
+    Line line;
+    if (cell == here)
+    {
+        const Cell beside = BesideIt(view, mStep, here);
+        line = beside < 0 ? Line() : Line{Step::MoveTo(beside, gait), Step::MoveTo(cell, gait)};
+    }
+    else
+    {
+        line = WayLine(view.Map(), view.WayEdges(here, cell, gait == Bot::Gait::eRun), gait);
+    }
+    if (!line.empty())
+    {
+        line.push_back(Step::Until(SwitchIs(mStep.mSwitch, mStep.mValueAfterPull)));
+        std::transform(mStep.mFollow.begin(), mStep.mFollow.end(), std::back_inserter(line), [](const Fact& other) { return Step::Until(other); });
+    }
+    return line;
+}
+
+// Each cell by each gait. With one that hunts on his floor each once more at a run that begins as he lands or turns: the stand and the walk before a run are the end of him then
 Lines StepOn::Do(const View& view) const
 {
     Lines lines;
-    const Cell here = view.CellOf(Who::Abe());
-    for (const Cell cell : Cells(view))
+    const std::vector<Cell> cells = Cells(view);
+    for (const Cell cell : cells)
     {
-        for (const Bot::Gait gait : kGaits)
+        std::transform(std::begin(kGaits), std::end(kGaits), std::back_inserter(lines), [&](Bot::Gait gait) { return To(view, cell, gait); });
+    }
+    for (const Cell cell : view.HunterIsOnHisFloor() ? cells : std::vector<Cell>())
+    {
+        Line line = To(view, cell, Bot::Gait::eRun);
+        const bool runs = !line.empty() && line[0].mKind == Step::Kind::eMoveTo;
+        if (runs)
         {
-            Line line;
-            if (cell == here)
-            {
-                const Cell beside = BesideIt(view, mStep, here);
-                line = beside < 0 ? Line() : Line{Step::MoveTo(beside, gait), Step::MoveTo(cell, gait)};
-            }
-            else
-            {
-                line = WayLine(view.Map(), view.WayEdges(here, cell, gait == Bot::Gait::eRun), gait);
-            }
-            const std::size_t way = line.size();
-            line.push_back(Step::Until(SwitchIs(mStep.mSwitch, mStep.mValueAfterPull)));
-            for (const Fact& other : mStep.mFollow)
-            {
-                line.push_back(Step::Until(other));
-            }
-            lines.push_back(way == 0 ? Line() : line);
+            line[0].mKeen = true;
+            lines.push_back(line);
         }
     }
     return lines;
@@ -98,7 +119,8 @@ Lines StepOn::Do(const View& view) const
 Cell StepOn::EndCell(const View& view, std::size_t variant) const
 {
     const std::vector<Cell> cells = Cells(view);
-    const std::size_t way = variant / GaitsPerWay();
+    const std::size_t byGaits = cells.size() * GaitsPerWay();
+    const std::size_t way = variant < byGaits ? variant / GaitsPerWay() : variant - byGaits;
     return way < cells.size() ? cells[way] : -1;
 }
 

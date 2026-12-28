@@ -73,6 +73,7 @@ public:
         return 99;
     }
     bool ThingOf(const relive::Path_TLV& tlv, Entity& thing) const override;
+    std::vector<KennelNow> KennelsAbout() const override; // (Ae/AeWorld.cpp)
     bool AStoneIsLeftByAKey() const override
     {
         return true;
@@ -89,6 +90,11 @@ public:
     {
         return true;
     }
+    bool AGunKicksBack() const override
+    {
+        return true;
+    }
+    s32 GunKicksBackIn() const override; // (Ae/AeBodies.cpp)
     void ReadWorld(Reading& reading) const override;
 
 private:

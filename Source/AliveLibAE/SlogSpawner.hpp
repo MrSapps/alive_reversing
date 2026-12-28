@@ -25,6 +25,20 @@ public:
     virtual void VScreenChanged() override;
     virtual void VUpdate() override;
 
+    const Guid& TlvInfo() const
+    {
+        return mTlvInfo;
+    }
+    FP XPos() const
+    {
+        return mXPos;
+    }
+    // The Slogs it has not let out yet
+    s32 StillToMake() const
+    {
+        return mSpawnedSlogsCount < mMaxSlogs ? mMaxSlogs - mSpawnedSlogsCount : 0;
+    }
+
 private:
     Guid mTlvInfo;
     s16 mSpawnedSlogsCount = 0;

@@ -50,8 +50,8 @@ Bot::NavGraph::EdgeCost View::LineCost(bool byRun, bool overThings, Beast::Way b
     return [&map, gone = mGoneFeatures, doves = mDovesMind, dear = mDearEdges, byRun, overThings, beast, this](const Bot::NavEdge& edge) {
         // (on his own feet: nothing ridden but getting off)
         const bool ridden = edge.mKind == Bot::EdgeKind::eMount || (edge.mKind != Bot::EdgeKind::eDismount && map.Nodes()[static_cast<std::size_t>(edge.mFrom)].mRide);
-        // (a Slig walks, goes off a floor's end and rides a lift: Slig::Motion_39_OutToFall, Slig::OperateLift)
-        const bool sligs = edge.mKind == Bot::EdgeKind::eWalk || edge.mKind == Bot::EdgeKind::eLift || (edge.mKind == Bot::EdgeKind::eFall && !edge.mHung);
+        // (a Slig walks, goes off a floor's end and rides a lift: Slig::Motion_39_OutToFall, Slig::OperateLift; a plate that anyone sets off teleports it too)
+        const bool sligs = edge.mKind == Bot::EdgeKind::eWalk || edge.mKind == Bot::EdgeKind::eLift || edge.mByAnyone || (edge.mKind == Bot::EdgeKind::eFall && !edge.mHung);
         // (nor, where the jumps were measured, is a run of two his: he stops where the first comes down, and the second is an edge of its own: RunJumpOf)
         if ((ridden && beast == Beast::Way::eOnFoot) || (!ridden && edge.mX2 != 0 && map.Input().mMeasured) || (beast == Beast::Way::eSligs && !sligs))
         {

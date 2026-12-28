@@ -43,7 +43,7 @@ void TakeOver::Find(const View& view, Offers& offers)
 // The key held until the pad is his again, then until the Slig is dead (the world sees it so only once the pad is his)
 Lines Leave::Do(const View&) const
 {
-    return {{Step::HoldUntil(Bot::Btn::eChant, Fact{Holds(mId).mKey, 0}), Step::Until(Dead(mId))}};
+    return {{Step::HoldUntil(Bot::Btn::eChant, Fact{Holds(mId).mKey, 0}), Step::Until(mComesAgain ? HeStands() : Dead(mId))}};
 }
 
 std::string Leave::Text() const
@@ -57,7 +57,7 @@ void Leave::Find(const View& view, Offers& offers)
     {
         if (slig.mDrivable)
         {
-            offers.Add<Leave>(slig.mId, slig.StopperKey(), slig.mBehind);
+            offers.Add<Leave>(slig.mId, slig.StopperKey(), slig.mBehind, slig.mComesAgain);
         }
     }
 }

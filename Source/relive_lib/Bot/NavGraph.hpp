@@ -66,7 +66,7 @@ enum class FeatureKind : u8
     eZCover,      // AE: wholly inside it Abe isn't seen by the Sligs that shoot from the background
     eFlyingMine,  // a mine that goes round a track (BombCycle): mX1, mY1 is where it is put; mA the switch that sets it
                   // going, while it waits for it (0: none); mB, mC its pace then, from and up to (x256 a frame)
-    ePlate,       // a foot switch: stepping on it does mA to switch mSwitch (0 on, 1 off, 2 the other way)
+    ePlate,       // a foot switch: stepping on it does mA to switch mSwitch (0 on, 1 off, 2 the other way), mB 1: whoever does, 0: Abe only
     eBat,         // AO's bats (Bat.cpp): they fly round the track lines by where it is put, and set upon whoever their
                   // way goes through. Hung from a ledge there he is knocked off (the bats in the pits of Scrabania).
     eBombStopper, // where a flying mine that comes to it stops a while (MovingBombStopper): its lap is no steady one
@@ -284,6 +284,8 @@ struct NavEdge final
     s32 mOnTrap = -1;
     // A teleporter that a plate in it sets off: he need only come on to the plate
     bool mByAPlate = false;
+    // And that plate is set off by whoever steps on it, a Slig too, not by Abe alone
+    bool mByAnyone = false;
     // The game has made it, and mCost is the turns it took him from a stand to a stand
     bool mMeasured = false;
     // (a hop, a fall or a jump the game has made) Where he comes down: from there to the far cell he is on its floor

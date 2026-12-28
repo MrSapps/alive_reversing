@@ -244,7 +244,7 @@ void View::NoteSligs(const Bot::World& world)
         Sligger slig;
         slig.mId = e.mId;
         slig.mGuid = e.mGuid;
-        slig.mAlive = !DeadForGood(e);
+        slig.mAlive = !DeadForGood(e), slig.mComesAgain = e.mSpawner;
         const Bot::SligAt* now = SligNow(world, e.mId);
         slig.mAwake = !now || !now->mAsleep;
         slig.mChases = e.mInputs[1] != 0;
@@ -256,7 +256,7 @@ void View::NoteSligs(const Bot::World& world)
         Put(Holds(e.mId).mKey, now && now->mPossessed ? 1 : 0);
         if (now)
         {
-            const Cell cell = mMap.NodeAt(now->mX, now->mY, now->mHalf);
+            const Cell cell = mSligs.back().mFloorCell;
             mSligs.back().mCell = Standing(*now) ? cell : -1;
             mSligs.back().mHeld = now->mPossessed;
             Put(At(Who::Slig(e.mId), 0).mKey, Standing(*now) && cell >= 0 ? cell + 1 : 0);

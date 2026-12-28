@@ -118,8 +118,9 @@ private:
     static void ForgetWhatTheLastReadHadOfTheCreatures(Reading& reading);
     // AO: the box of the security claw as it swings.
     static void ReadAoSecurityClaws(Reading& reading);
-    // AO: how many Slogs each kennel has still to make, and which of the Slogs about came out of it.
-    static void ReadAoKennels(Reading& reading);
+    // How many Slogs each kennel has still to make, and which of the Slogs about came out of it.
+    static void ReadTheKennels(Reading& reading);
+    static bool AKennel(const relive::Path_SlogSpawner& tlv, Entity& thing);
     // AoCreatures: AO: the Scrabs and Paramites
     // AO: where each Scrab is, which of the path's it is, and whether it is fighting or chasing.
     static void ReadAoScrabs(Reading& reading);

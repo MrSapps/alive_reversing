@@ -105,10 +105,11 @@ public:
     {
         return mCanAsk;
     }
-    std::function<bool()> Live(const BotCore::Fact&) override
+    std::function<bool()> Live(const BotCore::Fact& fact) override
     {
-        return []() { return true; };
+        return [so = !(mLands && fact == BotCore::HeStands())]() { return so; };
     }
+    bool mLands = false; // he does not stand yet
     std::function<s32()> AbeCell() override
     {
         return []() { return -1; };
@@ -289,6 +290,61 @@ TEST(BotCoreRunner, WhenTheGameCanNotBeAskedHeStandsAndAsksAgainNextTurn)
     scene.mPort.mCanAsk = true;
     scene.mRunner.Step(view);
     EXPECT_EQ(scene.mPort.mPuts, 1);
+}
+
+// The cheapest action has no line from where he stands: he plans again. The game gets a turn for that, but not while he lands on the floor of one that hunts, where there is something to run on to
+class HasNoLine final : public BotCore::Action
+{
+public:
+    BotCore::Who WhoDoes() const override { return BotCore::Who::Abe(); }
+    BotCore::Facts Needs() const override { return {}; }
+    BotCore::Facts Changes() const override { return {BotCore::Rescued(7)}; }
+    BotCore::Lines Do(const BotCore::View&) const override { return {}; }
+    s32 Cost(const Bot::NavGraph&) const override { return 1; }
+    std::string Text() const override { return "Has no line"; }
+};
+
+TEST(BotCoreRunner, LandingBesideAHunterHePlansAgainInTheSameTurn)
+{
+    Bot::NavInput in;
+    in.mPath = 5;
+    in.mCamW = 1024;
+    in.mCamH = 480;
+    in.mLines = {Line(250, 260, 610, 260, 0), Line(250, 160, 610, 160, 0)};
+    Bot::NavGraph map;
+    map.Build(in);
+    struct Case final
+    {
+        bool mHere;
+        bool mLands;
+        bool mPlate;
+    };
+    for (const auto& [here, lands, plate] : {Case{true, true, true}, Case{true, false, true}, Case{false, true, true}, Case{true, true, false}})
+    {
+        TablePort port;
+        port.mLands = lands;
+        BotCore::Offers offers;
+        BotCore::Runner runner{port, offers, [](const BotCore::View&, BotCore::Offers& all) { all.Add<HasNoLine>(), all.Add<DoIt>(); }};
+        Bot::AbeState abe;
+        abe.mValid = true;
+        abe.mOnGround = true;
+        abe.mMove = Bot::Move::eIdle;
+        abe.mPath = in.mPath;
+        abe.mX = 300;
+        abe.mY = 260;
+        BotCore::View view(Bot::World(), abe, map);
+        BotCore::Hunter slog;
+        slog.mId = 4;
+        slog.mAsleep = true;
+        slog.mCell = map.NodeAt(500, here ? 260 : 160, false); // (his floor, or the one over it)
+        view.Add(slog);
+        plate ? view.AddStep(BotCore::Lever()) : void();
+        runner.Begin(view, {BotCore::Rescued(7)});
+        EXPECT_EQ(runner.Step(view), BotCore::Turn::eAsking);
+        EXPECT_EQ(port.mPuts, here && lands && plate ? 1 : 0);
+        runner.Step(view);
+        EXPECT_GE(port.mPuts, 1);
+    }
 }
 
 // The first failed try's trace is in the log, and the first of each other kind of stop and of thing that did it too (he died in a later try: what he did there is

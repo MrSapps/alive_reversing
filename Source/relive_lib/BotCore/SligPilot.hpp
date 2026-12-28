@@ -3,6 +3,7 @@
 #include "Line.hpp"
 #include "SligBody.hpp"
 #include "../Bot/NavGraph.hpp"
+#include <functional>
 #include <memory>
 
 // Steers a Slig Abe has taken over, the way Bot::Pilot steers Abe: by watching it. Its pad is Abe's pad (HandlePlayerControlled,
@@ -28,6 +29,11 @@ public:
 
     // One edge of the map that is no walk: off the end of a floor, or a lift's ride to the stop at toY
     static std::shared_ptr<Bot::BodyStep> OffOrLift(const Bot::NavEdge& edge, s32 toY);
+
+    // On to a plate at x that teleports it to toX, toY, and there until it stands (Exoddus/SligPlates.cpp)
+    static std::shared_ptr<Bot::BodyStep> ByAPlate(s32 x, s32 toX, s32 toY);
+    // Bursts of fire until the fact is so, then until it stands: the key is let go before the gun kicks it back (the same file)
+    static std::shared_ptr<Bot::BodyStep> ShotsUntil(const std::function<bool()>& fact, s32 maxFrames);
 
     // What the Slig does at the step's x (the cell of a MoveTo is given by the map's x): null for a step a Slig has no pilot for
     static std::shared_ptr<Bot::BodyStep> DriveOf(const Step& step, s32 x);

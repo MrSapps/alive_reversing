@@ -31,7 +31,7 @@ Bot/World/Ae/AeSide.cpp	16	0
 Bot/World/Ae/AeSide.hpp	2	0
 Bot/World/Ae/AeThings.cpp	1	0
 Bot/World/Ae/AeWorld.cpp	2	0
-Bot/World/Ao/AoSide.cpp	8	0
+Bot/World/Ao/AoSide.cpp	7	0
 Bot/World/Ao/AoSide.hpp	2	0
 Bot/World/Build/AddHopsIntoABirdPortal.cpp	10	3
 Bot/World/Build/AddHopsOverAGapToALedgeOnTheFarSide.cpp	20	2
@@ -67,7 +67,7 @@ Bot/World/MoveProbe.cpp	8	0
 Bot/World/NavGraphHelpers.hpp	74	0
 Bot/World/Read/AeCreaturesAndMachines.cpp	7	0
 Bot/World/Read/AoCreatures.cpp	4	0
-Bot/World/Read/AoKennels.cpp	1	0
+Bot/World/Read/Kennels.cpp	2	0
 Bot/World/Read/Lifts.cpp	2	2
 Bot/World/Read/MinesAndLasers.cpp	13	1
 Bot/World/Read/ReadAoTrapDoorsThatTakeTurns.cpp	4	0

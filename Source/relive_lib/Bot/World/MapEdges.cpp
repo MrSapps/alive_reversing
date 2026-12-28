@@ -698,11 +698,13 @@ void NavGraph::AddTeleportEdges(std::vector<NavEdge>& edges, s32 from) const
     const NavFeature* tele = FeatureAt(FeatureKind::eTeleporter, n.mX, n.mY, n.mHalf, &featureIdx);
     // (one that a plate in it sets off: from the cells of the plate)
     bool byAPlate = false;
+    bool byAnyone = false;
     for (const NavFeature& plate : mInput.mFeatures)
     {
         if (tele && plate.mKind == FeatureKind::ePlate && plate.mSwitch == tele->mSwitch && plate.mHalf == tele->mHalf && (plate.mX1 + plate.mX2) / 2 >= tele->mX1 && (plate.mX1 + plate.mX2) / 2 <= tele->mX2 && OnPlate(plate, (plate.mX1 + plate.mX2) / 2, n))
         {
             byAPlate = OnPlate(plate, n.mX, n);
+            byAnyone = byAPlate && plate.mB == 1;
             tele = byAPlate ? tele : nullptr;
         }
     }
@@ -726,6 +728,7 @@ void NavGraph::AddTeleportEdges(std::vector<NavEdge>& edges, s32 from) const
                 for (std::size_t i = before; i < edges.size(); i++)
                 {
                     edges[i].mByAPlate = byAPlate;
+                    edges[i].mByAnyone = byAnyone;
                 }
                 break;
             }

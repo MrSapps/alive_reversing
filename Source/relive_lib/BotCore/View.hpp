@@ -77,8 +77,7 @@ public:
     const std::vector<Lever>& Steps() const { return mSteps; } // the plates and zones that are set by stepping on them (Lever::Kind::eStep)
     void AddStep(const Lever& step) { mSteps.push_back(step); } // (for the unit tests)
     const std::vector<Works>& AllWorks() const { return mWorks; }
-    // The Mudokons that can be called together: those of one screen that take orders, two at least
-    std::vector<std::vector<u32>> Crews() const;
+    std::vector<std::vector<u32>> Crews() const; // the Mudokons that can be called together: those of one screen that take orders, two at least
     bool NeedsEveryMudokon() const; // some wheels want all that are left (ViewSingers.cpp)
     const std::vector<Sligger>& Sligs() const { return mSligs; }
     bool OnScreenOf(const Sligger& slig) const;
@@ -86,6 +85,7 @@ public:
     const std::vector<Kennel>& Kennels() const { return mKennels; }
     const std::vector<FloorMine>& FloorMines() const { return mMines; }
     bool GoesByAKennel(Place place) const; // his way there
+    bool HunterIsOnHisFloor() const; // one that hunts is on his floor and screen, asleep or not
     const std::vector<Plate>& Plates() const { return mPlates; }
     // The nearest cell of each floor on another level than that of a creature's cell, from a cell he is to run from, the nearest floor first
     std::vector<Cell> Rests(Cell its, Cell in, bool offItsScreen, std::size_t most) const;

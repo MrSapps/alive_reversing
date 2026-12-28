@@ -95,6 +95,7 @@ struct Sligger final
     bool mHeld = false;               // Abe has taken it over and the pad is its
     bool mAwake = true;
     bool mAlive = true;
+    bool mComesAgain = false;         // what made it makes another: with this one dead it is not gone for good
     bool mChases = false;             // its data says it comes after whom it has seen (Path_Slig::mChaseAbeWhenSpotted)
     Cell mFloorCell = -1;             // the cell of its floor under where it is (seen now, else its TLV's place), standing or not
     u32 StopperKey() const; // what a never names it by: the number of its TLV's Guid (the Changed fact of what changes it)
