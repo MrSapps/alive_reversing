@@ -1,11 +1,13 @@
 #include "WayOn.hpp"
 #include "Widen.hpp"
 #include <algorithm>
+#include <limits>
 
 namespace BotCore {
 
 static const std::size_t kGoalsLookedAt = 3; // search: what is wanted next is looked at this far
 static const std::size_t kLookedShown = 400;  // packing: enough of what was asked for the log
+static const std::size_t kGoneOnFrom = 4;    // search: so many of the lines he can not stay at the end of are asked with what comes after them
 static const s32 kTurnsForAnAsk = 200;       // search: a bound against a Runner that thinks for ever without a question
 
 class WayOn::Port final : public AskPort
@@ -23,6 +25,7 @@ public:
             mAsk->mMakeThen = [](const Bot::Answer*) { return nullptr; }; // (nothing more is asked: with it the try that is chosen is kept)
         }
         mAsk->mPlayOn = on;
+        mAsk->mOnlyWithThen = false;
         mAsk->mThenAtGoal = on; // (played to where it is done, not through the turns after it he was watched for: at the end of those whoever is after him is upon him)
         mAsk->mPlay = false;
         mAsk->mSafeAfter = mStays ? std::max(mAsk->mSafeAfter, Widen::Stay()) : mAsk->mSafeAfter;
@@ -45,9 +48,12 @@ public:
     std::unique_ptr<View> Look() override { return mGame.Look(); }
     void Log(const std::string&) override {} // (what it tries is nobody's story: the one who asks says what came of it)
     void Say(const std::string& text) { mGame.Log(text); }
+    u32 WorldOf() const { return mGame.Frame(); } // the frame the look begins in
     std::shared_ptr<Bot::Ask> Taken() { return std::move(mAsk); }
     // Hunters are with him: a line after which they have him all the same (fed one, and the other comes) is no way on
     void SetStays(bool stays) { mStays = stays; }
+    bool Stays() const { return mStays; }
+    AskPort& Game() { return mGame; }
     void Answered(const Bot::Answer& answer)
     {
         mAnswer = answer;
@@ -64,7 +70,7 @@ private:
     u32 mTicket = 0;
 };
 
-WayOn::WayOn(AskPort& port, const std::vector<Runner::Wanted>& wanted, const Runner& learned, const std::vector<std::string>& done, bool playedOn, Cell over) : mPort(std::make_unique<Port>(port, playedOn)), mWanted(wanted), mOver(over), mLearned(learned)
+WayOn::WayOn(AskPort& port, const std::vector<Runner::Wanted>& wanted, const Runner& learned, const std::vector<std::string>& done, bool playedOn, Cell over, s32 link) : mPort(std::make_unique<Port>(port, playedOn)), mWanted(wanted), mOver(over), mLearned(learned), mPlayedOn(playedOn), mLink(link)
 {
     std::for_each(done.begin(), done.end(), [this](const std::string& action) {
         mDone.emplace_back();
@@ -87,15 +93,39 @@ bool WayOn::Begin(const View& now)
     {
         return false;
     }
-    mRunner = std::make_unique<Runner>(*mPort, mOffers, [find = mWanted[mAt].mFind](const View& view, Offers& offers) {
+    // (the ones before stay: what they asked may be asked once more, and reads them)
+    mOffers.push_back(std::make_unique<Offers>());
+    mRunners.push_back(std::make_unique<Runner>(*mPort, *mOffers.back(), [find = mWanted[mAt].mFind](const View& view, Offers& offers) {
         find(view, offers);
         offers.DropWhatOnlyMakesRoom(); // (one step is all that is looked at: what it makes room for is not)
-    });
+    }));
+    mRunner = mRunners.back().get();
     mRunner->Begin(now, {mWanted[mAt].mFact});
     mRunner->TakeLearnedFrom(mLearned);
     mRunner->Owe(mDone);
     mRunner->SetMindsMudokons(mLearned.MindsMudokons());
     return true;
+}
+
+// The frame of the try that lived longest, counted from the world it was asked in (nothing stopped one: there is no last)
+static s32 LastFrameOf(const Bot::Answer& answer)
+{
+    s32 last = answer.mStops.empty() ? std::numeric_limits<s32>::max() : -1;
+    std::for_each(answer.mStops.begin(), answer.mStops.end(), [&last](const Bot::Answer::Stop& stop) { last = std::max(last, stop.mFrame); });
+    return last;
+}
+
+// What came of one question: the verdict, where and when the first start was stopped, and how long the one that lived longest did (frames from the world it was asked in)
+static std::string EndsText(const Bot::Answer& answer)
+{
+    const std::string head = "verdict " + std::to_string(static_cast<s32>(answer.mVerdict)) + ", " + std::to_string(answer.mTried.size()) + " tried";
+    if (answer.mStops.empty())
+    {
+        return head;
+    }
+    const Bot::Answer::Stop& first = answer.mStops[0];
+    return head + ", start " + std::to_string(first.mStart) + " kind " + std::to_string(static_cast<s32>(first.mKind)) + " " + ReliveTypeName(first.mBy) + " step " + std::to_string(first.mPrim) + " frame " + std::to_string(first.mFrame) +
+           " at " + std::to_string(first.mX) + "," + std::to_string(first.mY) + ", the last at frame " + std::to_string(LastFrameOf(answer));
 }
 
 std::shared_ptr<Bot::Ask> WayOn::Next(const Bot::Answer* answer)
@@ -110,10 +140,20 @@ std::shared_ptr<Bot::Ask> WayOn::Next(const Bot::Answer* answer)
         now->PretendAt(Who::Abe(), mOver);
     }
     mPort->SetStays(AHunterIsWithHim(*now));
+    if (mGoesOn > 0)
+    {
+        return NextWithoutTheStay(answer);
+    }
     if (answer)
     {
         mPort->Answered(*answer);
+        if (answer->mVerdict == Bot::Verdict::eCantStay && mPort->Stays() && mLast.mAsk)
+        {
+            mCantStay.push_back(mLast);
+        }
+        mLastEnd = std::max(mLastEnd, LastFrameOf(*answer));
         mHarmed = mHarmed || std::any_of(answer->mStops.begin(), answer->mStops.end(), [](const Bot::Answer::Stop& stop) { return stop.Harms(); });
+        mPort->Say("[core] looked from f=" + std::to_string(mPort->WorldOf()) + ": " + EndsText(*answer));
         mLooked += (mLooked.empty() ? "" : "; ") + mSaid + ": " + std::to_string(answer->mTried.size()) + " tried" + (answer->mStops.empty() ? "" : ", first stop " + std::string(ReliveTypeName(answer->mStops[0].mBy)));
     }
     while (mRunner || Begin(*now))
@@ -130,16 +170,41 @@ std::shared_ptr<Bot::Ask> WayOn::Next(const Bot::Answer* answer)
                     mPort->Say("[core] a way on from there: " + by);
                 }
                 mLine = ask->mLine;
+                mLast = {ask, mRunner->InHand()};
                 return ask;
             }
         }
         const JumpedThings jumped = mRunner->WhatHeJumped();
         mJumped.insert(jumped.begin(), jumped.end());
-        mRunner.reset(); // (it is stuck: what is wanted after that)
+        mRunner = nullptr; // (it is stuck: what is wanted after that)
         mAt++;
     }
     mPort->Say("[core] no way on from there, " + std::to_string(mAt) + " of " + std::to_string(mWanted.size()) + " goals looked at: " + (mLooked.empty() ? now->CellOf(Who::Abe()) < 0 ? "nothing to ask, he is in no cell of the map" : "nothing to ask" : mLooked.substr(0, kLookedShown)));
-    return nullptr;
+    return NextWithoutTheStay(answer);
+}
+
+// No line leaves him where he can stay. The ones that got him there are asked once more, to the moment they are done, and what comes after each is looked for from that very moment
+// by a look of its own: it is a way on when he leaves the path at last, or can stay. What the ones before were stopped by is what is said of it when there is none
+std::shared_ptr<Bot::Ask> WayOn::NextWithoutTheStay(const Bot::Answer* answer)
+{
+    if (mLink >= kLastLinkThatGoesOn || mGoesOn >= std::min(mCantStay.size(), kGoneOnFrom))
+    {
+        return nullptr;
+    }
+    mEnded = mGoesOn == 0 && answer ? std::make_unique<Bot::Answer>(*answer) : std::move(mEnded);
+    const Asked& stood = mCantStay[mGoesOn++];
+    auto ask = std::make_shared<Bot::Ask>(*stood.mAsk);
+    ask->mSafeAfter = 0;
+    ask->mThenAtGoal = true;
+    ask->mOnlyWithThen = true;
+    ask->mPlayOn = mPlayedOn && !ask->mMayLeavePath;
+    ask->mMakeThen = [this, action = stood.mAction](const Bot::Answer* beyond) {
+        mBeyond = beyond ? std::move(mBeyond) : std::make_unique<WayOn>(mPort->Game(), mWanted, mLearned, std::vector<std::string>{action}, mPlayedOn, -1, mLink + 1);
+        return mBeyond->Next(beyond);
+    };
+    mPort->Say("[core] he can not stay where " + stood.mAction + " ends: asked as far as that, and what comes after it from that moment");
+    mLine = ask->mLine;
+    return ask;
 }
 
 } // namespace BotCore

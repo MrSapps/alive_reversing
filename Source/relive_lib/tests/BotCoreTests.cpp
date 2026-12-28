@@ -4,6 +4,7 @@
 #include "BotCore/Explain.hpp"
 #include "BotCore/WayBack.hpp"
 #include "BotCore/WayOn.hpp"
+#include "Bot/Ask/Oracle.hpp"
 #include "BotCore/Widen.hpp"
 #include "BotCore/Actions/Go.hpp"
 #include "BotCore/HubDoors.hpp"
@@ -1358,6 +1359,58 @@ private:
     std::size_t mLength;
     std::size_t mWays;
 };
+
+// It moves a creature out of the way for a while, dearer than any other way
+class MakesRoom final : public FakeAction
+{
+public:
+    using FakeAction::FakeAction;
+    bool OnlyMakesRoom() const override { return true; }
+};
+
+// A Paramite has him at the first starts and one of the later ones passes. What would change it for good comes before those are waited for; what only makes room (it is walked off, and
+// he goes somewhere for that first) comes after them, and nothing of it is played
+TEST(BotCoreRunner, WhatOnlyMakesRoomComesAfterEveryStartOfTheWayItself)
+{
+    for (const bool onlyRoom : {false, true})
+    {
+        Bot::NavGraph map;
+        TablePort port;
+        const Guid it = Guid::NewGuid();
+        const BotCore::Fact changed = BotCore::Changed(BotCore::NumberOfGuid(it));
+        BotCore::Offers offers;
+        BotCore::Runner runner(port, offers, [&](const BotCore::View&, BotCore::Offers& o) {
+            o.Add<FakeAction>("Get there", BotCore::Facts{}, BotCore::Facts{BotCore::Rescued(7)}, 2u);
+            onlyRoom ? static_cast<void>(o.Add<MakesRoom>("Move it", BotCore::Facts{}, BotCore::Facts{changed}, 3u)) : static_cast<void>(o.Add<FakeAction>("Move it", BotCore::Facts{}, BotCore::Facts{changed}, 3u));
+        });
+        bool moved = false;
+        port.mRespond = [&](const Bot::Ask& ask, Bot::Answer& answer) {
+            answer = Bot::Answer();
+            moved = moved || ask.mLine.size() == 3;
+            answer.mVerdict = ask.mLine.size() == 3 || ask.mStarts.mLast > 160 ? Bot::Verdict::ePass : Bot::Verdict::eNoWay;
+            Bot::Answer::Stop dead;
+            dead.mKind = Bot::StopKind::eAbeDead;
+            dead.mBy = ReliveTypes::eParamite;
+            dead.mById = dead.mByTlv = it;
+            dead.mPrim = 1;
+            for (s32 i = 0; i < 4 && answer.mVerdict != Bot::Verdict::ePass; i++)
+            {
+                dead.mStart = ask.mStarts.mFirst + i * 8;
+                dead.mFrame = dead.mStart + 20 + i;
+                answer.mStops.push_back(dead);
+                answer.mTried.push_back({dead.mStart, false});
+            }
+        };
+        const BotCore::View view(map);
+        runner.Begin(view, {BotCore::Rescued(7)});
+        for (s32 i = 0; i < 80 && !moved && !Logged(port, "] passed"); i++)
+        {
+            runner.Step(view);
+        }
+        EXPECT_EQ(moved, !onlyRoom) << port.Said();
+        EXPECT_EQ(Logged(port, "never (early"), !onlyRoom) << port.Said();
+    }
+}
 
 // What turns a creature away is planned for just that, and nothing shows whether it is so: that all else it changes is true already (a piece of meat is about, or he has none
 // left) does not make it done. It is asked, not passed over
@@ -3801,6 +3854,165 @@ TEST(BotCoreWayOn, WhatWasJustDoneIsNoWayOn)
     }
 }
 
+// A game with a hunter beside him where one step after the other can be done and none leaves him where he can stay: Step 1, from its end Step 2, and so on
+class StepsWithAHunter
+{
+public:
+    StepsWithAHunter()
+    {
+        Bot::NavInput in;
+        in.mLines.push_back(Line(250, 110, 350, 110, 0));
+        mMap.Build(in);
+        mPort.mLook = [this]() {
+            auto now = std::make_unique<BotCore::View>(mMap);
+            BotCore::Hunter hunter;
+            hunter.mId = 9;
+            hunter.mCell = 2;
+            now->Add(hunter);
+            now->PretendAt(BotCore::Who::Abe(), 1);
+            return now;
+        };
+    }
+    // As the Oracle does it: asked until one passes or there is no more to ask; one that goes on passes when something passes from its end
+    bool Passes(const std::function<std::shared_ptr<Bot::Ask>(const Bot::Answer*)>& next, s32 link)
+    {
+        Bot::Answer answer;
+        for (std::shared_ptr<Bot::Ask> ask = next(nullptr); ask; ask = next(&answer))
+        {
+            mDone = link - 1;
+            mDeepest = std::max(mDeepest, link);
+            mAsks.push_back(*ask);
+            answer = Bot::Answer();
+            answer.mVerdict = mVerdict(link, ask->mSafeAfter > 0);
+            answer.mTried.push_back({0, answer.mVerdict == Bot::Verdict::ePass});
+            if (answer.mVerdict != Bot::Verdict::ePass)
+            {
+                Bot::Answer::Stop died;
+                died.mKind = Bot::StopKind::eAbeDead;
+                died.mFrame = 100 * link;
+                answer.mStops.push_back(died);
+                continue;
+            }
+            if (!ask->mOnlyWithThen)
+            {
+                return true;
+            }
+            mDone = link;
+            if (Passes(ask->mMakeThen, link + 1))
+            {
+                return true;
+            }
+            mDone = link - 1;
+            answer.mVerdict = Bot::Verdict::eCantStay;
+        }
+        return false;
+    }
+    bool Look()
+    {
+        const BotCore::Fact wanted = BotCore::Rescued(7);
+        const auto step = [this, wanted](const BotCore::View&, BotCore::Offers& o) { o.Add<FakeAction>("Step " + std::to_string(mDone + 1), BotCore::Facts{}, BotCore::Facts{wanted}, 4u); };
+        const BotCore::Runner learned(mPort, mOffers, step);
+        mLook = std::make_unique<BotCore::WayOn>(mPort, std::vector<BotCore::Runner::Wanted>{{wanted, step}}, learned, std::vector<std::string>{}, true, -1, mFrom);
+        return Passes([this](const Bot::Answer* answer) { return mLook->Next(answer); }, 1);
+    }
+    std::function<Bot::Verdict(s32 link, bool watched)> mVerdict;
+    s32 mFrom = 1;
+    Bot::NavGraph mMap;
+    TablePort mPort;
+    BotCore::Offers mOffers;
+    std::unique_ptr<BotCore::WayOn> mLook;
+    std::vector<Bot::Ask> mAsks;
+    s32 mDone = 0;
+    s32 mDeepest = 0;
+};
+
+// He can not stay at the door, and the door is open to him from there: that is a way on, and it is played to the door without the stay
+TEST(BotCoreWayOn, AStepHeCanNotStayAtTheEndOfIsAWayOnWhenTheNextOneLeaves)
+{
+    StepsWithAHunter game;
+    game.mVerdict = [](s32 link, bool watched) { return link == 1 && watched ? Bot::Verdict::eCantStay : Bot::Verdict::ePass; };
+    EXPECT_TRUE(game.Look()) << game.mPort.Said();
+    ASSERT_GE(game.mAsks.size(), 3u);
+    const Bot::Ask& door = game.mAsks[game.mAsks.size() - 2];
+    EXPECT_EQ(door.mSafeAfter, 0);
+    EXPECT_TRUE(door.mThenAtGoal);
+    EXPECT_TRUE(door.mPlayOn);
+    EXPECT_TRUE(Logged(game.mPort, "by Step 2"));
+}
+
+// Nothing passes from the door: it is no way on, and what is said of it is how the ones he was to stay after had ended
+TEST(BotCoreWayOn, AStepHeCanNotStayAtTheEndOfIsNoWayOnWhenNothingComesAfterIt)
+{
+    StepsWithAHunter game;
+    game.mVerdict = [](s32 link, bool watched) { return link == 2 ? Bot::Verdict::eNoWay : watched ? Bot::Verdict::eCantStay : Bot::Verdict::ePass; };
+    EXPECT_FALSE(game.Look()) << game.mPort.Said();
+    const Bot::Answer last;
+    ASSERT_EQ(game.mLook->Ended(last).mStops.size(), 1u);
+    EXPECT_EQ(game.mLook->Ended(last).mStops[0].mFrame, 100);
+}
+
+// And where the look was not asked to go on past such a step, it is none (the first look at a switch: later moments and other ways come first)
+TEST(BotCoreWayOn, ALookThatDoesNotGoOnTakesNoStepHeCanNotStayAtTheEndOf)
+{
+    StepsWithAHunter game;
+    game.mFrom = BotCore::WayOn::kLastLinkThatGoesOn;
+    game.mVerdict = [](s32, bool watched) { return watched ? Bot::Verdict::eCantStay : Bot::Verdict::ePass; };
+    EXPECT_FALSE(game.Look());
+    EXPECT_TRUE(std::none_of(game.mAsks.begin(), game.mAsks.end(), [](const Bot::Ask& ask) { return ask.mOnlyWithThen; }));
+}
+
+// A step that is stopped on its way, or one that leaves him where he can stay, asks nothing more than before
+TEST(BotCoreWayOn, NothingIsAskedWithoutTheStayWhereTheStayIsNotWhatFails)
+{
+    for (const Bot::Verdict verdict : {Bot::Verdict::eNoWay, Bot::Verdict::ePass})
+    {
+        StepsWithAHunter game;
+        game.mVerdict = [verdict](s32, bool) { return verdict; };
+        EXPECT_EQ(game.Look(), verdict == Bot::Verdict::ePass);
+        EXPECT_TRUE(std::none_of(game.mAsks.begin(), game.mAsks.end(), [](const Bot::Ask& ask) { return ask.mOnlyWithThen; }));
+    }
+}
+
+// Every step can be done and he can stay after none: it is looked no further than the Oracle's chain is long
+TEST(BotCoreWayOn, TheStepsWithoutAStayAreLookedAtNoDeeperThanTheChainOfTheOracle)
+{
+    StepsWithAHunter game;
+    game.mVerdict = [](s32, bool watched) { return watched ? Bot::Verdict::eCantStay : Bot::Verdict::ePass; };
+    EXPECT_FALSE(game.Look());
+    EXPECT_EQ(game.mDeepest, static_cast<s32>(Bot::Oracle::kChainDeep));
+}
+
+// What stopped a look for the way on, and in which world and when, is in the log: the ones who read it see whether he had a chance there at all
+TEST(BotCoreWayOn, WhatStopsALookIsInTheLog)
+{
+    Bot::NavGraph map;
+    LookingPort port(map);
+    BotCore::Offers offers;
+    const BotCore::Fact switched = BotCore::SwitchIs(5, 1);
+    const auto pull = [&](const BotCore::View&, BotCore::Offers& o) { o.Add<FakeAction>("Pull", BotCore::Facts{}, BotCore::Facts{switched}, 4u); };
+    const BotCore::Runner learned(port, offers, pull);
+    BotCore::WayOn wayOn(port, {{switched, pull}}, learned, {});
+    ASSERT_NE(wayOn.Next(nullptr), nullptr);
+    Bot::Answer answer;
+    answer.mVerdict = Bot::Verdict::eNoWay;
+    for (const s32 start : {8, 0})
+    {
+        Bot::Answer::Stop died;
+        died.mStart = start;
+        died.mKind = Bot::StopKind::eAbeDead;
+        died.mFrame = 10 + start / 8;
+        died.mPrim = 0;
+        died.mX = 212;
+        died.mY = 101;
+        answer.mStops.push_back(died);
+        answer.mTried.push_back({start, false});
+    }
+    port.mFrame = 865;
+    wayOn.Next(&answer);
+    const std::string expected = "looked from f=865: verdict 1, 2 tried, start 8 kind 2 " + std::string(ReliveTypeName(ReliveTypes::eNone)) + " step 0 frame 11 at 212,101, the last at frame 11";
+    EXPECT_TRUE(Logged(port, expected)) << port.Said();
+}
+
 // It goes along one edge of the map
 class FakeWay final : public FakeAction
 {
@@ -4144,6 +4356,65 @@ TEST(BotCoreRunner, ASwitchIsNotTurnedWhenItLeavesHimNoWayOn)
             EXPECT_EQ(runner.Count().mSteps, 0);
         }
     }
+}
+
+// The lines of a pull that is asked whole and passes, with every way on from there stopped at one frame by what kills him: how the asks after the first went
+static std::vector<Bot::Ask> PullsWhereEveryWayOnEndsAt(s32 frame, std::string& said)
+{
+    Bot::NavGraph map;
+    const BotCore::Fact switched = BotCore::SwitchIs(5, 1);
+    LookingPort port(map);
+    BotCore::Offers offers;
+    BotCore::Runner runner(port, offers, [&](const BotCore::View&, BotCore::Offers& o) { o.Add<FakeAction>("Pull", BotCore::Facts{}, BotCore::Facts{switched}, 4u); });
+    runner.SetAfterwards([](const BotCore::View&) {
+        return std::vector<BotCore::Runner::Wanted>{{BotCore::Rescued(7), [](const BotCore::View&, BotCore::Offers& o) { o.Add<FakeAction>("On", BotCore::Facts{}, BotCore::Facts{BotCore::Rescued(7)}, 2u); }}};
+    });
+    std::vector<Bot::Ask> asks;
+    port.mRespond = [frame, &asks](const Bot::Ask& ask, Bot::Answer& answer) {
+        asks.push_back(ask);
+        answer = Bot::Answer();
+        answer.mVerdict = Bot::Verdict::ePass;
+        for (std::shared_ptr<Bot::Ask> then = ask.mMakeThen ? ask.mMakeThen(nullptr) : nullptr; then; then = ask.mMakeThen(answer.mThenAnswer.get()))
+        {
+            answer.mThenAnswer = std::make_shared<Bot::Answer>();
+            answer.mThenAnswer->mVerdict = Bot::Verdict::eNoWay;
+            Bot::Answer::Stop stop;
+            stop.mKind = Bot::StopKind::eAbeDead;
+            stop.mFrame = frame;
+            answer.mThenAnswer->mStops.push_back(stop);
+            answer.mThenAnswer->mTried.push_back({0, false});
+        }
+    };
+    BotCore::View view(map);
+    view.PretendAt(BotCore::Who::Abe(), 5);
+    runner.Begin(view, {switched});
+    BotCore::Turn turn = BotCore::Turn::eAsking;
+    for (int i = 0; i < 60 && turn == BotCore::Turn::eAsking; i++)
+    {
+        turn = runner.Step(view);
+    }
+    EXPECT_EQ(runner.Count().mSteps, 0); // (nothing of it is played)
+    said = port.Said();
+    return asks;
+}
+
+// He is watched for forty turns after the pull and has ten left to live then: those turns were his to go in, so the way on is looked for from the moment of the pull. When he
+// dies later than he was watched for, the turns are not what he lacks: it is a never
+TEST(BotCoreRunner, ASwitchAfterWhoseWatchHeIsAsGoodAsDeadIsAskedAgainWithoutTheWatch)
+{
+    std::string said;
+    const std::vector<Bot::Ask> soon = PullsWhereEveryWayOnEndsAt(BotCore::Widen::Tail() - 1, said);
+    const auto without = std::find_if(soon.begin(), soon.end(), [](const Bot::Ask& ask) { return ask.mThenAtGoal; });
+    ASSERT_NE(without, soon.end()) << said;
+    EXPECT_NE(without, soon.begin());
+    EXPECT_EQ(without->mSafeAfter, 0);
+    EXPECT_TRUE(without->mOnlyWithThen);
+    EXPECT_EQ(without->mStarts.mFirst, 0); // (from the first moment on again)
+    EXPECT_TRUE(std::all_of(without, soon.end(), [](const Bot::Ask& ask) { return ask.mThenAtGoal; })); // (once: it does not go back to the other)
+    EXPECT_NE(said.find("STRANDED"), std::string::npos) << said;
+    const std::vector<Bot::Ask> late = PullsWhereEveryWayOnEndsAt(BotCore::Widen::Tail(), said);
+    EXPECT_TRUE(std::none_of(late.begin(), late.end(), [](const Bot::Ask& ask) { return ask.mThenAtGoal; })) << said;
+    EXPECT_NE(said.find("STRANDED"), std::string::npos) << said;
 }
 
 // The lever can be pulled from two cells, and from the one he is in the pull is the end of him: a rock comes down there. The other side is tried before the lever is given up
@@ -5497,6 +5768,47 @@ TEST(BotCoreRunner, AStopHeCanNotStayInOnHisFeetIsAskedAgainDucked)
     EXPECT_EQ(last[1].mBits, static_cast<u32>(Bot::Btn::eDown));
     EXPECT_FALSE(last[2].mKind == Bot::Prim::Kind::ePress && last[2].mBits == static_cast<u32>(Bot::Btn::eDown)); // (the next gait, on his feet again)
     EXPECT_FALSE(Logged(port, "drops out")); // (the ducked ask that failed too leaves no trace: the stand's answer is the one dealt with)
+}
+
+// He only goes to stand in another cell, and a Paramite has him on the way at every start: no creature is walked off for that. What he came for is planned again from where he is
+TEST(BotCoreRunner, ToStandElsewhereNoCreatureIsMovedOutOfTheWay)
+{
+    Bot::NavInput in;
+    in.mLines.push_back(Line(250, 110, 610, 110, 0));
+    Bot::NavGraph map;
+    map.Build(in);
+    TablePort port;
+    const Guid it = Guid::NewGuid();
+    BotCore::Offers offers;
+    BotCore::Runner runner(port, offers, [&it](const BotCore::View& view, BotCore::Offers& o) {
+        BotCore::Go::Find(view, o);
+        o.Add<MakesRoom>("Move it", BotCore::Facts{}, BotCore::Facts{BotCore::Changed(BotCore::NumberOfGuid(it))}, 9u);
+    });
+    BotCore::View view(map);
+    view.SetTrue(BotCore::At(BotCore::Who::Abe(), map.NodeAt(275, 110, false)));
+    view.Refresh();
+    port.mAnswer.mVerdict = Bot::Verdict::eNoWay;
+    for (s32 i = 0; i < 4; i++)
+    {
+        Bot::Answer::Stop dead;
+        dead.mKind = Bot::StopKind::eAbeDead;
+        dead.mBy = ReliveTypes::eParamite;
+        dead.mById = dead.mByTlv = it;
+        dead.mStart = 8 * i;
+        dead.mFrame = 9 * i + 20;
+        port.mAnswer.mStops.push_back(dead);
+        port.mAnswer.mTried.push_back({8 * i, false});
+    }
+    runner.Begin(view, {});
+    runner.GoAndStandIn(map.NodeAt(500, 110, false));
+    BotCore::Turn turn = BotCore::Turn::eAsking;
+    for (s32 i = 0; i < 400 && turn == BotCore::Turn::eAsking; i++)
+    {
+        turn = runner.Step(view);
+    }
+    EXPECT_EQ(turn, BotCore::Turn::eStuck);
+    EXPECT_TRUE(Logged(port, "never"));
+    EXPECT_EQ(std::count(port.mLineLens.begin(), port.mLineLens.end(), 9u), 0);
 }
 
 // A goal nothing makes true has no plan with the early nevers and none without them: it was not they that left no plan, so they are kept for whoever plans next

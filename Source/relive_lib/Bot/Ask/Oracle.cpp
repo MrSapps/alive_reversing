@@ -96,7 +96,12 @@ void Oracle::BeginThen(BaseMap& map)
     }
     if (!mAsk.mThen)
     {
-        if (mAsk.mOnlyWithThen && mOuter.empty())
+        if (mAsk.mOnlyWithThen && !mOuter.empty())
+        {
+            NothingComesAfterIt(map);
+            return;
+        }
+        if (mAsk.mOnlyWithThen)
         {
             mAnswer.mThenAnswer = std::make_shared<Answer>();
             mAnswer.mThenAnswer->mVerdict = Verdict::eNoWay;
@@ -129,6 +134,12 @@ void Oracle::BeginNextThen(BaseMap& map)
 {
     mAnswer.mFrames = mCount.mFrames - mBase.mFramesAtBegin;
     const std::shared_ptr<Ask> next = mOuter.back().mAsk.mMakeThen(&mAnswer);
+    if (!next && mOuter.size() > 1 && mOuter.back().mAsk.mOnlyWithThen)
+    {
+        BackToTheOneBefore();
+        NothingComesAfterIt(map);
+        return;
+    }
     if (!next)
     {
         FinishThen(map);
@@ -140,6 +151,31 @@ void Oracle::BeginNextThen(BaseMap& map)
     BeginSearch(map);
 }
 
+// A next ask whose line passed, and he can not stay at its end: nothing comes after it, so it has no way either, and the ask before it may have another next one
+void Oracle::NothingComesAfterIt(BaseMap& map)
+{
+    mAnswer.mVerdict = Verdict::eCantStay;
+    if (!mOuter.back().mAsk.mMakeThen)
+    {
+        FinishThen(map);
+        return;
+    }
+    StartRestore(map, true, false);
+    mState.mBeginNextThen = true;
+}
+
+// The ask in hand is over with its answer: the one before it in the chain is in hand again
+std::shared_ptr<Answer> Oracle::BackToTheOneBefore()
+{
+    auto then = std::make_shared<Answer>(std::move(mAnswer));
+    mAnswer = std::move(mOuter.back().mAnswer);
+    mAnswer.mThenAnswer = then;
+    mAsk = std::move(mOuter.back().mAsk);
+    mBase = std::move(mOuter.back().mBase);
+    mOuter.pop_back();
+    return then;
+}
+
 // The last ask of the chain has its answer: each ask before it answers with the answer of its next one (the last link first), the first base is put back,
 // and the first line is played only when every link passed
 void Oracle::FinishThen(BaseMap& map)
@@ -148,13 +184,8 @@ void Oracle::FinishThen(BaseMap& map)
     std::vector<std::pair<bool, std::vector<u32>>> links; // each next ask of the chain, the last first: whether it is played on, and its buttons as far as its own next ask
     while (!mOuter.empty())
     {
-        auto then = std::make_shared<Answer>(std::move(mAnswer));
-        links.push_back({passed && mAsk.mPlayOn, then->mToTheNextAsk});
-        mAnswer = std::move(mOuter.back().mAnswer);
-        mAnswer.mThenAnswer = then;
-        mAsk = std::move(mOuter.back().mAsk);
-        mBase = std::move(mOuter.back().mBase);
-        mOuter.pop_back();
+        const bool playedOn = passed && mAsk.mPlayOn;
+        links.push_back({playedOn, BackToTheOneBefore()->mToTheNextAsk});
     }
     const std::vector<u32> chain = ChainButtons(mAnswer.mToTheNextAsk, {links.rbegin(), links.rend()});
     if (!chain.empty())

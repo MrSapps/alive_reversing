@@ -307,6 +307,8 @@ private:
     void BeginThen(BaseMap& map);
     void BeginNextThen(BaseMap& map);
     void FinishThen(BaseMap& map);
+    void NothingComesAfterIt(BaseMap& map);
+    std::shared_ptr<Answer> BackToTheOneBefore();
 
     Phase mPhase = Phase::eIdle;
     Ask mAsk;

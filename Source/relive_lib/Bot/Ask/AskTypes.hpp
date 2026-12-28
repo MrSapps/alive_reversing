@@ -224,7 +224,8 @@ struct Ask final
     std::function<std::shared_ptr<Ask>(const struct Answer*)> mMakeThen;
     // The asks of mMakeThen begin where the goal is first true, as the one of mThen does, and not after the tail: he is as good as dead if he stands there that long
     bool mThenAtGoal = false;
-    // He can not stay where the line ends: with nothing to ask there it has no way on, and is not played
+    // He can not stay where the line ends: with nothing to ask there it has no way on, and is not played. A next ask with it fails when no ask of its own passes, and the
+    // mMakeThen of the ask before it is asked for another
     bool mOnlyWithThen = false;
     // As a next ask with a next ask of its own: once the whole chain has passed, its chosen try is played on with the line before it, button for button as
     // the look-ahead saw it, and is not asked again in hand (a moment that is a matter of frames is gone by the time he could ask). Only for what leaves him

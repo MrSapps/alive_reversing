@@ -46,6 +46,11 @@ void Runner::GoAndStandIn(Cell cell)
 {
     mNearer = {{cell}};
     mGoal = {In(Who::Abe(), {PlaceKind::eNearer, 0})};
+    // (nothing hangs on it: no creature is moved out of the way for that)
+    mFind = [find = mFind](const View& view, Offers& offers) {
+        find(view, offers);
+        offers.DropWhatOnlyMakesRoom();
+    };
 }
 
 // What the game says of one fact, each turn of a try: a place is Abe's live cell in its cells; the rest the port reads

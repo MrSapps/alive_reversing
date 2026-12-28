@@ -240,7 +240,7 @@ void Runner::BeginStep()
     mAlikeHits.clear();
     mHits.clear();
     mNoWayOnAsked = false;
-    mEndsBeforeTheWait = false;
+    mEndsBeforeTheWait = mGoesOnWithoutAStay = false;
     mNearest.clear();
     mCloseUp = -1;
     mAsk.OnlyLooks() ? void() : mJumped.clear();
