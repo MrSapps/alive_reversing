@@ -73,15 +73,16 @@ bool NavGraph::WalksThereToo(const std::map<s32, std::vector<s32>>& walks, s32 f
     return false;
 }
 
-// A door or an electric wall between the two cells is worked by a plate that lies between them too: walked along that floor he steps on it, and what he wants open may be shut
-// as he comes to it. A jump over the plate is another way than the walk
+// A door or an electric wall between the two cells can be shut by a plate that lies between them too: walked along that floor he steps on it, and what he wants open may be shut
+// as he comes to it. A jump over the plate is another way than the walk. (A plate that only opens it is one to step on)
 bool NavGraph::JumpsAPlateOfItsBarrier(const NavNode& from, const NavNode& to) const
 {
     const s32 barrier = BarrierBetween(from.mX, to.mX, from.mY, from.mHalf);
     const s32 switchId = barrier < 0 ? 0 : mInput.mFeatures[static_cast<std::size_t>(barrier)].mSwitch;
+    const s32 opens = barrier >= 0 && mInput.mFeatures[static_cast<std::size_t>(barrier)].mStartClosed ? 0 : 1; // (what the plate does with its switch, as in Condition)
     return switchId > 1 && std::any_of(mInput.mFeatures.begin(), mInput.mFeatures.end(), [&](const NavFeature& plate) {
         const s32 x = (plate.mX1 + plate.mX2) / 2;
-        return plate.mKind == FeatureKind::ePlate && plate.mSwitch == switchId && OnPlate(plate, x, from) && std::min(from.mX, to.mX) < plate.mX1 && plate.mX2 < std::max(from.mX, to.mX);
+        return plate.mKind == FeatureKind::ePlate && plate.mSwitch == switchId && plate.mA != opens && OnPlate(plate, x, from) && std::min(from.mX, to.mX) < plate.mX1 && plate.mX2 < std::max(from.mX, to.mX);
     });
 }
 

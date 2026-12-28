@@ -692,10 +692,11 @@ TEST(BotMap, AJumpAlongAFloorWithADoorOnItIsNoWay)
     }
 }
 
-// A plate before the door that turns it as he steps on it: the walk along the floor may shut it in his face, the jump over the plate does not. A plate of another switch is nothing to it
+// A plate before the door that turns it as he steps on it: the walk along the floor may shut it in his face, the jump over the plate does not. A plate of another switch is nothing to it, nor
+// is one that only ever opens the door
 TEST(BotMap, AJumpOverThePlateThatWorksTheDoorIsAWayOfItsOwn)
 {
-    for (const s32 itsSwitch : {77, 78})
+    for (const auto& [itsSwitch, startClosed, jumps] : std::vector<std::tuple<s32, bool, s32>>{{77, false, 1}, {78, false, 0}, {77, true, 0}})
     {
         NavInput in = AFloorOverAnother();
         in.mLines = {Line(250, 260, 700, 260, 0)};
@@ -707,6 +708,8 @@ TEST(BotMap, AJumpOverThePlateThatWorksTheDoorIsAWayOfItsOwn)
         const auto x = [&plain](s32 at) { return plain.Nodes()[static_cast<std::size_t>(plain.NodeAt(at, 260, false))].mX; };
         NavFeature plate = Feature(FeatureKind::ePlate, x(465) - 12, 240, x(465) + 12, 264);
         plate.mSwitch = itsSwitch;
+        plate.mA = 0; // (it turns its switch on)
+        door.mStartClosed = startClosed; // (open once its switch is on, or until it is)
         in.mFeatures = {door, plate};
         MadeMove jump = Made(MadeMove::Kind::eRunJump, false, x(390), 260, x(590), 260, 45);
         jump.mTakeOff = x(440);
@@ -715,7 +718,7 @@ TEST(BotMap, AJumpOverThePlateThatWorksTheDoorIsAWayOfItsOwn)
         NavGraph map;
         map.Build(in);
         const auto made = std::count_if(map.Edges().begin(), map.Edges().end(), [](const NavEdge& e) { return e.mKind == EdgeKind::eRunJump && e.mMeasured; });
-        EXPECT_EQ(made, itsSwitch == door.mSwitch ? 1 : 0);
+        EXPECT_EQ(made, jumps);
     }
 }
 
