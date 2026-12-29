@@ -150,27 +150,6 @@ bool WorldView::FindWay(Cell from, const std::function<bool(s32)>& there, const 
     return false;
 }
 
-std::vector<s32> WorldView::ThingsBefore(Cell from, const std::vector<Cell>& to, bool trapDoors) const
-{
-    std::vector<s32> edges;
-    std::vector<s32> things;
-    const auto there = [&to](s32 node) { return std::find(to.begin(), to.end(), node) != to.end(); };
-    s32 total = 0;
-    if (FindWay(from, there, LineCost(false, true), edges, total))
-    {
-        for (const s32 at : edges)
-        {
-            const Bot::NavEdge& edge = mMap.Edges()[static_cast<std::size_t>(at)];
-            const s32 thing = PortalIsNotThere(edge) ? edge.mFeature : edge.mKind == Bot::EdgeKind::ePortal ? PortalWay::ThingBefore(mMap, edge, mGoneFeatures) : GoesElsewhereNow(edge) ? edge.mWell : edge.mKind == Bot::EdgeKind::eDoor && edge.mClear >= 0 && !IsGone(edge.mClear) ? edge.mClear : GateIsShut(edge, trapDoors) ? (trapDoors ? edge.GateOn() : edge.mFeature) : DoorIsShut(edge) ? edge.mFeature : LiftIsAway(edge) ? (edge.mShaft >= 0 ? edge.mShaft : LiftStopOf(edge)) : -1;
-            if (thing >= 0)
-            {
-                things.push_back(thing);
-            }
-        }
-    }
-    return things;
-}
-
 // The first on the cheapest way, then the first on the cheapest way without that one, until no way is left that has another
 std::vector<s32> WorldView::WallsOnEveryWay(Cell from, const std::vector<Cell>& to) const
 {
@@ -289,11 +268,6 @@ std::vector<Cell> WorldView::WithAClearWay(const std::vector<Cell>& cells, const
     std::vector<Cell> found;
     std::copy_if(cells.begin(), cells.end(), std::back_inserter(found), [&clear](Cell cell) { return clear[static_cast<std::size_t>(cell)]; });
     return found;
-}
-
-bool WorldView::BarrierOf(const Bot::NavEdge& edge, s32& switchId, s32& value) const
-{
-    return !(edge.mFeature >= 0 && mMap.Input().mFeatures[static_cast<std::size_t>(edge.mFeature)].mSolid && IsGone(edge.mFeature)) && mMap.Condition(edge, &switchId, &value, false); // (a gate that went as it opened is none)
 }
 
 } // namespace BotCore

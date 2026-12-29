@@ -176,20 +176,20 @@ std::string FedDash::Text() const
 }
 
 // The map's way from where he is leads over that stretch of floor to a place beyond it, or to a way out that is on it: he is gone through that before they have eaten
-static bool Crosses(const WorldView& view, Place place, s32 stretch)
+static bool Crosses(const WorldView& view, Place place, s32 stretch, Cell theirs)
 {
     const Cell here = view.CellOf(Who::Abe());
     const std::vector<Cell> cells = here < 0 ? std::vector<Cell>() : view.CellsOf(place);
     const std::vector<s32> way = cells.empty() ? std::vector<s32>() : view.WayEdges(here, cells[0], true);
-    return !cells.empty() && view.FloorOf(here) != stretch && (place.mKind == PlaceKind::eExit || view.FloorOf(cells[0]) != stretch) && std::any_of(way.begin(), way.end(), [&](s32 edge) { return view.FloorOf(view.Map().Edges()[static_cast<std::size_t>(edge)].mTo) == stretch; });
+    return !cells.empty() && (view.FloorOf(here) != stretch || view.ShutOffFrom(here, theirs)) && (place.mKind == PlaceKind::eExit || view.FloorOf(cells[0]) != stretch) && std::any_of(way.begin(), way.end(), [&](s32 edge) { return view.FloorOf(view.Map().Edges()[static_cast<std::size_t>(edge)].mTo) == stretch; });
 }
 
-static void FindOver(const WorldView& view, const Target& eater, s32 stretch, PossibleActions& offers)
+static void FindOver(const WorldView& view, const Target& eater, s32 stretch, Cell theirs, PossibleActions& offers)
 {
     for (const Place& place : view.Places())
     {
         const bool wanted = place.mKind == PlaceKind::eExit || place.mKind == PlaceKind::eGiver || place.mKind == PlaceKind::eLeverStand;
-        if (wanted && Crosses(view, place, stretch))
+        if (wanted && Crosses(view, place, stretch, theirs))
         {
             offers.Add<FedDash>(eater, FedDash::End::eThere, Lever(), place);
         }
@@ -220,7 +220,7 @@ void FedDash::Find(const WorldView& view, PossibleActions& offers)
                 }
             }
         }
-        FindOver(view, eater, stretch, offers);
+        FindOver(view, eater, stretch, its->mCell, offers);
     }
 }
 

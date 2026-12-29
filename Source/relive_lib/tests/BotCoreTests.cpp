@@ -4967,6 +4967,40 @@ TEST(BotCoreRunner, NoWayToAPlaceIsForgottenWhenThePlaceIsElsewhere)
     EXPECT_GE(port.mPuts, 1);
 }
 
+// As the other, but as dear as nothing else
+class DearAction final : public FakeAction
+{
+public:
+    using FakeAction::FakeAction;
+    s32 Cost(const Bot::NavGraph&) const override { return 100000; }
+};
+
+// Thirteen switches that each look as if they led there, and none does: more states than the first search looks at. Where it gives up it goes on further before it says that there is no plan,
+// for the plan that is there is the dear one (Bonewerkz 2: take the far Slig, send it through the teleporter, have it pull the lever)
+TEST(BotCorePlan, WhereTheSearchGivesUpItGoesOnFurther)
+{
+    const Bot::NavGraph map;
+    BotCore::WorldView view(map);
+    const BotCore::Fact one = BotCore::SwitchIs(50, 1);
+    const BotCore::Fact other = BotCore::SwitchIs(51, 1);
+    const BotCore::Fact goal = BotCore::Rescued(7);
+    BotCore::PossibleActions offers;
+    // (each of the two turns the other off, so whoever needs both never has them)
+    offers.Add<FakeAction>("One", BotCore::Facts{}, BotCore::Facts{one, BotCore::SwitchIs(51, 0)}, 1u);
+    offers.Add<FakeAction>("Other", BotCore::Facts{}, BotCore::Facts{other, BotCore::SwitchIs(50, 0)}, 1u);
+    for (s32 i = 0; i < 13; i++)
+    {
+        offers.Add<FakeAction>("Turn " + std::to_string(i), BotCore::Facts{}, BotCore::Facts{BotCore::SwitchIs(100 + i, 1)}, 1u);
+        offers.Add<FakeAction>("Win " + std::to_string(i), BotCore::Facts{one, other, BotCore::SwitchIs(100 + i, 1)}, BotCore::Facts{goal}, 1u);
+    }
+    offers.Add<DearAction>("Dear", BotCore::Facts{}, BotCore::Facts{goal}, 1u);
+    const Bot::Goap::Plan plan = BotCore::Plan().Make(view, {goal}, offers, {});
+    ASSERT_TRUE(plan.mFound);
+    ASSERT_EQ(plan.mSteps.size(), 1u);
+    EXPECT_EQ(offers.All()[static_cast<std::size_t>(plan.mSteps[0])]->Text(), "Dear");
+    EXPECT_GT(plan.mExpanded, 5000);
+}
+
 // What was seen to pass from the end of the line before at one start alone: he is two frames later there, so the starts around it are asked frame by frame
 TEST(BotCoreRunner, AStartSeenToPassIsLookedForFrameByFrame)
 {

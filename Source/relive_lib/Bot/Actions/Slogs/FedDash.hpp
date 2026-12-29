@@ -33,7 +33,7 @@ public:
     bool IsHeard() const override { return true; }
     Tried WhatItTries() const override { return Tried::eCell; } // (where a bone comes down hangs on the cell he throws from)
     std::string Text() const override;
-    // Each lever on a floor of Slogs that eat, and each way out, giver and lever beyond such a floor
+    // Each lever on a floor of Slogs that eat, and each way out, giver and lever beyond such a floor: from another floor, or from theirs where a shut gate keeps them from him
     static void Find(const WorldView& view, PossibleActions& offers);
 
     // The keys of so many throws to one side, the next as the last has come down, and the wait until a Slog eats
