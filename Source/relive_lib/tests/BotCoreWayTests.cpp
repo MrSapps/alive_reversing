@@ -2908,6 +2908,14 @@ TEST_F(BotCoreWays, HeRunsToALeverAndPullsItInOneLine)
     ASSERT_GE(lines[0].size(), 2u);
     EXPECT_EQ(lines[0].front().mKind, BotCore::Step::Kind::eMoveTo);
     EXPECT_EQ(lines[0].back().mFact, BotCore::SwitchIs(70, 1));
+    // (and each line once more with the run back to where he began: where what falls on the lever's place lets nobody stay)
+    ASSERT_EQ(lines.size() % 2, 0u);
+    const BotCore::Line& out = lines[lines.size() / 2];
+    ASSERT_GT(out.size(), lines[0].size());
+    EXPECT_EQ(out[lines[0].size() - 1].mFact, BotCore::SwitchIs(70, 1));
+    EXPECT_EQ(out.back().mKind, BotCore::Step::Kind::eMoveTo);
+    EXPECT_NE(offers.All()[0]->EndCell(view, 0), view.CellOf(BotCore::Who::Abe()));
+    EXPECT_EQ(offers.All()[0]->EndCell(view, lines.size() / 2), view.CellOf(BotCore::Who::Abe()));
     BotCore::FindAll(view, offers);
     const Goap::Plan plan = BotCore::Plan().Make(view, {BotCore::SwitchIs(70, 1)}, offers, {});
     ASSERT_EQ(plan.mSteps.size(), 2u);

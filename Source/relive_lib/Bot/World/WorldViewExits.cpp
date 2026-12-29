@@ -151,4 +151,22 @@ bool WorldView::GateIsShut(const Bot::NavEdge& edge, bool trapDoors) const
     return solid && BarrierOf(edge, switchId, value) && switchId > 1 && !IsTrue(SwitchIs(switchId, value));
 }
 
+// Who is at the one cell is on the others' floor and not among them: the gate keeps them apart, and stays shut while he stands there (on a plate of its switch, or between that and the gate, he has stepped on the plate)
+bool WorldView::ShutOffFrom(Cell here, Cell theirs) const
+{
+    const std::vector<Bot::NavFeature>& features = mMap.Input().mFeatures;
+    const Bot::NavNode& his = mMap.Nodes()[static_cast<std::size_t>(here)];
+    const Bot::NavNode& them = mMap.Nodes()[static_cast<std::size_t>(theirs)];
+    const std::vector<s32> gates = his.mLine == them.mLine ? mMap.BarriersBetween(his.mX, them.mX, them.mY, them.mHalf) : std::vector<s32>();
+    return std::any_of(gates.begin(), gates.end(), [&](s32 at) {
+        const Bot::NavFeature& gate = features[static_cast<std::size_t>(at)];
+        const s32 gx = (gate.mX1 + gate.mX2) / 2;
+        const bool stepped = std::any_of(features.begin(), features.end(), [&](const Bot::NavFeature& plate) {
+            const s32 px = (plate.mX1 + plate.mX2) / 2;
+            return plate.mKind == Bot::FeatureKind::ePlate && plate.mSwitch == gate.mSwitch && mMap.OnPlate(plate, px, his) && (mMap.OnPlate(plate, his.mX, his) || (std::min(px, gx) <= his.mX && his.mX <= std::max(px, gx)));
+        });
+        return gate.mSolid && gate.mSwitch > 1 && !stepped && !IsTrue(SwitchIs(gate.mSwitch, gate.mStartClosed ? 1 : 0));
+    });
+}
+
 } // namespace BotCore

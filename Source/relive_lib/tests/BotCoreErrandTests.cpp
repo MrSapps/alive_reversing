@@ -299,6 +299,12 @@ TEST(BotCoreErrands, ShutInBehindAGateOnHisFloorTheyAreFedFromIt)
         BotCore::FedDash::Find(view, offers);
         const bool offered = std::any_of(offers.All().begin(), offers.All().end(), [](const std::unique_ptr<BotCore::Action>& offer) { return offer->Text() == "Feed Slog#8000 and run to place 3#0"; });
         EXPECT_EQ(offered, open == 0);
+        // And he goes to throw to the cell nearest the gate that is before the plate: from farther off the bone does not come down by them
+        view.PretendAt(BotCore::Who::Abe(), map.NodeAt(275, 260, false));
+        const BotCore::Cell first = BotCore::Go(BotCore::Who::Abe(), {BotCore::PlaceKind::eThrowFrom, 8000}).EndCell(view, 0);
+        ASSERT_GE(first, 0);
+        const Bot::NavNode& from = map.Nodes()[static_cast<std::size_t>(first)];
+        EXPECT_EQ(from.mY == 260 && from.mX > 350 && from.mX < 412, open == 0) << from.mX << "," << from.mY;
     }
 }
 

@@ -125,13 +125,13 @@ public:
     bool GoesElsewhereNow(const Bot::NavEdge& edge) const;
     bool DoorIsShut(const Bot::NavEdge& edge) const;
     bool LosesThrowables(Place place) const; // a door on his way there takes them
-    // On to the platform of a lift that stands at another stop now (WorldViewLifts.cpp): no way until it is brought
-    bool LiftIsAway(const Bot::NavEdge& edge) const;
+    bool LiftIsAway(const Bot::NavEdge& edge) const; // on to the platform of a lift that stands at another stop now (WorldViewLifts.cpp): no way until it is brought
     s32 LiftStopOf(const Bot::NavEdge& edge) const;
     bool PortalIsNotThere(const Bot::NavEdge& edge) const; // a bird portal its switch has not made yet
     s32 WallThatIsOn(const Bot::NavEdge& edge) const; // what its switch has shut now: an electric wall, or a trap door he would fall through (its thing of the map, -1: none)
     std::vector<s32> WallsOnEveryWay(Cell from, const std::vector<Cell>& to) const; // those things on all the ways to the nearest of the cells (none: a way has no such thing)
     bool GateIsShut(const Bot::NavEdge& edge, bool trapDoors = false) const; // a solid barrier (a slam door) its switch keeps shut
+    bool ShutOffFrom(Cell here, Cell theirs) const; // a gate its switch keeps shut stands on their floor between the two, and he is not on or past a plate of its switch
     bool IsGone(s32 feature) const { return std::find(mGoneFeatures.begin(), mGoneFeatures.end(), feature) != mGoneFeatures.end(); }
     Facts ShutGatesOn(Cell from, const std::vector<Cell>& to) const; // the solid barriers shut on the map's way: the switch facts that open them
     std::vector<s32> ThingsBefore(Cell from, const std::vector<Cell>& to, bool trapDoors = false) const; // (trapDoors: those that are not as the way needs them too)

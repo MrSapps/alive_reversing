@@ -175,26 +175,13 @@ std::string FedDash::Text() const
     return by + "pull lever#" + std::to_string(mLever.mId) + (mEnd == End::eBack ? " and back" : " and run in");
 }
 
-// A gate that its switch keeps shut now stands on their floor between him and them: he is on their floor and not among them
-static bool ShutOffFrom(const WorldView& view, Cell here, Cell theirs)
-{
-    const Bot::NavGraph& map = view.Map();
-    const Bot::NavNode& his = map.Nodes()[static_cast<std::size_t>(here)];
-    const Bot::NavNode& them = map.Nodes()[static_cast<std::size_t>(theirs)];
-    const std::vector<s32> gates = map.BarriersBetween(his.mX, them.mX, them.mY, them.mHalf);
-    return std::any_of(gates.begin(), gates.end(), [&](s32 at) {
-        const Bot::NavFeature& gate = map.Input().mFeatures[static_cast<std::size_t>(at)];
-        return gate.mSolid && gate.mSwitch > 1 && !view.IsTrue(SwitchIs(gate.mSwitch, gate.mStartClosed ? 1 : 0));
-    });
-}
-
 // The map's way from where he is leads over that stretch of floor to a place beyond it, or to a way out that is on it: he is gone through that before they have eaten
 static bool Crosses(const WorldView& view, Place place, s32 stretch, Cell theirs)
 {
     const Cell here = view.CellOf(Who::Abe());
     const std::vector<Cell> cells = here < 0 ? std::vector<Cell>() : view.CellsOf(place);
     const std::vector<s32> way = cells.empty() ? std::vector<s32>() : view.WayEdges(here, cells[0], true);
-    return !cells.empty() && (view.FloorOf(here) != stretch || ShutOffFrom(view, here, theirs)) && (place.mKind == PlaceKind::eExit || view.FloorOf(cells[0]) != stretch) && std::any_of(way.begin(), way.end(), [&](s32 edge) { return view.FloorOf(view.Map().Edges()[static_cast<std::size_t>(edge)].mTo) == stretch; });
+    return !cells.empty() && (view.FloorOf(here) != stretch || view.ShutOffFrom(here, theirs)) && (place.mKind == PlaceKind::eExit || view.FloorOf(cells[0]) != stretch) && std::any_of(way.begin(), way.end(), [&](s32 edge) { return view.FloorOf(view.Map().Edges()[static_cast<std::size_t>(edge)].mTo) == stretch; });
 }
 
 static void FindOver(const WorldView& view, const Target& eater, s32 stretch, Cell theirs, PossibleActions& offers)
