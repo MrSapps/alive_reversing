@@ -4,6 +4,7 @@
 #include "AskPort.hpp"
 #include "Plan.hpp"
 #include "RunnerParts.hpp"
+#include "LinesOnce.hpp"
 #include <set>
 #include <string>
 
@@ -153,9 +154,8 @@ private:
     void SayNever(const Action& action, const Bot::Answer& answer, bool early);
     bool NextVariant(std::size_t from, std::size_t variants);
     // (RunnerSame.cpp: a variant that begins as one that has failed)
-    std::string AskedHow() const;
-    void NoteFailedLine(const Bot::Answer& answer);
-    bool BeginsAsAFailedOne(const View& view, const Action& action, std::size_t variant);
+    std::string AskedHow() const; void NoteFailedLine(const Bot::Answer& answer);
+    bool BeginsAsAFailedOne(const View& view, const Action& action, std::size_t variant, const Lines& lines);
     std::vector<FailedLine> mFailedLines; // of this step of the plan
     void BeginStep();
     bool PutsItOff(const Action& action); // (RunnerLastResort.cpp)
@@ -177,7 +177,7 @@ private:
     bool OnlyForWhatItMoves(const Facts& seen) const;
     std::map<std::string, std::vector<Never::Stopper>> mNoUse; std::map<std::string, s32> mDoneForNothing; // what was of no use, and whom it was to change; how often it was done for something that was as before after it
     std::string PlansText() const;
-    std::vector<Bot::LineStep> AskLineOf(const View& view, const Action& action, std::size_t variant);
+    std::vector<Bot::LineStep> AskLineOf(const View& view, const Action& action, std::size_t variant, const Lines* made = nullptr);
     void LogAsk(const View& view, const Action& action);
     void LogAnswer(const Bot::Answer& answer); static std::string LineText(const std::vector<Bot::LineStep>& line);
     void LogTrace(const std::vector<Bot::Answer::TraceRow>& trace, const std::string& what);
@@ -211,7 +211,7 @@ private:
     bool NeverIsOver(const Never& never, const View& view) const; bool HasChanged(const Never::Stopper& stopper, const View& view) const;
     bool OwedIsDone(const Never& never, const Never::Stopper& stopper, const View& now) const;
     AskPort& mAsk;
-    Offers& mOffers;
+    Offers& mOffers; LinesOnce mLines; // (the lines of its actions, made once a view)
     Finder mFind;
     std::function<bool(const View&)> mPause;
     std::function<std::vector<Wanted>(const View&)> mAfterwards;

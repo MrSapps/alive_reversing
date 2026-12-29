@@ -117,8 +117,8 @@ public:
     s32 WalkFrames(Cell from, Cell to) const;
     std::vector<s32> FramesFrom(Cell from) const; // the same to every cell of the map, by one search (empty: he is in no cell)
     static bool GoesThroughAThing(s32 frames); // a way of that cost leads over what has to be gone first (a mine, a live wall)
-    // By a run the way is a runner's: a running jump costs no more than the ground it covers, a hop the stop it needs
-    std::vector<s32> WayEdges(Cell from, Cell to, bool byRun = false, bool onFoot = false) const;
+    // By a run the way is a runner's: a running jump costs no more than the ground it covers, a hop the stop it needs. Over things: also through what bars it now (a lift that is away)
+    std::vector<s32> WayEdges(Cell from, Cell to, bool byRun = false, bool onFoot = false, bool overThings = false) const;
     std::vector<s32> SligsWay(Cell from, Cell to) const; // the same for a Slig he holds: by lifts and off the ends of floors too (none: empty)
     bool ByWalksAlone(Cell from, Cell to) const; // a creature gets there and does not leave its floor on the way
     // The things (mines, by their index in the map's features) before the portals of the way to the nearest of the cells: no line goes there while they are
@@ -154,10 +154,7 @@ public:
     {
         mState.Set(fact.mKey, fact.mValue);
     }
-    void SetFalse(const Fact& fact)
-    {
-        mState.Set(fact.mKey, 0);
-    }
+    void SetFalse(const Fact& fact) { mState.Set(fact.mKey, 0); }
     void Add(const Sligger& slig) { mSligs.push_back(slig); }
     void Add(const Mudokon& mud) { mMuds.push_back(mud); }
     void Add(const Portal& portal) { mPortals.push_back(portal); }
@@ -199,10 +196,11 @@ public:
     void SetBars(const std::vector<std::pair<Place, Cell>>& bars) const;
     std::vector<Cell> BarredIn(Place place) const;
     // Edges of the map a way takes only when there is no other (Runner::AnotherWay)
-    void SetDearEdges(const std::vector<s32>& edges) const { mDearEdges = edges; }
+    void SetDearEdges(const std::vector<s32>& edges) const { mLearnedTimes += mDearEdges != edges; mDearEdges = edges; }
+    u32 LearnedTimes() const { return mLearnedTimes; } // how often what the Runner teaches it (bars, dear edges, places apart or nearer) has changed
     const std::vector<s32>& DearEdges() const { return mDearEdges; }
     // Pairs of places the game has shown to be apart though they share cells: no way into the first ended in the second (Runner::GiveUpTheWishes)
-    void SetApart(const std::vector<std::pair<Place, Place>>& apart) const { mApart = apart; }
+    void SetApart(const std::vector<std::pair<Place, Place>>& apart) const { mLearnedTimes += mApart != apart; mApart = apart; }
     // Whether some cell is in both places
     bool Shares(const Place& one, const Place& other) const;
     // Every place that shares no cell with this one: who comes into it is in none of them
@@ -269,7 +267,7 @@ private:
     mutable std::vector<std::pair<Place, Cell>> mBarred;
     mutable std::vector<std::vector<Cell>> mNearer;
     mutable std::vector<s32> mDearEdges;
-    mutable std::vector<std::pair<Place, Place>> mApart;
+    mutable std::vector<std::pair<Place, Place>> mApart; mutable u32 mLearnedTimes = 0;
     std::string mConflict;
     Cell mHeldCell = -1; // the cell of the Slig Abe holds, when he holds one
     const Bot::NavGraph& mMap;

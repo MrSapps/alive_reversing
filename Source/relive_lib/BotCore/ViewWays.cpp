@@ -215,12 +215,12 @@ std::vector<s32> View::FramesFrom(Cell from) const
     return frames;
 }
 
-std::vector<s32> View::WayEdges(Cell from, Cell to, bool byRun, bool onFoot) const
+std::vector<s32> View::WayEdges(Cell from, Cell to, bool byRun, bool onFoot, bool overThings) const
 {
     std::vector<s32> edges;
     s32 total = 0;
     const auto there = [to](s32 node) { return node == to; };
-    const bool goes = FindWay(from, there, LineCost(byRun, false, onFoot ? Beast::Way::eOnFoot : Beast::Way::eAsItIs), edges, total) && total < kNoLine;
+    const bool goes = FindWay(from, there, LineCost(byRun, overThings, onFoot ? Beast::Way::eOnFoot : Beast::Way::eAsItIs), edges, total) && total < kNoLine;
     goes ? void() : edges.clear();
     // Off the beast and then over a gap on his own feet: it would have carried him over, and it is left behind. The way that rides as far as it can instead
     bool off = false;

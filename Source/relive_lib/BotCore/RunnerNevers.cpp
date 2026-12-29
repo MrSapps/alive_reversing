@@ -99,7 +99,7 @@ bool Runner::NoWayLeft(const Action& action, const View& view, const Bot::Answer
         mBadVariants.insert(mVariant);
         mAsk.Log("[core] " + action.Text() + ": variant " + std::to_string(mVariant) + " drops out: every start ended alike (" + KindsText() + ")");
     }
-    const std::size_t variants = action.Do(view).size();
+    const std::size_t variants = mLines.Of(action, view).size();
     if (variants == 0)
     {
         // (the view of the answer is not the view of the ask: he is in the air or on no cell, so there are no ways: not a fault of the action)
@@ -171,7 +171,7 @@ void Runner::GiveUpLine(const View& view, const Bot::Answer& answer)
     {
         return;
     }
-    const std::size_t variants = action.Do(view).size();
+    const std::size_t variants = mLines.Of(action, view).size();
     // A wish is cheap to give up (the plan makes it again): at once where one whole way, all its gaits, is asked at the narrowest width and every try
     // of it broke a keep (the birds' case); else after the widths 0 and 1, all ways and gaits, as below. A Slig that noticed him is not made again by the
     // plan: that wish is given up only when every width of every way has been tried.
@@ -183,7 +183,9 @@ void Runner::GiveUpLine(const View& view, const Bot::Answer& answer)
     // Every way and gait at one width (a sneak may pass where a run is heard) before the starts widen
     NoteFailedLine(said);
     bool another = NextVariant(mVariant + 1, variants);
-    while (another && BeginsAsAFailedOne(view, action, mVariant))
+    // (its lines are made once here and handed on: made anew for every variant that is passed over, the work grew with the square of the ways)
+    const Lines lines = another ? mLines.Of(action, view) : Lines();
+    while (another && BeginsAsAFailedOne(view, action, mVariant, lines))
     {
         another = NextVariant(mVariant + 1, variants);
     }

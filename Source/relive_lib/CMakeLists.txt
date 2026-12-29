@@ -936,6 +936,7 @@ SET(relive_lib_src
     BotCore/RunnerOnward.cpp
     BotCore/WayOn.cpp
     BotCore/WayBack.cpp
+    BotCore/WayBackLine.cpp
     BotCore/Film.cpp
     BotCore/OwnerElsewhere.cpp
     BotCore/HubDoors.cpp
@@ -947,6 +948,7 @@ SET(relive_lib_src
     BotCore/Maps.cpp
     BotCore/RunnerMoments.cpp
     BotCore/RunnerSame.cpp
+    BotCore/LinesOnce.cpp
     BotCore/Actions/Fry.cpp
     BotCore/Actions/Lure.cpp
     BotCore/Actions/Crush.cpp

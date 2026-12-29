@@ -14,9 +14,7 @@ namespace BotCore {
 // The starts a try may use: the span is the tail W (he stands unhurt, and no Mudokon dies, that long after the line)
 static const s32 kMaxReplans = 40; // search: replans from one spot before eStuck
 
-Runner::Runner(AskPort& ask, Offers& offers, Finder find) : mAsk(ask), mOffers(offers), mFind(std::move(find))
-{
-}
+Runner::Runner(AskPort& ask, Offers& offers, Finder find) : mAsk(ask), mOffers(offers), mFind(std::move(find)) {}
 
 Runner::~Runner() = default;
 
@@ -171,6 +169,7 @@ bool Runner::TakeAnswer(const View& view, Turn& turn)
 
 Turn Runner::Step(const View& view)
 {
+    const LinesOnce::Turn kept(mLines, view);
     GiveWhatIsLearned(view);
     if (!ViewIsWhole(view) || mFault)
     {
@@ -265,7 +264,7 @@ void Runner::AskFor(const View& view, const Action& action)
         mCount.mCantAsk++;
         return;
     }
-    const std::size_t ways = action.Do(view).size();
+    const std::size_t ways = mLines.Of(action, view).size();
     if (ways == 0 || AskLineOf(view, action, 0).empty())
     {
         mAtCell = view.CellOf(Who::Abe());

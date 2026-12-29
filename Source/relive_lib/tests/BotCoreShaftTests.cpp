@@ -1,5 +1,6 @@
 #include "BotTestsShared.hpp"
 #include "BotCore/View.hpp"
+#include "BotCore/WayBack.hpp"
 #include "Bot/World.hpp"
 
 // A lift's shaft is a hole while the lift stands at another stop: for the slide a running jump ends in, and for the way back over a drop.
@@ -117,4 +118,49 @@ TEST(BotCoreShaft, AMadeMoveOverTheShaftIsAWayOnlyWhileTheLiftIsNotBesideIt)
         EXPECT_EQ(ViewOf(map, beside).LiftIsAway(*made), !startsBesideIt);
         EXPECT_FALSE(ViewOf(map, below).LiftIsAway(*made));
     }
+}
+
+// He rode the lift down from the ledge and dropped into a pit no way leads out of. The lift stands at the bottom now, so the map as it is has no way from the ledge to the pit
+// any more: the way he came by is looked for through the lift that is away, and the drop is its passage. Where he can go back there is none
+TEST(BotCoreShaft, TheWayHeCameByIsFoundThoughTheLiftHeRodeIsAwayNow)
+{
+    // (the ledge is too high over the floor to come down from but by the lift)
+    NavInput in;
+    in.mCamW = 1024;
+    in.mCamH = 1000;
+    in.mLines.push_back(Line(374, 100, 450, 100, 0));
+    in.mLines.push_back(Line(240, 520, 300, 520, 0));
+    in.mLines.push_back(Line(374, 520, 600, 520, 0));
+    in.mLines.push_back(Line(600, 620, 800, 620, 0));
+    for (const s32 y : {100, 520})
+    {
+        in.mFeatures.push_back(Feature(FeatureKind::eLiftStop, 300, y, 374, y + 24));
+    }
+    NavGraph map;
+    map.Build(in);
+    const BotCore::Cell ledge = map.NodeAt(420, 100, false);
+    const BotCore::Cell left = map.NodeAt(270, 520, false);
+    const BotCore::Cell pit = map.NodeAt(615, 620, false);
+    ASSERT_GE(ledge, 0);
+    ASSERT_GE(left, 0);
+    std::string cells;
+    std::for_each(map.Nodes().begin(), map.Nodes().end(), [&cells](const NavNode& node) { cells += " " + std::to_string(node.mX) + "," + std::to_string(node.mY); });
+    ASSERT_GE(pit, 0) << cells;
+    const World before = WorldWithTheLiftAt(100);
+    const World after = WorldWithTheLiftAt(520);
+    // (as he set out there was a way, and its passage is the drop)
+    const BotCore::View viewBefore = ViewOf(map, before);
+    ASSERT_FALSE(viewBefore.WayEdges(ledge, pit).empty());
+    const s32 drop = BotCore::WayBack::PassageOf(viewBefore, ledge, pit);
+    ASSERT_GE(drop, 0);
+    EXPECT_EQ(map.Edges()[static_cast<std::size_t>(drop)].mKind, EdgeKind::eFall);
+    // (he is down there: the lift is away from the ledge, and the passage is still that drop)
+    const BotCore::View viewAfter = ViewOf(map, after);
+    EXPECT_TRUE(viewAfter.WayEdges(ledge, pit).empty());
+    EXPECT_FALSE(viewAfter.WayEdges(ledge, pit, false, false, true).empty());
+    EXPECT_EQ(BotCore::WayBack::PassageOf(viewAfter, ledge, pit, nullptr, true), drop);
+    // (a way he has not gone is judged by the map as it is, as before)
+    EXPECT_EQ(BotCore::WayBack::PassageOf(viewAfter, ledge, pit), -1);
+    // (beside the lift at the bottom he can ride up again: no passage)
+    EXPECT_EQ(BotCore::WayBack::PassageOf(viewAfter, ledge, left, nullptr, true), -1);
 }

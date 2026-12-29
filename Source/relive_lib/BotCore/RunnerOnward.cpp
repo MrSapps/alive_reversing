@@ -65,12 +65,12 @@ std::shared_ptr<Bot::Ask> Runner::NextOfThePlan(const View& view, const Action& 
         there.SetTrue(change);
     }
     there.PretendAt(action.WhoDoes(), end);
-    const Lines lines = action.Do(view);
+    const Lines lines = mLines.Of(action, view);
     if (mVariant < lines.size() && !lines[mVariant].empty() && lines[mVariant].back().mHangs)
     {
         there.SetHangs();
     }
-    if (mSafeEnds.count({next.Text(), end}) != 0 || next.Do(there).size() != 1)
+    if (mSafeEnds.count({next.Text(), end}) != 0 || mLines.Of(next, there).size() != 1)
     {
         return nullptr;
     }
@@ -144,7 +144,7 @@ static bool SameEnds(const std::vector<Bot::Answer::Stop>& a, const std::vector<
 // too, out of the way of what the pull lets loose
 bool Runner::DoesItOtherwise(const Action& action, const View& view)
 {
-    const bool way = !mChainAction && NextVariant(mVariant + 1, action.Do(view).size());
+    const bool way = !mChainAction && NextVariant(mVariant + 1, mLines.Of(action, view).size());
     if (!way && !BarCell(action, view, mChainAction ? mChainCell : mAtCell))
     {
         return false;

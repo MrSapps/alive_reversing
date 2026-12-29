@@ -32,8 +32,8 @@ public:
     }
     // What a way back left owed (WayBack): every Runner of the path has it as a never; before Enter
     void Owe(const std::vector<Never>& owed) { mOwed = owed; }
-    // The living creatures that ended tries of the Runners that were stuck since a goal was last reached, the one in hand too
-    std::vector<Never::Stopper> StoppedBy(const View& view);
+    // The living creatures that ended tries of the Runners that were stuck since a goal was last reached, the one in hand too. With things: whatever did, a bomb or a mine too
+    std::vector<Never::Stopper> StoppedBy(const View& view, bool things = false);
     // What became of the path: everything it cost, every line of the script, what is left
     std::string Report(s32 rescued, s32 killed) const;
 

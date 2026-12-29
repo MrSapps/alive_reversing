@@ -3450,6 +3450,67 @@ TEST_F(BotCoreWays, TheLineThatWasHisEndIsANeverFromWhereHeStoodUnderWhoEndedHim
     EXPECT_TRUE(back.Owed(view).back().mStoppers.empty()); // (nobody the game names: the never has nothing that ends it)
 }
 
+// He is alive where the last line left him, no passage is the trap, and a mine has stopped his tries since that line began: walled in is as dead. That line is taken back
+// (its world, a never from where he stood under the mine, keyed anew there), not what he did after the last passage (the Stockyards' return, path 4: the sack was the never, and
+// he had nothing to throw for good). What stopped him before the line began walled him in nowhere; and three times a path are enough
+TEST_F(BotCoreWays, WalledInByWhatHurtsTheLastLineIsTakenBack)
+{
+    NavGraph map;
+    map.Build(TwoFloors());
+    const BotCore::View view(map);
+    const BotCore::Cell from = map.NodeAt(300, 260, false);
+    const BotCore::Cell near = map.NodeAt(400, 260, false);
+    const auto world = [](u32 frame) {
+        Bot::Checkpoint kept;
+        kept.mFrame = frame;
+        return kept;
+    };
+    BotCore::Never::Stopper mine;
+    mine.mType = ReliveTypes::eTimedMine;
+    mine.mGuid = Guid::NewGuid();
+    mine.mTlv = Guid::NewGuid();
+    mine.mHurts = 2;
+    mine.mKey = 77;
+    std::string what;
+    for (const bool since : {true, false})
+    {
+        BotCore::WayBack back;
+        back.Begin(world(1));
+        back.Note(view, from, near, "Take what sack#1 gives", [&world]() { return world(10); });
+        back.Keep(world(40), "Go to place 3#0", near);
+        mine.mSaid = since ? 50 : 30;
+        ASSERT_TRUE(back.Choose(map, {}, what, {mine}));
+        if (!since)
+        {
+            EXPECT_NE(what.find("from there never Take what sack#1 gives"), std::string::npos) << what;
+            continue;
+        }
+        EXPECT_NE(what.find("walled in"), std::string::npos) << what;
+        EXPECT_NE(what.find("never Go to place 3#0"), std::string::npos) << what;
+        EXPECT_EQ(back.BackTo(), 40u);
+        const std::vector<BotCore::Never> owed = back.Owed(view);
+        ASSERT_EQ(owed.size(), 1u);
+        EXPECT_EQ(owed[0].mAction, "Go to place 3#0");
+        EXPECT_EQ(owed[0].mWayFrom, near);
+        ASSERT_EQ(owed[0].mStoppers.size(), 1u);
+        EXPECT_EQ(owed[0].mStoppers[0].mTlv, mine.mTlv);
+        EXPECT_EQ(owed[0].mStoppers[0].mKey, 0u);
+        // (no line was played since: the old choice)
+        ASSERT_TRUE(back.Choose(map, {}, what, {mine}));
+        EXPECT_NE(what.find("from there never Take what sack#1 gives"), std::string::npos) << what;
+    }
+    BotCore::WayBack back;
+    back.Begin(world(1));
+    mine.mSaid = 1000;
+    s32 walledIn = 0;
+    for (s32 time = 0; time < 10; time++)
+    {
+        back.Keep(world(40), "Go to place 3#0", near);
+        walledIn += back.Choose(map, {}, what, {mine}) && what.find("walled in") != std::string::npos ? 1 : 0;
+    }
+    EXPECT_EQ(walledIn, 3);
+}
+
 // A lever whose switch a timer passes on to another one, and a well that hangs on that other: the pull changes the well, so that a way the well stopped
 // is planned through the lever
 TEST_F(BotCoreWays, WhatHangsOnASwitchATimerTurnsAfterALeversIsChangedByItsPull)

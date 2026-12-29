@@ -50,7 +50,7 @@ void Runner::NoteWhatLiesBeyond(const View& view)
 // The things that can be got rid of (mines, bombs) in the cells under the jumps of the way that has failed: the map is right that he gets over them, so no try dies on one
 void Runner::NoteWhatHeJumps(const Action& action, const View& view)
 {
-    const Lines lines = action.Do(view);
+    const Lines lines = mLines.Of(action, view);
     const std::vector<Bot::NavNode>& nodes = view.Map().Nodes();
     JumpedThings& jumped = mJumped[action.Text()];
     for (const BotCore::Step& step : action.WhoDoes().mKind == Who::Kind::eAbe && mVariant < lines.size() ? lines[mVariant] : Line())

@@ -151,6 +151,7 @@ struct Place final
 {
     PlaceKind mKind = PlaceKind::eHello;
     u32 mId = 0; // the Mudokon, portal, lever (its entity id) the exit's index or the portal off whose screen it is
+    bool operator==(const Place& other) const { return mKind == other.mKind && mId == other.mId; }
 };
 
 Fact In(Who who, Place place);            // who stands in one of the place's cells, on his feet

@@ -43,7 +43,7 @@ bool Runner::ByAHunter(const View& view, const Bot::Answer::Stop& stop)
 // The edges of the line the failed tries were in the middle of (a stop names its step of the ask's line, which has several for an edge)
 void Runner::NoteDyingEdges(const Action& action, const View& view, const Bot::Answer& answer)
 {
-    const Lines lines = action.Do(view);
+    const Lines lines = mLines.Of(action, view);
     if (action.WhoDoes().mKind != Who::Kind::eAbe || mVariant >= lines.size())
     {
         return;
@@ -102,7 +102,7 @@ static bool SameLines(const Lines& a, const Lines& b)
 // True when the edges the tries died in, once dear, make the action's ways others: it is asked again by those, from the narrowest width
 bool Runner::AnotherWay(const Action& action, const View& view)
 {
-    const Lines before = action.Do(view);
+    const Lines before = mLines.Of(action, view);
     std::string names;
     for (DearEdge& dear : mDearEdges)
     {
@@ -119,7 +119,7 @@ bool Runner::AnotherWay(const Action& action, const View& view)
         return false;
     }
     view.SetDearEdges(DearEdges());
-    const bool another = !SameLines(before, action.Do(view));
+    const bool another = !SameLines(before, mLines.Of(action, view));
     mAsk.Log("[core] " + action.Text() + ": no start gets past: " + names + (another ? ": another way" : ": there is no other way: the first one again, with later starts"));
     if (!another)
     {
@@ -149,14 +149,14 @@ bool Runner::AnotherWay(const Action& action, const View& view)
 // later: it has its later starts before the never. Once: nothing is dear after that
 bool Runner::TheFirstWayLater(const Action& action, const View& view, s32 from)
 {
-    const Lines before = action.Do(view);
+    const Lines before = mLines.Of(action, view);
     for (DearEdge& dear : mDearEdges)
     {
         dear.mInForce ? dear.mGoneRound.push_back(action.Text()) : void();
         dear.mInForce = false;
     }
     view.SetDearEdges(DearEdges());
-    if (SameLines(before, action.Do(view)))
+    if (SameLines(before, mLines.Of(action, view)))
     {
         return false;
     }
@@ -182,7 +182,7 @@ bool Runner::RoundTheHuntersFloor(const Action& action, const View& view, const 
     {
         return false;
     }
-    const Lines before = action.Do(view);
+    const Lines before = mLines.Of(action, view);
     std::vector<DearEdge> held;
     for (const Hunter& hunter : view.Hunters())
     {
@@ -210,7 +210,7 @@ bool Runner::RoundTheHuntersFloor(const Action& action, const View& view, const 
     std::vector<s32> dear = DearEdges();
     std::transform(held.begin(), held.end(), std::back_inserter(dear), [](const DearEdge& edge) { return edge.mEdge; });
     view.SetDearEdges(dear);
-    const bool open = !SameLines(before, action.Do(view));
+    const bool open = !SameLines(before, mLines.Of(action, view));
     const std::vector<s32> things = view.ThingsBefore(here, view.CellsOf(place));
     view.SetDearEdges(DearEdges());
     if (open)
