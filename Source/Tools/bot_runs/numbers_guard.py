@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
-"""numbers_guard.py [tree] [--lower]: the numbers and margins of the old world and map code (Source/relive_lib/Bot) may only fall.
+"""numbers_guard.py [tree] [--lower]: the numbers and margins of the old world and map code (old_code.txt) may only fall.
 numbers_allow.tsv holds for each file how many bare numbers above 2 and how many margins it had when it was last lowered; a file with more, or
 one that is not listed and has any, fails. So does one with fewer: --lower writes the lower counts down (it raises none and adds no file).
-A margin is a place held against a box moved by a number, or a distance held against a number. The core (BotCore) may have none at all.
+A margin is a place held against a box moved by a number, or a distance held against a number. The core (every other file of Source/relive_lib/Bot) may have none at all.
 What is wanted instead: a constant or a pure function of the game's own code, a fact of the level data, or a try in the game."""
 import os
 import re
 import sys
+
+from bot_layout import Layout
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 LIST = os.path.join(HERE, "numbers_allow.tsv")
@@ -26,14 +28,11 @@ def count(text):
     return numbers, margins
 
 
-def counts(root, part):
+def counts(root, files):
     found = {}
-    for folder, _, files in os.walk(os.path.join(root, "relive_lib", part)):
-        for name in files:
-            if name.endswith((".cpp", ".hpp")):
-                path = os.path.join(folder, name)
-                with open(path, errors="replace") as f:
-                    found[os.path.relpath(path, os.path.join(root, "relive_lib")).replace(os.sep, "/")] = count(f.read())
+    for name in files:
+        with open(os.path.join(root, "relive_lib", name), errors="replace") as f:
+            found[name] = count(f.read())
     return found
 
 
@@ -69,7 +68,8 @@ def write_list(rows):
 def main(arguments):
     places = [a for a in arguments if not a.startswith("--")]
     root = os.path.abspath(places[0] if places else os.path.join(HERE, "..", ".."))
-    now, core, allowed = counts(root, "Bot"), counts(root, "BotCore"), read_list()
+    layout = Layout(root)
+    now, core, allowed = counts(root, layout.of_old), counts(root, layout.core), read_list()
     if "--lower" in arguments:
         allowed = lower(now, allowed)
         write_list(allowed)

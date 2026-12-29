@@ -6,7 +6,11 @@
 #include <array>
 #include <cctype>
 #include <cstdio>
-#include "../../Planner/DomainHelpers.hpp"
+#include "../../../GameType.hpp"
+#include "../Domain.hpp"
+#include "../NavGraph.hpp"
+#include "../ThrowArc.hpp"
+#include "../World.hpp"
 
 namespace Bot {
 

@@ -1,11 +1,13 @@
 #include "BotTestsShared.hpp"
-#include "BotCore/Action.hpp"
-#include "BotCore/Exoddus/RideTo.hpp"
-#include "BotCore/Exoddus/TeleportTo.hpp"
-#include "BotCore/Exoddus/TrackSurvey.hpp"
-#include "BotCore/View.hpp"
+#include "Bot/Actions/Action.hpp"
+#include "Bot/Actions/Use/RideTo.hpp"
+#include "Bot/Actions/Sligs/SligTeleport.hpp"
+#include "Bot/Actions/Use/TeleportThere.hpp"
+#include "Bot/Actions/Use/TeleportTo.hpp"
+#include "Bot/Ask/TrackSurvey.hpp"
+#include "Bot/World/WorldView.hpp"
 #include "Collisions.hpp"
-#include "Bot/World.hpp"
+#include "Bot/World/World.hpp"
 
 // What goes on rails (Exoddus' mine car): the place he gets in at, the facts of it standing, the rides the game was asked for, and the line of a ride.
 
@@ -53,7 +55,7 @@ TEST(BotCoreCar, WhereItStandsIsAPlaceAndInItHeIsInNoCell)
     World world;
     world.mMount = CarAt(300, 260, false);
     AbeState abe = HeAt(350, 260);
-    const BotCore::View view(world, abe, map);
+    const BotCore::WorldView view(world, abe, map);
     const BotCore::Place car = {BotCore::PlaceKind::eMount, 0};
     // (it has no id of its own: the widest id of another kind, a lift's stop, stays what it was)
     BotCore::Who who;
@@ -66,24 +68,24 @@ TEST(BotCoreCar, WhereItStandsIsAPlaceAndInItHeIsInNoCell)
     ASSERT_EQ(view.CellsOf(car).size(), 1u);
     EXPECT_EQ(view.CellsOf(car)[0], map.NodeAt(300, 260, false));
     EXPECT_FALSE(view.IsTrue(BotCore::In(BotCore::Who::Abe(), car)));
-    EXPECT_TRUE(BotCore::View(world, HeAt(300, 260), map).IsTrue(BotCore::In(BotCore::Who::Abe(), car)));
-    EXPECT_FALSE(BotCore::View::Live(world, abe, map, BotCore::RidesStill()));
+    EXPECT_TRUE(BotCore::WorldView(world, HeAt(300, 260), map).IsTrue(BotCore::In(BotCore::Who::Abe(), car)));
+    EXPECT_FALSE(BotCore::WorldView::Live(world, abe, map, BotCore::RidesStill()));
     // (in it: he is in no cell, it stands on its spot and on no other; while it goes it stands nowhere)
     world.mMount = CarAt(300, 260, true);
     abe.mThrough = Through::eMineCar;
     abe.mMove = Move::eBusy;
     abe.mX = 300;
-    EXPECT_LT(BotCore::View(world, abe, map).CellOf(BotCore::Who::Abe()), 0);
-    EXPECT_TRUE(BotCore::View::Live(world, abe, map, BotCore::RidesStill()));
-    EXPECT_TRUE(BotCore::View::Live(world, abe, map, BotCore::RidesStillAt(300, 260)));
-    EXPECT_FALSE(BotCore::View::Live(world, abe, map, BotCore::RidesStillAt(325, 260)));
+    EXPECT_LT(BotCore::WorldView(world, abe, map).CellOf(BotCore::Who::Abe()), 0);
+    EXPECT_TRUE(BotCore::WorldView::Live(world, abe, map, BotCore::RidesStill()));
+    EXPECT_TRUE(BotCore::WorldView::Live(world, abe, map, BotCore::RidesStillAt(300, 260)));
+    EXPECT_FALSE(BotCore::WorldView::Live(world, abe, map, BotCore::RidesStillAt(325, 260)));
     world.mMount.mIdle = false;
-    EXPECT_FALSE(BotCore::View::Live(world, abe, map, BotCore::RidesStillAt(300, 260)));
-    EXPECT_FALSE(BotCore::View::Live(world, abe, map, BotCore::RidesStill()));
+    EXPECT_FALSE(BotCore::WorldView::Live(world, abe, map, BotCore::RidesStillAt(300, 260)));
+    EXPECT_FALSE(BotCore::WorldView::Live(world, abe, map, BotCore::RidesStill()));
     // (a beast that comes to a call is no such place)
     world.mMount = CarAt(300, 260, false);
     world.mMount.mOnRails = false;
-    EXPECT_TRUE(BotCore::View(world, HeAt(300, 260), map).CellsOf(car).empty());
+    EXPECT_TRUE(BotCore::WorldView(world, HeAt(300, 260), map).CellsOf(car).empty());
 }
 
 TEST(BotCoreCar, EachSpotFoundIsAskedItsFourKeys)
@@ -120,7 +122,7 @@ TEST(BotCoreCar, ARideToAPlaceHisFeetDoNotReachIsOfferedAndItsLineHoldsEachKeyTo
     map.Build(TwoFloorsApart());
     World world;
     world.mMount = CarAt(300, 260, false);
-    const BotCore::View view(world, HeAt(300, 260), map);
+    const BotCore::WorldView view(world, HeAt(300, 260), map);
     // (the far floor's cells: it stands on the first of them after the rides, the place is the last)
     std::vector<BotCore::Cell> far;
     for (std::size_t i = 0; i < map.Nodes().size(); i++)
@@ -136,13 +138,13 @@ TEST(BotCoreCar, ARideToAPlaceHisFeetDoNotReachIsOfferedAndItsLineHoldsEachKeyTo
     view.SetNearer({{there}});
     const BotCore::Place place = {BotCore::PlaceKind::eNearer, 0};
     const auto offered = [&view]() {
-        BotCore::Offers offers;
+        BotCore::PossibleActions offers;
         BotCore::RideTo::Find(view, offers);
         return offers.All().size();
     };
     // (before the game is asked it is offered and has no line; with the rides known it has one)
     EXPECT_EQ(offered(), 1u);
-    EXPECT_TRUE(BotCore::RideTo(place).Do(view).empty());
+    EXPECT_TRUE(BotCore::RideTo(place).InputToPerform(view).empty());
     map.NoteRides(300, 260, {{300, 260, Bot::Btn::eRight, 350, 260}, {350, 260, Bot::Btn::eUp, outX, 160}});
     EXPECT_EQ(offered(), 1u);
     const std::vector<BotCore::RideTo::Way> ways = BotCore::RideTo::Ways(view, place);
@@ -150,7 +152,7 @@ TEST(BotCoreCar, ARideToAPlaceHisFeetDoNotReachIsOfferedAndItsLineHoldsEachKeyTo
     EXPECT_EQ(ways[0].mRides.size(), 2u);
     EXPECT_EQ(ways[0].mOut, far.front());
     EXPECT_EQ(ways[0].mTo, there);
-    const BotCore::Lines lines = BotCore::RideTo(place).Do(view);
+    const BotCore::Lines lines = BotCore::RideTo(place).InputToPerform(view);
     ASSERT_EQ(lines.size(), 2u);
     const BotCore::Line& line = lines[0];
     ASSERT_GE(line.size(), 7u);
@@ -165,9 +167,9 @@ TEST(BotCoreCar, ARideToAPlaceHisFeetDoNotReachIsOfferedAndItsLineHoldsEachKeyTo
     NavGraph other;
     other.Build(TwoFloorsApart());
     other.NoteRides(300, 260, {{300, 260, Bot::Btn::eRight, 350, 260}});
-    const BotCore::View noWay(world, HeAt(300, 260), other);
+    const BotCore::WorldView noWay(world, HeAt(300, 260), other);
     noWay.SetNearer({{there}});
-    BotCore::Offers offers;
+    BotCore::PossibleActions offers;
     BotCore::RideTo::Find(noWay, offers);
     EXPECT_TRUE(offers.All().empty());
 }
@@ -177,7 +179,7 @@ TEST(BotCoreCar, TheFramesToAllCellsAreThoseToEach)
 {
     NavGraph map;
     map.Build(TwoFloorsApart());
-    const BotCore::View view(World(), HeAt(300, 160), map);
+    const BotCore::WorldView view(World(), HeAt(300, 160), map);
     const BotCore::Cell from = map.NodeAt(300, 160, false);
     ASSERT_GE(from, 0);
     const std::vector<s32> all = view.FramesFrom(from);
@@ -215,11 +217,11 @@ TEST(BotCoreCar, AShutGateAcrossTheRailsIsANeedOfTheRideAndItsOpeningMakesTheRid
     const BotCore::Cell there = map.NodeAt(300, 160, false);
     const BotCore::Place place = {BotCore::PlaceKind::eNearer, 0};
     const auto needs = [&]() {
-        const BotCore::View view(world, HeAt(300, 260), map);
+        const BotCore::WorldView view(world, HeAt(300, 260), map);
         view.SetNearer({{there}});
-        BotCore::Offers offers;
+        BotCore::PossibleActions offers;
         BotCore::RideTo::Find(view, offers);
-        return offers.All().size() == 1 ? offers.All()[0]->Needs() : BotCore::Facts();
+        return offers.All().size() == 1 ? offers.All()[0]->Preconditions() : BotCore::Facts();
     };
     ASSERT_EQ(needs().size(), 2u);
     EXPECT_EQ(needs()[0], BotCore::SwitchIs(40, 1));
@@ -251,7 +253,7 @@ TEST(BotCoreCar, TheGateWhoseLeverLeadsOnToTheOtherIsOpenedFirst)
     }
     NavGraph map;
     map.Build(in);
-    const BotCore::View view(world, HeAt(300, 160), map);
+    const BotCore::WorldView view(world, HeAt(300, 160), map);
     ASSERT_EQ(view.Levers().size(), 2u);
     ASSERT_GE(view.WalkFrames(view.Levers()[1].mStands[0].mCell, view.Levers()[0].mStands[0].mCell), 0);
     ASSERT_LT(view.WalkFrames(view.Levers()[0].mStands[0].mCell, view.Levers()[1].mStands[0].mCell), 0);
@@ -287,7 +289,7 @@ TEST(BotCoreCar, ATeleportersLeverTakesHimToAPlaceHisFeetDoNotReach)
     Entity lever = MakeEntity(EntityKind::eLever, 9, 500, 236, 550, 260);
     lever.mSwitch = 30;
     world.mEntities.push_back(lever);
-    const BotCore::View far(world, HeAt(300, 260), map);
+    const BotCore::WorldView far(world, HeAt(300, 260), map);
     ASSERT_EQ(far.Levers().size(), 1u);
     ASSERT_FALSE(far.Levers()[0].mStands.empty());
     const BotCore::Cell stand = far.Levers()[0].mStands[0].mCell;
@@ -296,24 +298,77 @@ TEST(BotCoreCar, ATeleportersLeverTakesHimToAPlaceHisFeetDoNotReach)
     EXPECT_EQ(map.Nodes()[static_cast<std::size_t>(lands)].mY, 160);
     far.SetNearer({{lands}});
     const BotCore::Place place = {BotCore::PlaceKind::eNearer, 0};
-    BotCore::Offers offers;
+    BotCore::PossibleActions offers;
     BotCore::TeleportTo::Find(far, offers);
     ASSERT_EQ(offers.All().size(), 1u);
-    EXPECT_EQ(offers.All()[0]->Needs()[0], BotCore::In(BotCore::Who::Abe(), {BotCore::PlaceKind::eLeverStand, 9}));
+    EXPECT_EQ(offers.All()[0]->Preconditions()[0], BotCore::In(BotCore::Who::Abe(), {BotCore::PlaceKind::eLeverStand, 9}));
     // (from another cell there is no line; from the lever's stand: he faces it, pulls, and is there)
-    EXPECT_TRUE(BotCore::TeleportTo(9, place).Do(far).empty());
-    const BotCore::View by(world, HeAt(map.Nodes()[static_cast<std::size_t>(stand)].mX, 260), map);
+    EXPECT_TRUE(BotCore::TeleportTo(9, place).InputToPerform(far).empty());
+    const BotCore::WorldView by(world, HeAt(map.Nodes()[static_cast<std::size_t>(stand)].mX, 260), map);
     by.SetNearer({{lands}});
-    const BotCore::Lines lines = BotCore::TeleportTo(9, place).Do(by);
-    ASSERT_EQ(lines.size(), 2u);
+    const BotCore::Lines lines = BotCore::TeleportTo(9, place).InputToPerform(by);
+    ASSERT_EQ(lines.size(), 3u);
     EXPECT_EQ(lines[0].size(), 3u);
+    // (who is on that side may end him on every way on from there: then he goes there and stops, and what ended him is another matter; with nobody there it is no use)
+    BotCore::PossibleActions nobody;
+    BotCore::TeleportThere::Find(by, nobody);
+    EXPECT_TRUE(nobody.All().empty());
+    BotCore::WorldView hunted(world, HeAt(map.Nodes()[static_cast<std::size_t>(stand)].mX, 260), map);
+    BotCore::Hunter slog;
+    slog.mId = 4;
+    slog.mGuid = Guid::NewGuid();
+    slog.mCell = lands;
+    hunted.Add(slog);
+    BotCore::PossibleActions there;
+    BotCore::TeleportThere::Find(hunted, there);
+    ASSERT_EQ(there.All().size(), 1u);
+    EXPECT_EQ(there.All()[0]->ExpectedResult(), BotCore::Facts{BotCore::Changed(BotCore::NumberOfGuid(slog.mGuid))});
+    ASSERT_EQ(there.All()[0]->InputToPerform(hunted).size(), 1u);
+    EXPECT_EQ(there.All()[0]->InputToPerform(hunted)[0].size(), 3u);
+    EXPECT_EQ(there.All()[0]->EndCell(hunted, 0), lands);
+    // (one that sleeps there is no hunter yet, and ends him all the same)
+    BotCore::WorldView asleep(world, HeAt(map.Nodes()[static_cast<std::size_t>(stand)].mX, 260), map);
+    asleep.Add(BotCore::Sleeper{77, lands});
+    BotCore::PossibleActions past;
+    BotCore::TeleportThere::Find(asleep, past);
+    ASSERT_EQ(past.All().size(), 1u);
+    EXPECT_EQ(past.All()[0]->ExpectedResult(), BotCore::Facts{BotCore::Changed(77)});
+    // (a Slig he may hold on the low floor, and a lever on the upper one: it goes by the teleporter too, pulls the lever in it and is there. One that is up there walks)
+    for (const bool low : {true, false})
+    {
+        World both = world;
+        Entity upper = MakeEntity(EntityKind::eLever, 11, map.Nodes()[static_cast<std::size_t>(lands)].mX - 20, 136, map.Nodes()[static_cast<std::size_t>(lands)].mX + 20, 160);
+        upper.mSwitch = 31;
+        both.mEntities.push_back(upper);
+        BotCore::WorldView held(both, HeAt(300, 260), map);
+        BotCore::Sligger slig;
+        slig.mId = 4000;
+        slig.mDrivable = true;
+        slig.mFloorCell = low ? map.NodeAt(425, 260, false) : lands;
+        ASSERT_GE(slig.mFloorCell, 0);
+        held.Add(slig);
+        held.Refresh();
+        BotCore::PossibleActions over;
+        BotCore::SligTeleport::Find(held, over);
+        const auto up = std::find_if(over.All().begin(), over.All().end(), [](const auto& offer) { return offer->Text() == "Slig teleports by lever#9 to place 2#11"; });
+        EXPECT_EQ(up != over.All().end(), low);
+        if (low)
+        {
+            EXPECT_EQ((*up)->Preconditions(), BotCore::Facts{BotCore::Holds(4000)});
+            held.PretendAt(BotCore::Who::Slig(4000), slig.mFloorCell);
+            const BotCore::Lines sent = (*up)->InputToPerform(held);
+            ASSERT_FALSE(sent.empty());
+            const auto presses = std::count_if(sent[0].begin(), sent[0].end(), [](const BotCore::Step& step) { return step.mKind == BotCore::Step::Kind::ePress; });
+            EXPECT_EQ(presses, 1);
+        }
+    }
     // (the lever's other side is outside the teleporter: he walks into it first, in the same line)
     const BotCore::Cell outside = far.Levers()[0].mStands.back().mCell;
     ASSERT_EQ(BotCore::TeleportTo::Lands(far, far.Levers()[0], outside), -1);
-    const BotCore::View beside(world, HeAt(map.Nodes()[static_cast<std::size_t>(outside)].mX, 260), map);
+    const BotCore::WorldView beside(world, HeAt(map.Nodes()[static_cast<std::size_t>(outside)].mX, 260), map);
     beside.SetNearer({{lands}});
-    const BotCore::Lines walked = BotCore::TeleportTo(9, place).Do(beside);
-    ASSERT_EQ(walked.size(), 2u);
+    const BotCore::Lines walked = BotCore::TeleportTo(9, place).InputToPerform(beside);
+    ASSERT_EQ(walked.size(), 3u);
     ASSERT_EQ(walked[0].size(), 4u);
     EXPECT_EQ(walked[0][0].mKind, BotCore::Step::Kind::eMoveTo);
     EXPECT_EQ(walked[0][0].mCell, stand);

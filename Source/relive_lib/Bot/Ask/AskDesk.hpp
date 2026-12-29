@@ -1,7 +1,7 @@
 #pragma once
 
 #include "AskTypes.hpp"
-#include "../Checkpoint.hpp"
+#include "Checkpoint.hpp"
 #include <memory>
 #include <string>
 #include <vector>

@@ -4,7 +4,11 @@
 #include <set>
 #include <tuple>
 #include <array>
-#include "../../Planner/DomainHelpers.hpp"
+#include "../../../GameType.hpp"
+#include "../Domain.hpp"
+#include "../NavGraph.hpp"
+#include "../ThrowArc.hpp"
+#include "../World.hpp"
 extern s16 gNumCamSwappers; // Engine.cpp
 
 namespace Bot {

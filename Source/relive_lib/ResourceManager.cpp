@@ -1040,6 +1040,11 @@ static std::string DescribeCam(EReliveLevelIds lvlId, u32 pathNumber, u32 camNum
     return "Camera " + std::to_string(camNumber) + " of path " + std::to_string(pathNumber) + " of level \"" + LvlDirName(lvlId) + "\"";
 }
 
+bool ResourceManager::HasCam(EReliveLevelIds lvlId, u32 pathNumber, u32 camNumber) const
+{
+    return std::any_of(mSearchPaths.begin(), mSearchPaths.end(), [&](const auto& basePath) { return mFs.FileExists((CamBaseName(basePath, lvlId, pathNumber, camNumber).GetPath() + ".png").c_str()); });
+}
+
 class CamLoaderJob final : public IJob
 {
 public:

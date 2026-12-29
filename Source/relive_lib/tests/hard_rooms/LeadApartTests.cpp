@@ -1,6 +1,6 @@
 #include "Rooms.hpp"
-#include "BotCore/Actions/Lead.hpp"
-#include "BotCore/Actions/LeadApart.hpp"
+#include "Bot/Actions/Mudokons/Lead.hpp"
+#include "Bot/Actions/Mudokons/LeadApart.hpp"
 
 // A Mudokon and its portal are on one ledge (y 160) that he has no way on to; he stands on the floor far below it (y 420), from where the portal hears him.
 struct LedgeOverAFloor final
@@ -19,9 +19,9 @@ struct LedgeOverAFloor final
         mMud = mMap.NodeAt(575, 160, false);
         mHis = mMap.NodeAt(600, 420, false);
     }
-    BotCore::View Look() const
+    BotCore::WorldView Look() const
     {
-        BotCore::View view(mMap);
+        BotCore::WorldView view(mMap);
         BotCore::Mudokon mud = MudokonAt(7, mMud);
         mud.mTalkCells = {mHis};
         view.Add(mud);
@@ -43,7 +43,7 @@ TEST(BotCoreLeadApart, AMudokonOnALedgeHeCanNotGetOnToIsLedAlongItWhileHeGoesBel
     const LedgeOverAFloor room;
     ASSERT_GE(room.mMud, 0);
     ASSERT_GE(room.mHis, 0);
-    const BotCore::View view = room.Look();
+    const BotCore::WorldView view = room.Look();
     ASSERT_LT(view.WalkFrames(room.mHis, room.mMud), 0);
     // (with him it has no line: the Runner has found that out)
     EXPECT_EQ(PlanText(view, BotCore::Rescued(7), {"Lead Mudokon#7 to portal#9", "Go to place 1#9"}), "Lead Mudokon#7 to portal#9 from another floor > Rescue Mudokon#7 via portal#9 from another floor");
@@ -52,13 +52,13 @@ TEST(BotCoreLeadApart, AMudokonOnALedgeHeCanNotGetOnToIsLedAlongItWhileHeGoesBel
 TEST(BotCoreLeadApart, HeGoesHisOwnWayAndWaitsUntilItStandsByThePortal)
 {
     const LedgeOverAFloor room;
-    const BotCore::View view = room.Look();
-    const BotCore::Offers offers = OffersOf<BotCore::LeadApart>(view);
+    const BotCore::WorldView view = room.Look();
+    const BotCore::PossibleActions offers = OffersOf<BotCore::LeadApart>(view);
     ASSERT_EQ(offers.All().size(), 1u);
     const BotCore::Action& lead = *offers.All()[0];
-    EXPECT_TRUE(HasFact(lead.Needs(), BotCore::StandsOn(7, view.StretchOf(room.mMud))));
+    EXPECT_TRUE(HasFact(lead.Preconditions(), BotCore::StandsOn(7, view.StretchOf(room.mMud))));
     EXPECT_TRUE(lead.Keeps(view).empty());
-    const BotCore::Lines lines = lead.Do(view);
+    const BotCore::Lines lines = lead.InputToPerform(view);
     ASSERT_EQ(lines.size(), lead.GaitsPerWay()); // (one floor hears him: its nearest cell, by a run and by a walk)
     EXPECT_EQ(lines[0][3].mFact, BotCore::Following(7));
     EXPECT_EQ(lines[0][4].mKind, BotCore::Step::Kind::eMoveTo);
@@ -69,7 +69,7 @@ TEST(BotCoreLeadApart, HeGoesHisOwnWayAndWaitsUntilItStandsByThePortal)
 TEST(BotCoreLeadApart, APortalNoOtherFloorHearsIsNoOffer)
 {
     const LedgeOverAFloor room;
-    BotCore::View view(room.mMap);
+    BotCore::WorldView view(room.mMap);
     view.Add(MudokonAt(7, room.mMud));
     BotCore::Portal portal;
     portal.mId = 9;
@@ -96,7 +96,7 @@ TEST(BotCoreLeadApart, ItIsLedAlongItsOwnLedgeWhenHeChantsFromTheNext)
     ASSERT_GE(mudAt, 0);
     for (const bool takes : {true, false})
     {
-        BotCore::View view(map);
+        BotCore::WorldView view(map);
         view.Add(MudokonAt(7, mudAt));
         BotCore::Portal portal;
         portal.mId = 9;
@@ -112,9 +112,9 @@ TEST(BotCoreLeadApart, ItIsLedAlongItsOwnLedgeWhenHeChantsFromTheNext)
         view.NoteDrops();
         view.Refresh();
         ASSERT_NE(view.StretchOf(mudAt), view.StretchOf(portal.mChantCells[0]));
-        const auto fromItsOwn = [&](const std::unique_ptr<BotCore::Action>& lead) { return HasFact(lead->Needs(), BotCore::StandsOn(7, view.StretchOf(mudAt))); };
-        const BotCore::Offers apart = OffersOf<BotCore::LeadApart>(view);
-        const BotCore::Offers beside = OffersOf<BotCore::Lead>(view);
+        const auto fromItsOwn = [&](const std::unique_ptr<BotCore::Action>& lead) { return HasFact(lead->Preconditions(), BotCore::StandsOn(7, view.StretchOf(mudAt))); };
+        const BotCore::PossibleActions apart = OffersOf<BotCore::LeadApart>(view);
+        const BotCore::PossibleActions beside = OffersOf<BotCore::Lead>(view);
         EXPECT_EQ(std::any_of(apart.All().begin(), apart.All().end(), fromItsOwn), takes);
         EXPECT_EQ(std::any_of(beside.All().begin(), beside.All().end(), fromItsOwn), takes);
     }
@@ -137,7 +137,7 @@ TEST(BotCoreLeadApart, WhereHeCanGoToItHimselfItIsNoOffer)
         }
         NavGraph map;
         map.Build(in);
-        BotCore::View view(map);
+        BotCore::WorldView view(map);
         view.Add(MudokonAt(7, map.NodeAt(575, 160, false)));
         BotCore::Portal portal;
         portal.mId = 9;

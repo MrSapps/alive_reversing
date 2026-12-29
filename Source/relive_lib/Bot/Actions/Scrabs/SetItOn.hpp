@@ -1,0 +1,40 @@
+#pragma once
+
+#include "../Action.hpp"
+#include "../../World/Things.hpp"
+
+// He takes over a Scrab or a Paramite, sends it along its floor to the creatures that stand there on one screen, has it kill each of them, and is himself again. A Scrab howls
+// first, where he took it over (those on another screen do not hear that), and goes through them in a spin, which kills in every turn of it; or, as any of the two, it stamps until
+// they are dead, which kills once a stamp. Whether it lives through that, how fast it has to come and where it has to begin is not said here: there is a line for each of them,
+// and the game says which does it. A gate between it and them has to be open first: that is a need, so who opens it is found by the search.
+// May know: the hunters and the floor each is on (WorldView), the map's gates, the chant of an errand (BeastErrand).
+namespace BotCore {
+
+class SetItOn final : public Action
+{
+public:
+    // prey: those of one screen on the beast's floor, the farthest from it first; gates: what has to be so for it to come to them
+    SetItOn(const Hunter& beast, const std::vector<Hunter>& prey, const std::vector<s32>& at, const Facts& gates, bool left) : mBeast(beast.mId), mHowls(!beast.mEatsMeat), mPrey(prey), mAt(at), mGates(gates), mLeft(left) {}
+    Who WhoDoes() const override { return Who::Abe(); }
+    Facts Preconditions() const override; // (it is on his screen, and nothing is shut between it and them)
+    Facts ExpectedResult() const override; // they are dead; and the chant spends the power to be unseen, if he has it
+    Lines InputToPerform(const WorldView& view) const override;
+    s32 Cost(const Bot::NavGraph&) const override;
+    bool IsAMatterOfWhen() const override { return true; } // (it goes about, and may be off his screen before he has it)
+    Tried WhatItTries() const override { return Tried::eCell; }
+    std::string Text() const override;
+    static void Find(const WorldView& view, PossibleActions& offers);
+
+private:
+    void Spins(Lines& lines) const;
+    void Stamps(Lines& lines) const;
+    Line ThenItIsLetGo(Line line, u32 keys) const; // they are dead one after the other while the keys are held
+    u32 mBeast;
+    bool mHowls; // a Scrab
+    std::vector<Hunter> mPrey;
+    std::vector<s32> mAt; // where each of them is
+    Facts mGates;
+    bool mLeft; // they are to the left of it
+};
+
+} // namespace BotCore

@@ -6,8 +6,8 @@
 #include "KeptTries.hpp"
 #include "LinePlayer.hpp"
 #include "StartSearch.hpp"
-#include "../Checkpoint.hpp"
-#include "../GameView.hpp"
+#include "Checkpoint.hpp"
+#include "../World/GameView.hpp"
 #include "../../StateHash.hpp"
 #include <chrono>
 #include <string>
@@ -307,6 +307,8 @@ private:
     void BeginThen(BaseMap& map);
     void BeginNextThen(BaseMap& map);
     void FinishThen(BaseMap& map);
+    void NothingComesAfterIt(BaseMap& map);
+    std::shared_ptr<Answer> BackToTheOneBefore();
 
     Phase mPhase = Phase::eIdle;
     Ask mAsk;

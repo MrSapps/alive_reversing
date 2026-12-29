@@ -6,6 +6,7 @@
 #include "../../../../AliveLibAE/Abe.hpp"
 #include "../../../../AliveLibAE/Slig.hpp"
 #include "../../../../AliveLibAE/Slog.hpp"
+#include "../../../../AliveLibAE/SlogSpawner.hpp"
 #include "../../../../AliveLibAE/UXB.hpp"
 #include <algorithm>
 
@@ -160,6 +161,20 @@ void AeSide::ReadTheSlogs(Reading& reading)
             }
         }
     }
+}
+
+std::vector<KennelNow> AeSide::KennelsAbout() const
+{
+    std::vector<KennelNow> about;
+    for (s32 i = 0; i < gBaseGameObjects->Size(); i++)
+    {
+        const BaseGameObject* pObj = gBaseGameObjects->ItemAt(i);
+        if (const ::SlogSpawner* kennel = pObj && !pObj->GetDead() ? dynamic_cast<const ::SlogSpawner*>(pObj) : nullptr)
+        {
+            about.push_back({kennel->TlvInfo(), kennel->StillToMake(), FP_GetExponent(kennel->XPos())});
+        }
+    }
+    return about;
 }
 
 } // namespace Bot

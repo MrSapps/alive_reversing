@@ -728,15 +728,6 @@ SET(relive_lib_src
     AutomationSpawn.cpp
     SpawnDump.hpp
     SpawnDump.cpp
-    Bot/Actions/Items/Disarm.hpp
-    Bot/World/DirectionalStandSpot.hpp
-    Bot/World/WorldView.hpp
-    Bot/Actions/Facts.hpp
-    Bot/Moves/Hurry.hpp
-    Bot/Actions/Sligs/FlierClock.hpp
-    Bot/Actions/TaskBase.hpp
-    Bot/Moves/GoTo.hpp
-    Bot/Planner/DomainHelpers.hpp
     Bot/Planner/EntityNames.cpp
     Bot/World/BuildNavInput.cpp
     Bot/World/Enemies/FlyingSlig.cpp
@@ -804,7 +795,7 @@ SET(relive_lib_src
     Bot/World/Read/AoCreatures.cpp
     Bot/World/Read/Lifts.cpp
     Bot/World/Read/MinesAndLasers.cpp
-    Bot/World/Read/AoKennels.cpp
+    Bot/World/Read/Kennels.cpp
     Bot/World/Read/MovingBombsRingsAndBells.cpp
     Bot/World/Read/Plates.cpp
     Bot/World/Read/PortalsAndFlyingSligs.cpp
@@ -818,17 +809,15 @@ SET(relive_lib_src
     Bot/World/Read/TheMudokons.cpp
     Bot/World/Read/ThingsThatCanBeThrownOrFall.cpp
     Bot/World/Things.cpp
-    Bot/BeatWay.hpp
-    Bot/OpenPiece.hpp
-    Bot/GameView.hpp
-    Bot/Goap.hpp
-    Bot/Goap.cpp
-    Bot/Domain.hpp
-    Bot/Profile.hpp
-    Bot/Profile.cpp
-    Bot/World.hpp
-    Bot/Checkpoint.hpp
-    Bot/Checkpoint.cpp
+    Bot/World/GameView.hpp
+    Bot/Planner/Goap.hpp
+    Bot/Planner/Goap.cpp
+    Bot/World/Domain.hpp
+    Bot/Planner/Profile.hpp
+    Bot/Planner/Profile.cpp
+    Bot/World/World.hpp
+    Bot/Ask/Checkpoint.hpp
+    Bot/Ask/Checkpoint.cpp
     Bot/Ask/LinePlayer.cpp
     Bot/Ask/StartSearch.cpp
     Bot/Ask/Oracle.cpp
@@ -836,169 +825,177 @@ SET(relive_lib_src
     Bot/Ask/KeptTries.cpp
     Bot/Ask/OracleJudge.cpp
     Bot/Ask/AskDesk.cpp
-    BotCore/Action.cpp
-    BotCore/Actions/Exit.cpp
-    BotCore/Actions/Go.cpp
-    BotCore/Actions/WhyNoLine.cpp
-    BotCore/Actions/PullLever.cpp
-    BotCore/Actions/Slap.cpp
-    BotCore/Actions/Lead.cpp
-    BotCore/Actions/KnockDown.cpp
-    BotCore/Actions/CallOff.cpp
-    BotCore/Actions/LeadOn.cpp
-    BotCore/Actions/LeadApart.cpp
-    BotCore/Actions/DrawOver.cpp
-    BotCore/Actions/DropOn.cpp
-    BotCore/Exoddus/DropMud.cpp
-    BotCore/Actions/RunIn.cpp
-    BotCore/Actions/Sting.cpp
-    BotCore/Actions/BeShrykull.cpp
-    BotCore/Actions/Defuse.cpp
-    BotCore/Actions/RingBlast.cpp
-    BotCore/Actions/Ambush.cpp
-    BotCore/Actions/Bring.cpp
-    BotCore/Exoddus/Gather.cpp
-    BotCore/Exoddus/Work.cpp
-    BotCore/Exoddus/Crew.cpp
-    BotCore/Exoddus/SetToWork.cpp
-    BotCore/Exoddus/Heal.cpp
-    BotCore/Exoddus/TurnWith.cpp
-    BotCore/Exoddus/FedDash.cpp
-    BotCore/Exoddus/DrawOnPlate.cpp
-    BotCore/Exoddus/StepOn.cpp
-    BotCore/Exoddus/AllOn.cpp
-    BotCore/Exoddus/Vanish.cpp
-    BotCore/Exoddus/GoUnseen.cpp
-    BotCore/Exoddus/RunOut.cpp
-    BotCore/Exoddus/BeastErrand.cpp
-    BotCore/Exoddus/PutAway.cpp
-    BotCore/Exoddus/ReckonedWays.cpp
-    BotCore/Exoddus/WalkOff.cpp
-    BotCore/Exoddus/SetItOn.cpp
-    BotCore/Exoddus/GlukkonWays.cpp
-    BotCore/Exoddus/GlukkonErrand.cpp
-    BotCore/Exoddus/CallGlukkon.cpp
-    BotCore/Exoddus/SligOrder.cpp
-    BotCore/Exoddus/OrderPull.cpp
-    BotCore/Exoddus/OrderLift.cpp
-    BotCore/Exoddus/OrderFire.cpp
-    BotCore/Exoddus/CallHelp.cpp
-    BotCore/Exoddus/StepOnMine.cpp
-    BotCore/Exoddus/HangAside.cpp
-    BotCore/Exoddus/BeastSurvey.cpp
-    BotCore/Exoddus/WalkIn.cpp
-    BotCore/Exoddus/RideTo.cpp
-    BotCore/Exoddus/TeleportTo.cpp
-    BotCore/Exoddus/TrackSurvey.cpp
-    BotCore/Exoddus/ViewAir.cpp
-    BotCore/Exoddus/AirWays.cpp
-    BotCore/Exoddus/AirMap.cpp
-    BotCore/Exoddus/FlyerPilot.cpp
-    BotCore/Exoddus/GlukkonPilot.cpp
-    BotCore/Exoddus/Fly.cpp
-    BotCore/Exoddus/FlyFind.cpp
-    BotCore/Exoddus/LeaveFart.cpp
-    BotCore/Exoddus/Drink.cpp
-    BotCore/Exoddus/Soothe.cpp
-    BotCore/Exoddus/TakeGlukkon.cpp
-    BotCore/Exoddus/Answer.cpp
-    BotCore/Exoddus/NakedButton.cpp
-    BotCore/Actions/ShootBelow.cpp
-    BotCore/Actions/EmptyKennel.cpp
-    BotCore/Drops.cpp
-    BotCore/Actions/Rescue.cpp
-    BotCore/Actions/Shoot.cpp
-    BotCore/Actions/TakeOver.cpp
-    BotCore/Actions/DashPull.cpp
-    BotCore/Actions/TakeThrowable.cpp
-    BotCore/Actions/Throw.cpp
-    BotCore/ThrowFacts.cpp
-    BotCore/ViewThrow.cpp
-    BotCore/ViewMudokons.cpp
-    BotCore/WayLine.cpp
-    BotCore/Script.cpp
-    BotCore/Hang.cpp
-    BotCore/Ride.cpp
-    BotCore/ViewBeast.cpp
-    BotCore/Exoddus/ViewGlukkons.cpp
-    BotCore/ViewLifts.cpp
-    BotCore/ViewSingers.cpp
-    BotCore/OwnerParked.cpp
-    BotCore/ViewHunters.cpp
-    BotCore/RunnerOnward.cpp
-    BotCore/WayOn.cpp
-    BotCore/WayBack.cpp
-    BotCore/Film.cpp
-    BotCore/OwnerElsewhere.cpp
-    BotCore/HubDoors.cpp
-    BotCore/FactText.cpp
-    BotCore/ViewExits.cpp
-    BotCore/TalkFacts.cpp
-    BotCore/Route.cpp
-    BotCore/LeadsOn.cpp
-    BotCore/Maps.cpp
-    BotCore/RunnerMoments.cpp
-    BotCore/RunnerSame.cpp
-    BotCore/Actions/Fry.cpp
-    BotCore/Actions/Lure.cpp
-    BotCore/Actions/Crush.cpp
-    BotCore/Actions/OpenPortal.cpp
-    BotCore/Actions/WaitItOut.cpp
-    BotCore/SligBody.cpp
-    BotCore/SligLine.cpp
-    BotCore/SligPilot.cpp
-    BotCore/ViewSligs.cpp
-    BotCore/Explain.cpp
-    BotCore/Facts.cpp
-    BotCore/Line.cpp
-    BotCore/SligLine.cpp
-    BotCore/PortalWay.cpp
-    BotCore/Exoddus/IntoWell.cpp
-    BotCore/Owner.cpp
-    BotCore/Plan.cpp
-    BotCore/Runner.cpp
-    BotCore/RunnerPlan.cpp
-    BotCore/Learn.cpp
-    BotCore/RunnerReport.cpp
-    BotCore/RunnerNevers.cpp
-    BotCore/View.cpp
-    BotCore/LiveFacts.cpp
-    BotCore/ViewCells.cpp
-    BotCore/Prices.cpp
-    BotCore/ViewWays.cpp
-    BotCore/OwnerFillUp.cpp
-    BotCore/OwnerGoals.cpp
-    BotCore/Order.cpp
-    BotCore/BesideIt.cpp
-    BotCore/Rounds.cpp
-    BotCore/OwnerWorth.cpp
-    BotCore/RunnerNearer.cpp
-    BotCore/RunnerBeyond.cpp
-    BotCore/RunnerStops.cpp
-    BotCore/RunnerWays.cpp
-    BotCore/RunnerLandings.cpp
-    BotCore/RunnerLastResort.cpp
-    BotCore/RunnerNoUse.cpp
-    BotCore/RunnerTried.cpp
-    BotCore/RunnerAsk.cpp
-    BotCore/Widen.cpp
-    BotCore/ViewPlaces.cpp
-    Bot/NavGraph.hpp
-    Bot/FartFlight.hpp
-    Bot/FollowBelow.hpp
-    Bot/Pilot.hpp
-    Bot/ZWindow.hpp
-    Bot/ZCrossing.hpp
-    Bot/BombCycle.hpp
-    Bot/BombCycle.cpp
-    Bot/FlierFlight.hpp
-    Bot/Pilot.cpp
-    Bot/ThrowArc.hpp
-    Bot/ThrowArc.cpp
+    Bot/Actions/Action.cpp
+    Bot/Actions/Use/Exit.cpp
+    Bot/Actions/Use/Go.cpp
+    Bot/Actions/WhyNoLine.cpp
+    Bot/Actions/Use/PullLever.cpp
+    Bot/Actions/Use/Slap.cpp
+    Bot/Actions/Mudokons/Lead.cpp
+    Bot/Actions/Paramites/KnockDown.cpp
+    Bot/Actions/Mudokons/CallOff.cpp
+    Bot/Actions/Mudokons/LeadOn.cpp
+    Bot/Actions/Use/LeapOver.cpp
+    Bot/World/WhoComes.cpp
+    Bot/Actions/Mudokons/LeadApart.cpp
+    Bot/Actions/Slogs/DrawOver.cpp
+    Bot/Actions/Sligs/DropOn.cpp
+    Bot/Actions/Mudokons/DropMud.cpp
+    Bot/Actions/Use/RunIn.cpp
+    Bot/Actions/Elum/Sting.cpp
+    Bot/Actions/Use/BeShrykull.cpp
+    Bot/Actions/Items/Defuse.cpp
+    Bot/Actions/Use/RingBlast.cpp
+    Bot/Actions/Sligs/Ambush.cpp
+    Bot/Actions/Mudokons/Bring.cpp
+    Bot/Actions/Mudokons/Gather.cpp
+    Bot/Actions/Mudokons/Work.cpp
+    Bot/Planner/Crew.cpp
+    Bot/Actions/Mudokons/SetToWork.cpp
+    Bot/Actions/Mudokons/Heal.cpp
+    Bot/Actions/Mudokons/TurnWith.cpp
+    Bot/Actions/Slogs/FedDash.cpp
+    Bot/Actions/Slogs/DrawOnPlate.cpp
+    Bot/Actions/Use/StepOn.cpp
+    Bot/Actions/Use/OverThePlate.cpp
+    Bot/Actions/Use/AllOn.cpp
+    Bot/Actions/Use/Vanish.cpp
+    Bot/Actions/Use/GoUnseen.cpp
+    Bot/Actions/Use/RunOut.cpp
+    Bot/Actions/Paramites/BeastErrand.cpp
+    Bot/Actions/Scrabs/PutAway.cpp
+    Bot/Moves/ReckonedWays.cpp
+    Bot/Actions/Scrabs/WalkOff.cpp
+    Bot/Actions/Sligs/SligPlates.cpp
+    Bot/Actions/Scrabs/SetItOn.cpp
+    Bot/Moves/GlukkonWays.cpp
+    Bot/Actions/Glukkons/GlukkonErrand.cpp
+    Bot/Actions/Glukkons/CallGlukkon.cpp
+    Bot/Actions/Glukkons/SligOrder.cpp
+    Bot/Actions/Glukkons/OrderPull.cpp
+    Bot/Actions/Glukkons/OrderLift.cpp
+    Bot/Actions/Glukkons/OrderFire.cpp
+    Bot/Actions/Glukkons/CallHelp.cpp
+    Bot/Actions/Glukkons/StepOnMine.cpp
+    Bot/Actions/Scrabs/HangAside.cpp
+    Bot/Ask/BeastSurvey.cpp
+    Bot/Ask/BeastLegs.cpp
+    Bot/Actions/Mudokons/WalkIn.cpp
+    Bot/Actions/Use/RideTo.cpp
+    Bot/Actions/Sligs/SligTeleport.cpp
+    Bot/Actions/Use/TeleportThere.cpp
+    Bot/Actions/Use/TeleportTo.cpp
+    Bot/Actions/Use/TeleportOn.cpp
+    Bot/Ask/TrackSurvey.cpp
+    Bot/World/WorldViewAir.cpp
+    Bot/World/AirWays.cpp
+    Bot/World/AirMap.cpp
+    Bot/Moves/FlyerPilot.cpp
+    Bot/Moves/GlukkonPilot.cpp
+    Bot/Actions/Items/Fly.cpp
+    Bot/Actions/Items/FlyFind.cpp
+    Bot/Actions/Items/LeaveFart.cpp
+    Bot/Actions/Items/Drink.cpp
+    Bot/Actions/Mudokons/Soothe.cpp
+    Bot/Actions/Glukkons/TakeGlukkon.cpp
+    Bot/Actions/Glukkons/Answer.cpp
+    Bot/Actions/Use/NakedButton.cpp
+    Bot/Actions/Sligs/ShootBelow.cpp
+    Bot/Actions/Sligs/EmptyKennel.cpp
+    Bot/World/Drops.cpp
+    Bot/Actions/Mudokons/Rescue.cpp
+    Bot/Actions/Sligs/Shoot.cpp
+    Bot/Actions/Sligs/TakeOver.cpp
+    Bot/Actions/Use/DashPull.cpp
+    Bot/Actions/Items/TakeThrowable.cpp
+    Bot/Actions/Items/Throw.cpp
+    Bot/World/ThrowFacts.cpp
+    Bot/World/WorldViewThrow.cpp
+    Bot/World/WorldViewMudokons.cpp
+    Bot/Moves/WayLine.cpp
+    Bot/Run/Script.cpp
+    Bot/Moves/Hang.cpp
+    Bot/Moves/Ride.cpp
+    Bot/World/WorldViewBeast.cpp
+    Bot/World/WorldViewGlukkons.cpp
+    Bot/World/WorldViewLifts.cpp
+    Bot/World/WorldViewSingers.cpp
+    Bot/Run/OwnerParked.cpp
+    Bot/World/WorldViewHunters.cpp
+    Bot/Run/RunnerOnward.cpp
+    Bot/Run/WayOn.cpp
+    Bot/Run/WayBack.cpp
+    Bot/Run/WayBackLine.cpp
+    Bot/Run/Film.cpp
+    Bot/Run/OwnerElsewhere.cpp
+    Bot/Run/HubDoors.cpp
+    Bot/Planner/FactText.cpp
+    Bot/World/WorldViewExits.cpp
+    Bot/World/TalkFacts.cpp
+    Bot/Run/Route.cpp
+    Bot/World/LeadsOn.cpp
+    Bot/World/Maps.cpp
+    Bot/Run/RunnerMoments.cpp
+    Bot/Run/RunnerSame.cpp
+    Bot/Run/LinesOnce.cpp
+    Bot/Actions/Slogs/Fry.cpp
+    Bot/Actions/Scrabs/Lure.cpp
+    Bot/Actions/Scrabs/Crush.cpp
+    Bot/Actions/Use/OpenPortal.cpp
+    Bot/Actions/Mudokons/WaitItOut.cpp
+    Bot/Moves/SligBody.cpp
+    Bot/Moves/SligLine.cpp
+    Bot/Moves/SligPilot.cpp
+    Bot/World/WorldViewSligs.cpp
+    Bot/Planner/Explain.cpp
+    Bot/Planner/Facts.cpp
+    Bot/Moves/Line.cpp
+    Bot/Moves/SligLine.cpp
+    Bot/Moves/PortalWay.cpp
+    Bot/Moves/IntoWell.cpp
+    Bot/Moves/OutOfARoll.cpp
+    Bot/Run/Owner.cpp
+    Bot/Planner/Plan.cpp
+    Bot/Run/Runner.cpp
+    Bot/Run/RunnerPlan.cpp
+    Bot/Ask/Learn.cpp
+    Bot/Run/RunnerReport.cpp
+    Bot/Run/RunnerNevers.cpp
+    Bot/World/WorldView.cpp
+    Bot/World/LiveFacts.cpp
+    Bot/World/WorldViewCells.cpp
+    Bot/Planner/Prices.cpp
+    Bot/World/WorldViewWays.cpp
+    Bot/Run/OwnerFillUp.cpp
+    Bot/Planner/OwnerGoals.cpp
+    Bot/Planner/Order.cpp
+    Bot/Moves/BesideIt.cpp
+    Bot/Run/Rounds.cpp
+    Bot/Planner/OwnerWorth.cpp
+    Bot/Run/RunnerNearer.cpp
+    Bot/Run/RunnerBeyond.cpp
+    Bot/Run/RunnerStops.cpp
+    Bot/Run/RunnerWays.cpp
+    Bot/Run/RunnerLandings.cpp
+    Bot/Run/RunnerLastResort.cpp
+    Bot/Run/RunnerLastWait.cpp
+    Bot/Run/RunnerNoUse.cpp
+    Bot/Run/RunnerTried.cpp
+    Bot/Run/RunnerAsk.cpp
+    Bot/Run/Widen.cpp
+    Bot/World/WorldViewPlaces.cpp
+    Bot/World/NavGraph.hpp
+    Bot/Moves/Pilot.hpp
+    Bot/World/BombCycle.hpp
+    Bot/World/BombCycle.cpp
+    Bot/World/FlierFlight.hpp
+    Bot/Moves/Pilot.cpp
+    Bot/World/ThrowArc.hpp
+    Bot/World/ThrowArc.cpp
     LineScript.cpp
     MudokonCounts.cpp
     Bot/World/SligWays.cpp
-    BotCore/GamePort.cpp
+    Bot/Ask/GamePort.cpp
     WorldStatic.hpp
     WorldStatic.cpp
     SoundDebug.hpp
@@ -1181,8 +1178,8 @@ else()
     target_compile_options(psx_spu PRIVATE $<$<CONFIG:Debug>:-O2>)
 endif()
 
-# The script's bot (BotCore/Host)
-list(APPEND relive_lib_src BotCore/Host.cpp BotCore/HostEnds.cpp)
+# The script's bot (Bot/Run/Host)
+list(APPEND relive_lib_src Bot/Run/Host.cpp Bot/Run/HostEnds.cpp)
 add_library(relive_lib ${relive_lib_src})
 
 SET(relive_ipc_src
@@ -1261,7 +1258,7 @@ target_link_libraries(relive_lib
     )
 
 
-target_sources(relive_lib PRIVATE BotCore/HostExodus.cpp)
+target_sources(relive_lib PRIVATE Bot/Run/HostExodus.cpp)
 export(TARGETS relive_lib FILE relive_lib.cmake)
 
 # Links the real relive_lib target rather than hand-picking source files, so the tests build
@@ -1328,7 +1325,7 @@ endif()
 add_test(NAME relive_lib_tests COMMAND relive_lib_tests)
 
 # core_tests: the core's tests only (BotCore, the Oracle, the slig pilot where it exists), linked against whatever relive_lib holds.
-set(core_tests_src tests/CoreTestsMain.cpp tests/BotSideTests.cpp tests/BotCoreTests.cpp tests/BotCoreWayTests.cpp tests/BotCoreLiveTests.cpp tests/BotCoreThrowTests.cpp tests/BotCoreRideTests.cpp tests/BotCoreCarTests.cpp tests/BotCoreCrewTests.cpp tests/BotCoreShaftTests.cpp tests/BotCoreVaultTests.cpp tests/BotCoreBeastTests.cpp tests/BotCoreGlukkonTests.cpp tests/BotCoreErrandTests.cpp tests/BotCoreFlightTests.cpp tests/BotMapTests.cpp tests/BotOracleTests.cpp tests/TestStubs.cpp)
+set(core_tests_src tests/CoreTestsMain.cpp tests/BotSideTests.cpp tests/BotCoreTests.cpp tests/BotCoreWayTests.cpp tests/BotCoreLiveTests.cpp tests/BotCoreThrowTests.cpp tests/BotCoreRideTests.cpp tests/BotCoreCarTests.cpp tests/BotCoreCrewTests.cpp tests/BotCoreShaftTests.cpp tests/BotCoreVaultTests.cpp tests/BotCoreEnderTests.cpp tests/BotCoreBeastTests.cpp tests/BotCoreGlukkonTests.cpp tests/BotCoreErrandTests.cpp tests/BotCoreFlightTests.cpp tests/BotMapTests.cpp tests/BotOracleTests.cpp tests/TestStubs.cpp)
 if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tests/BotSligPilotTests.cpp")
     list(APPEND core_tests_src tests/BotSligPilotTests.cpp)
 endif()

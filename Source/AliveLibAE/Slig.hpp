@@ -526,6 +526,11 @@ public:
         }
         return false;
     }
+    // For the bot: while it shoots, the frames until the trigger still held kicks it back (Motion_6_Shoot)
+    s32 KicksBackIn() const
+    {
+        return field_12C_timer - static_cast<s32>(sGnFrame);
+    }
     // For the bot: it has heard a noise and turns to it or listens (Brain_22_GetAlertedTurn, Brain_23_GetAlerted)
     bool Listening()
     {

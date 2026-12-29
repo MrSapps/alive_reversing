@@ -168,7 +168,6 @@ void BuildEntities(BinaryPath& path, World& world)
     world.mSwitchSaws.clear();
     world.mBatTracks.clear();
     world.mSlogsAsleepGone.clear();
-    world.mGatesGone.clear();
     // (and where the lifts of the path before were last seen: one of them at the same x was taken for a lift of
     // this path, standing at a height it has no stop at, and there was no stepping onto this one. FeeCo's path 3
     // in the run from the Mines: no way from its door, by the lift at 2012.)
@@ -684,6 +683,7 @@ void BuildEntities(BinaryPath& path, World& world)
                     e.mState = t.mStartState == relive::Path_Slig::StartState::Sleeping ? 1 : 0;
                     e.mOp = t.mFacing == relive::reliveXDirection::eLeft ? 1 : 0;
                     e.mSwitch = t.mSligSpawnerSwitchId;
+                    e.mSpawner = t.mUnlimitedSpawns; // (and makes another each time its switch comes on)
                     // (one that starts out after him shoots as it comes, whether it sees him or not:
                     // Slig::Brain_18_StartChasing)
                     e.mInputs[0] = t.mStartState == relive::Path_Slig::StartState::Chase ? 1 : 0;

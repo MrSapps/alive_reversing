@@ -1,8 +1,10 @@
 #include "MoveProbe.hpp"
-#include "../GameView.hpp"
+#include "GameView.hpp"
 #include "../../BaseMap.hpp"
 #include "../../BinaryPath.hpp"
+#include "../../ResourceManager.hpp"
 #include "../../Collisions.hpp"
+#include "../../SwitchStates.hpp"
 #include "../../data_conversion/relive_tlvs.hpp"
 #include "../../../AliveLibAE/Input.hpp"
 #include "GameSide.hpp"
@@ -46,7 +48,12 @@ std::vector<MoveProbe::Move> MoveProbe::Moves() const
             const s32 beside = mMap.NodeAt(n.mX + (left ? -1 : 1) * NavGraph::GridStep(n.mHalf), n.mY, n.mHalf);
             const bool endOfFloor = beside < 0 || mMap.Nodes()[static_cast<std::size_t>(beside)].mLine != n.mLine;
             moves.push_back({Kind::eHop, left, cell});
-            moves.push_back({Kind::eUp, left, cell});
+            // (up at a way out of the path is no climb: one well there leads to a screen that is none)
+            const bool leadsOut = std::any_of(mMap.Exits().begin(), mMap.Exits().end(), [cell](const NavExit& exit) { return exit.mNode == cell; });
+            if (!leadsOut)
+            {
+                moves.push_back({Kind::eUp, left, cell});
+            }
             moves.push_back({Kind::eDown, left, cell});
             if (endOfFloor)
             {
@@ -58,6 +65,7 @@ std::vector<MoveProbe::Move> MoveProbe::Moves() const
     AddGait(moves, Kind::eRun, kCellsOfARun);
     AddGait(moves, Kind::eWalk, {1, 2});
     AddGait(moves, Kind::eSneak, {1, 2});
+    AddWells(moves);
     AddRunJumps(moves);
     // (screen by screen, so that few screens are loaded)
     std::stable_sort(moves.begin(), moves.end(), [this](const Move& a, const Move& b) {
@@ -206,6 +214,50 @@ void MoveProbe::AddGait(std::vector<Move>& moves, Kind gait, const std::vector<s
     }
 }
 
+// Into every well the map has a way through, both ways round where it hangs on a switch
+void MoveProbe::AddWells(std::vector<Move>& moves) const
+{
+    for (const NavEdge& edge : mMap.Edges())
+    {
+        if (edge.mKind != EdgeKind::eWell || mMap.Nodes()[static_cast<std::size_t>(edge.mFrom)].mRide)
+        {
+            continue;
+        }
+        // (not where that is out of the path, nor where another of its switch leads out then, for it may throw him into that one: some name a screen the other level has not got)
+        const NavFeature& well = mMap.Input().mFeatures[static_cast<std::size_t>(edge.mWell)];
+        const std::vector<NavFeature>& all = mMap.Input().mFeatures;
+        const auto leadsOut = [&](bool on) { return std::any_of(all.begin(), all.end(), [&](const NavFeature& f) { return f.mSwitch == well.mSwitch && NavGraph::WellLeadsOut(f, on); }) || NavGraph::WellLeadsOut(well, on); };
+        if (!leadsOut(false))
+        {
+            moves.push_back({Kind::eWell, false, edge.mFrom});
+        }
+        if (well.mSwitch > 1 && !leadsOut(true))
+        {
+            moves.push_back({Kind::eWellOn, false, edge.mFrom});
+        }
+    }
+}
+
+// The well he is to go into leads where its switch says: it is turned before he goes, and back after the move
+void MoveProbe::TurnTheWell(const Move& move)
+{
+    if (mTurnedSwitch > 1)
+    {
+        SwitchStates_Set(static_cast<u16>(mTurnedSwitch), static_cast<s8>(mSwitchWas));
+    }
+    mTurnedSwitch = 0;
+    const auto its = std::find_if(mMap.Edges().begin(), mMap.Edges().end(), [&move](const NavEdge& edge) { return edge.mKind == EdgeKind::eWell && edge.mFrom == move.mFrom; });
+    const bool well = (move.mKind == Kind::eWell || move.mKind == Kind::eWellOn) && its != mMap.Edges().end();
+    const s32 switchId = well ? mMap.Input().mFeatures[static_cast<std::size_t>(its->mWell)].mSwitch : 0;
+    if (switchId > 1)
+    {
+        mMovedThings = true;
+        mTurnedSwitch = switchId;
+        mSwitchWas = SwitchStates_Get(static_cast<u16>(switchId));
+        SwitchStates_Set(static_cast<u16>(switchId), move.mKind == Kind::eWellOn ? 1 : 0);
+    }
+}
+
 static LineStep StepOf(const Prim& prim)
 {
     LineStep one;
@@ -224,6 +276,8 @@ std::vector<LineStep> MoveProbe::LineOf(const Move& move) const
         case Kind::eRunJump:
             return {StepOf(Prim::RunJump(move.mTakeOff, move.mLeft))};
         case Kind::eUp:
+        case Kind::eWell:
+        case Kind::eWellOn:
             return {StepOf(Prim::Wait(kTurnsOfAKey, Btn::eUp))};
         case Kind::eDown:
             return {StepOf(Prim::Wait(kTurnsOfAKey, Btn::eDown))};
@@ -239,7 +293,7 @@ std::vector<LineStep> MoveProbe::LineOf(const Move& move) const
 
 void MoveProbe::Note(const Move& move, const char* how, s32 x, s32 y, bool half)
 {
-    static const char* const kNames[] = {"hop", "off", "runjump", "up", "down", "turn", "run", "walk", "sneak"}; // (as Kind)
+    static const char* const kNames[] = {"hop", "off", "runjump", "up", "down", "turn", "run", "walk", "sneak", "well", "wellon"}; // (as Kind)
     const NavNode& n = mMap.Nodes()[static_cast<std::size_t>(move.mFrom)];
     mText += std::string(kNames[static_cast<std::size_t>(move.mKind)]) + (move.mLeft ? " left " : " right ") + std::to_string(n.mX) + "," + std::to_string(n.mY) + (n.mHalf ? " half" : " full") + " -> " + how + " " +
              std::to_string(x) + "," + std::to_string(y) + (half ? " half" : " full") + " turns " + std::to_string(mTurns - std::max(0, mStill - 1)) + " takes off " + std::to_string(move.mTakeOff != 0 ? move.mTakeOff : n.mX) +
@@ -250,9 +304,10 @@ void MoveProbe::Next(bool whole)
 {
     Input().mAutomationInput = 0;
     mAt++;
-    mPhase = whole ? Phase::eStand : Phase::eStartAnew;
+    mPhase = whole && !mMovedThings ? Phase::eStand : Phase::eStartAnew;
     mTurns = 0;
     mStill = 0;
+    mMovedThings = false;
 }
 
 // He was put in the cell: once he stands there and faces the side the move is to (of a turn: the other one) it begins
@@ -298,15 +353,40 @@ void MoveProbe::Hangs(const AbeState& abe, u32& bits)
     bits = abe.Hangs() ? (down ? Btn::eDown : Btn::eUp) : bits;
 }
 
-void MoveProbe::Watch(const AbeState& abe)
+bool MoveProbe::IsShown(BinaryPath& path, const BinaryPath::CamEntry* camera) const
+{
+    return camera && !camera->mName.empty() && std::find(mNoPicture.begin(), mNoPicture.end(), static_cast<s32>(path.CameraNameAsInteger(camera->mName.c_str()))) == mNoPicture.end();
+}
+
+// He goes out of the path, or off its screens: the move is over before the game has the next path in (a door asks there for the one it leads to)
+bool MoveProbe::GoesOut(BaseMap& map, const AbeState& abe) const
+{
+    const bool anotherPath = abe.mLevel != mLevel || abe.mPath != mPath || map.mCurrentPath != mPath || static_cast<s32>(map.mCurrentLevel) != mLevel || map.mNextPath != mPath
+                          || static_cast<s32>(map.mNextLevel) != mLevel;
+    if (anotherPath || abe.mThrough == Through::eDoor)
+    {
+        return true;
+    }
+    // (out of a well he flies over the top of the screen, where the path may have none, and comes down again)
+    if (mMoves[mAt].mKind == Kind::eWell || mMoves[mAt].mKind == Kind::eWellOn)
+    {
+        return false;
+    }
+    BinaryPath& path = *map.GetPathResourceBlockPtr(static_cast<u32>(mPath));
+    const BinaryPath::CamEntry* camera = abe.mX < 0 || abe.mY < 0 ? nullptr : path.CameraAt(abe.mX / path.Geometry()->mGridWidth, abe.mY / path.Geometry()->mGridHeight);
+    return !IsShown(path, camera);
+}
+
+void MoveProbe::Watch(BaseMap& map, const AbeState& abe)
 {
     const Move& move = mMoves[mAt];
-    if (abe.mLevel != mLevel || abe.mPath != mPath)
+    if (GoesOut(map, abe))
     {
         Note(move, "leaves", abe.mX, abe.mY, abe.mHalfScale);
         Next(false);
         return;
     }
+    mMovedThings = mMovedThings || GameSide::Now().Abe()->BaseAliveGameObject_PlatformId.IsValid();
     u32 bits = 0;
     if (!mLineOver)
     {
@@ -358,6 +438,14 @@ bool MoveProbe::Step(BaseMap& map, bool betweenFrames)
         case Phase::eEmptyThePath:
             mText = "path " + GameView::LevelName(static_cast<s32>(map.mCurrentLevel)) + "/" + std::to_string(map.mCurrentPath) + " " + map.GetPathResourceBlockPtr(static_cast<u32>(map.mCurrentPath))->LayoutHash() + "\n";
             EmptyThePath(map);
+            for (auto& camera : map.GetPathResourceBlockPtr(static_cast<u32>(map.mCurrentPath))->GetCameras())
+            {
+                const s32 number = camera->mName.empty() ? -1 : static_cast<s32>(map.GetPathResourceBlockPtr(static_cast<u32>(map.mCurrentPath))->CameraNameAsInteger(camera->mName.c_str()));
+                if (number >= 0 && !GameSide::Now().Abe()->GetResMan().HasCam(map.mCurrentLevel, static_cast<u32>(map.mCurrentPath), static_cast<u32>(number)))
+                {
+                    mNoPicture.push_back(number);
+                }
+            }
             mLevel = static_cast<s32>(map.mCurrentLevel);
             mPath = map.mCurrentPath;
             mPhase = Phase::eKeep;
@@ -383,7 +471,8 @@ bool MoveProbe::Step(BaseMap& map, bool betweenFrames)
             }
             BinaryPath& path = *map.GetPathResourceBlockPtr(static_cast<u32>(map.mCurrentPath));
             const BinaryPath::CamEntry* camera = path.CameraAt(node.mX / path.Geometry()->mGridWidth, (node.mY - 5) / path.Geometry()->mGridHeight); // packing: on the floor, not under it
-            if (!camera || camera->mName.empty())
+            // (nor one the data has no picture of: the game can not show it)
+            if (!IsShown(path, camera))
             {
                 Note(move, "no screen there", node.mX, node.mY, node.mHalf);
                 Next(true);
@@ -408,6 +497,7 @@ bool MoveProbe::Step(BaseMap& map, bool betweenFrames)
                 mPhase = Phase::eStand;
                 break;
             }
+            TurnTheWell(move);
             if (PutHimThere(map, node))
             {
                 mPhase = Phase::eStands;
@@ -424,7 +514,7 @@ bool MoveProbe::Step(BaseMap& map, bool betweenFrames)
             Stands(GameView::ReadAbe(map));
             break;
         case Phase::eMoves:
-            Watch(GameView::ReadAbe(map));
+            Watch(map, GameView::ReadAbe(map));
             break;
     }
     return true;

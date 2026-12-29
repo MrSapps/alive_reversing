@@ -1,6 +1,6 @@
 #include "BotTestsShared.hpp"
-#include "BotCore/View.hpp"
-#include "Bot/World.hpp"
+#include "Bot/World/WorldView.hpp"
+#include "Bot/World/World.hpp"
 #include <set>
 
 // What a wait or a keep of a line reads from the game: is this fact at this value? A read that knows only "it is so" makes every wait for "it is not so" run out
@@ -59,7 +59,7 @@ struct LiveScene final
         mAbe.mCamera = 0;
         mAbe.mChanting = !so;
     }
-    bool Is(const BotCore::Fact& fact) const { return BotCore::View::Live(mWorld, mAbe, mMap, fact); }
+    bool Is(const BotCore::Fact& fact) const { return BotCore::WorldView::Live(mWorld, mAbe, mMap, fact); }
 };
 
 static BotCore::Fact Not(const BotCore::Fact& fact)

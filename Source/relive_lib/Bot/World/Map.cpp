@@ -336,7 +336,7 @@ bool NavGraph::OnPlate(const NavFeature& plate, s32 x, const NavNode& floor) con
     return plate.mHalf == floor.mHalf && ::FootSwitch::IsOn({plate.mX1, plate.mY1, plate.mX2, plate.mY2}, x, {x, head, x, floor.mY});
 }
 
-bool NavGraph::Condition(const NavEdge& edge, s32* switchId, s32* openValue) const
+bool NavGraph::Condition(const NavEdge& edge, s32* switchId, s32* openValue, bool ofItsMineToo) const
 {
     if (edge.mWhen >= 0 && edge.mWell >= 0)
     {
@@ -377,7 +377,7 @@ bool NavGraph::Condition(const NavEdge& edge, s32* switchId, s32* openValue) con
         }
         return true;
     }
-    if (edge.mClear >= 0)
+    if (edge.mClear >= 0 && ofItsMineToo)
     {
         // Into a cell with a mine: open once it is gone, which the world gives as a switch of its own
         if (switchId)

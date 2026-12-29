@@ -394,6 +394,8 @@ public:
     // Waits for the camera if it's still being loaded by PendCam, or loads it right now if
     // nothing pended it
     CamResource LoadCam(EReliveLevelIds lvlId, u32 pathNumber, u32 camNumber);
+    // Whether the data has a picture of that camera at all: a few of the paths name one there is none of
+    bool HasCam(EReliveLevelIds lvlId, u32 pathNumber, u32 camNumber) const;
     // Drops the camera from the cache (unlike animations, camera images are too big to keep)
     void FreeCam(EReliveLevelIds lvlId, u32 pathNumber, u32 camNumber);
 

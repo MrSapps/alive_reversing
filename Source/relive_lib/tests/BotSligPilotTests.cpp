@@ -1,6 +1,6 @@
 #include "BotTestsShared.hpp"
-#include "BotCore/SligPilot.hpp"
-#include "BotCore/SligBody.hpp"
+#include "Bot/Moves/SligPilot.hpp"
+#include "Bot/Moves/SligBody.hpp"
 #include "../AliveLibAO/Slig.hpp"
 
 // The pilot of a Slig Abe holds, against bodies made by hand: what keys it presses for what the Slig does.

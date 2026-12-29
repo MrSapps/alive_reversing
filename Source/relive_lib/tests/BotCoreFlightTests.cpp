@@ -1,11 +1,11 @@
 #include "BotTestsShared.hpp"
-#include "BotCore/Exoddus/AirWays.hpp"
-#include "BotCore/Exoddus/Drink.hpp"
-#include "BotCore/Exoddus/Fly.hpp"
-#include "BotCore/Exoddus/FlyerPilot.hpp"
-#include "BotCore/Exoddus/LeaveFart.hpp"
-#include "BotCore/View.hpp"
-#include "Bot/World.hpp"
+#include "Bot/World/AirWays.hpp"
+#include "Bot/Actions/Items/Drink.hpp"
+#include "Bot/Actions/Items/Fly.hpp"
+#include "Bot/Moves/FlyerPilot.hpp"
+#include "Bot/Actions/Items/LeaveFart.hpp"
+#include "Bot/World/WorldView.hpp"
+#include "Bot/World/World.hpp"
 #include "Collisions.hpp"
 #include "GameType.hpp"
 #include <algorithm>
@@ -37,14 +37,14 @@ static AbeState StandingAt(const NavGraph& map, s32 cell)
     return abe;
 }
 
-static std::vector<std::string> TextsOf(const BotCore::Offers& offers)
+static std::vector<std::string> TextsOf(const BotCore::PossibleActions& offers)
 {
     std::vector<std::string> texts;
     std::transform(offers.All().begin(), offers.All().end(), std::back_inserter(texts), [](const auto& offer) { return offer->Text(); });
     return texts;
 }
 
-static const BotCore::Action* OfferOf(const BotCore::Offers& offers, const std::string& text)
+static const BotCore::Action* OfferOf(const BotCore::PossibleActions& offers, const std::string& text)
 {
     const auto is = std::find_if(offers.All().begin(), offers.All().end(), [&text](const auto& offer) { return offer->Text() == text; });
     return is == offers.All().end() ? nullptr : is->get();
@@ -105,7 +105,7 @@ TEST_F(BotCoreFlight, AShutGateOnTheOnlyWayIsNamed)
     in.mFeatures.push_back(door);
     NavGraph map;
     map.Build(in);
-    BotCore::View view(map);
+    BotCore::WorldView view(map);
     BotCore::Facts gates;
     {
         const BotCore::AirWays air(view, true, false, {300, 220});
@@ -233,21 +233,21 @@ TEST_F(BotCoreFlight, HeDrinksWhereAMachineHasABrewLeft)
     NavGraph map;
     map.Build(OneFloor());
     World world = ABrewAndAMine(2);
-    const BotCore::View view(world, StandingAt(map, 0), map);
+    const BotCore::WorldView view(world, StandingAt(map, 0), map);
     EXPECT_TRUE(view.IsTrue(BotCore::In(BotCore::Who::Abe(), {BotCore::PlaceKind::eGiver, 1001})));
-    BotCore::Offers offers;
+    BotCore::PossibleActions offers;
     BotCore::Drink::Find(view, offers);
     ASSERT_EQ(offers.All().size(), 1u);
-    EXPECT_TRUE(Has(offers.All()[0]->Changes(), BotCore::HasBrew()));
-    const BotCore::Lines lines = offers.All()[0]->Do(view);
+    EXPECT_TRUE(Has(offers.All()[0]->ExpectedResult(), BotCore::HasBrew()));
+    const BotCore::Lines lines = offers.All()[0]->InputToPerform(view);
     ASSERT_EQ(lines.size(), 1u);
     EXPECT_EQ(lines[0][0].mBits, static_cast<u32>(Btn::eUp));
     EXPECT_TRUE(lines[0][0].mFact == BotCore::HasBrew());
     // (one in him, or none left in it: no offer)
-    BotCore::Offers none;
-    BotCore::Drink::Find(BotCore::View(ABrewAndAMine(0), StandingAt(map, 0), map), none);
+    BotCore::PossibleActions none;
+    BotCore::Drink::Find(BotCore::WorldView(ABrewAndAMine(0), StandingAt(map, 0), map), none);
     world.mBrew = true;
-    BotCore::Drink::Find(BotCore::View(world, StandingAt(map, 0), map), none);
+    BotCore::Drink::Find(BotCore::WorldView(world, StandingAt(map, 0), map), none);
     EXPECT_TRUE(none.All().empty());
 }
 
@@ -256,16 +256,16 @@ TEST_F(BotCoreFlight, HisFartBlowsUpTheMineItHasAWayTo)
     NavGraph map;
     map.Build(OneFloor());
     World world = ABrewAndAMine(2);
-    const BotCore::View view(world, StandingAt(map, 0), map);
-    BotCore::Offers offers;
+    const BotCore::WorldView view(world, StandingAt(map, 0), map);
+    BotCore::PossibleActions offers;
     BotCore::Fly::Find(view, offers);
     ASSERT_EQ(TextsOf(offers), std::vector<std::string>{"His fart blows up #1002"});
     const BotCore::Action& fly = *offers.All()[0];
-    EXPECT_TRUE(Has(fly.Needs(), BotCore::HasBrew()));
-    EXPECT_TRUE(Has(fly.Changes(), BotCore::Dead(1002)));
-    EXPECT_TRUE(Has(fly.Changes(), BotCore::HasBrew(false)));
-    EXPECT_TRUE(Has(fly.Changes(), BotCore::Changed(BotCore::NumberOfGuid(world.mEntities[1].mGuid))));
-    const BotCore::Lines lines = fly.Do(view);
+    EXPECT_TRUE(Has(fly.Preconditions(), BotCore::HasBrew()));
+    EXPECT_TRUE(Has(fly.ExpectedResult(), BotCore::Dead(1002)));
+    EXPECT_TRUE(Has(fly.ExpectedResult(), BotCore::HasBrew(false)));
+    EXPECT_TRUE(Has(fly.ExpectedResult(), BotCore::Changed(BotCore::NumberOfGuid(world.mEntities[1].mGuid))));
+    const BotCore::Lines lines = fly.InputToPerform(view);
     ASSERT_FALSE(lines.empty());
     for (const BotCore::Line& line : lines)
     {
@@ -281,8 +281,8 @@ TEST_F(BotCoreFlight, HisFartBlowsUpTheMineItHasAWayTo)
     EXPECT_EQ(std::count_if(steps.begin(), steps.end(), drives), 1);
     // (no brew machine and none in him: there is nothing to fly)
     world.mEntities.erase(world.mEntities.begin());
-    BotCore::Offers none;
-    BotCore::Fly::Find(BotCore::View(world, StandingAt(map, 0), map), none);
+    BotCore::PossibleActions none;
+    BotCore::Fly::Find(BotCore::WorldView(world, StandingAt(map, 0), map), none);
     EXPECT_TRUE(none.All().empty());
 }
 
@@ -294,12 +294,12 @@ TEST_F(BotCoreFlight, HeLeavesAFartByTheMineAndRunsBack)
     World world = ABrewAndAMine(2);
     world.mBrew = true;
     const s32 at = map.NodeAt(300, 260, false);
-    const BotCore::View view(world, StandingAt(map, at), map);
-    BotCore::Offers offers;
+    const BotCore::WorldView view(world, StandingAt(map, at), map);
+    BotCore::PossibleActions offers;
     BotCore::LeaveFart::Find(view, offers);
     ASSERT_EQ(TextsOf(offers), std::vector<std::string>{"Leave a fart by #1002"});
-    EXPECT_TRUE(Has(offers.All()[0]->Changes(), BotCore::Dead(1002)));
-    const BotCore::Lines lines = offers.All()[0]->Do(view);
+    EXPECT_TRUE(Has(offers.All()[0]->ExpectedResult(), BotCore::Dead(1002)));
+    const BotCore::Lines lines = offers.All()[0]->InputToPerform(view);
     ASSERT_FALSE(lines.empty());
     const auto x = [&map](s32 cell) { return map.Nodes()[static_cast<std::size_t>(cell)].mX; };
     for (const BotCore::Line& line : lines)
@@ -312,8 +312,8 @@ TEST_F(BotCoreFlight, HeLeavesAFartByTheMineAndRunsBack)
         EXPECT_TRUE(line.back().mFact == BotCore::Dead(1002));
     }
     // (nothing in him and nothing to drink: none)
-    BotCore::Offers none;
-    BotCore::LeaveFart::Find(BotCore::View(ABrewAndAMine(0), StandingAt(map, at), map), none);
+    BotCore::PossibleActions none;
+    BotCore::LeaveFart::Find(BotCore::WorldView(ABrewAndAMine(0), StandingAt(map, at), map), none);
     EXPECT_TRUE(none.All().empty());
 }
 
@@ -331,11 +331,11 @@ TEST_F(BotCoreFlight, HeLeavesAFartUnderTheLedgeOfASlig)
         Entity slig = MakeEntity(EntityKind::eSlig, 1003, 540, ledge - 60, 564, ledge);
         slig.mGuid = Guid::NewGuid();
         world.mEntities[1] = slig;
-        const BotCore::View view(world, StandingAt(map, map.NodeAt(300, 260, false)), map);
-        BotCore::Offers offers;
+        const BotCore::WorldView view(world, StandingAt(map, map.NodeAt(300, 260, false)), map);
+        BotCore::PossibleActions offers;
         BotCore::LeaveFart::Find(view, offers);
         ASSERT_EQ(TextsOf(offers), std::vector<std::string>{"Leave a fart by #1003"});
-        EXPECT_EQ(offers.All()[0]->Do(view).empty(), ledge == 120) << ledge;
+        EXPECT_EQ(offers.All()[0]->InputToPerform(view).empty(), ledge == 120) << ledge;
     }
 }
 
@@ -354,18 +354,18 @@ TEST_F(BotCoreFlight, HeDrinksAtTheMachineAWayLeadsFrom)
     machine.mGuid = Guid::NewGuid();
     machine.mMore = 5;
     world.mEntities.push_back(machine);
-    const BotCore::View view(world, StandingAt(map, 0), map);
+    const BotCore::WorldView view(world, StandingAt(map, 0), map);
     ASSERT_FALSE(view.Air().StandsAt(3001).empty());
-    BotCore::Offers offers;
+    BotCore::PossibleActions offers;
     BotCore::Fly::Find(view, offers);
     ASSERT_EQ(TextsOf(offers), std::vector<std::string>{"His fart blows up #1002"});
-    EXPECT_TRUE(Has(offers.All()[0]->Needs(), BotCore::In(BotCore::Who::Abe(), {BotCore::PlaceKind::eGiver, 1001})));
+    EXPECT_TRUE(Has(offers.All()[0]->Preconditions(), BotCore::In(BotCore::Who::Abe(), {BotCore::PlaceKind::eGiver, 1001})));
     // (with a brew in him, in the room it does not lead out of: he takes it to the machine from which it does)
     world.mBrew = true;
-    BotCore::Offers carried;
-    BotCore::Fly::Find(BotCore::View(world, StandingAt(map, map.NodeAt(1389, 160, false)), map), carried);
+    BotCore::PossibleActions carried;
+    BotCore::Fly::Find(BotCore::WorldView(world, StandingAt(map, map.NodeAt(1389, 160, false)), map), carried);
     ASSERT_EQ(TextsOf(carried), std::vector<std::string>{"His fart blows up #1002"});
-    EXPECT_TRUE(Has(carried.All()[0]->Needs(), BotCore::In(BotCore::Who::Abe(), {BotCore::PlaceKind::eGiver, 1001})));
+    EXPECT_TRUE(Has(carried.All()[0]->Preconditions(), BotCore::In(BotCore::Who::Abe(), {BotCore::PlaceKind::eGiver, 1001})));
 }
 
 // A lever on a ledge with no way up to it, a flying Slig over the floor
@@ -385,17 +385,17 @@ TEST_F(BotCoreFlight, AFlyingSligPullsTheLeverHeHasNoWayTo)
     lever.mGuid = Guid::NewGuid();
     lever.mSwitch = 30;
     world.mEntities = {flier, lever};
-    const BotCore::View view(world, StandingAt(map, map.NodeAt(300, 260, false)), map);
+    const BotCore::WorldView view(world, StandingAt(map, map.NodeAt(300, 260, false)), map);
     EXPECT_TRUE(view.IsTrue(BotCore::In(BotCore::Who::Abe(), {BotCore::PlaceKind::eSligScreen, 2001})));
-    BotCore::Offers offers;
+    BotCore::PossibleActions offers;
     BotCore::Fly::Find(view, offers);
     const BotCore::Action* pull = OfferOf(offers, "Flier#2001 pulls lever#2002");
     ASSERT_NE(pull, nullptr);
     EXPECT_NE(OfferOf(offers, "Flier#2001 is let go"), nullptr);
-    EXPECT_TRUE(Has(pull->Changes(), BotCore::SwitchIs(30, 1)));
-    EXPECT_TRUE(Has(pull->Changes(), BotCore::Dead(2001)));
+    EXPECT_TRUE(Has(pull->ExpectedResult(), BotCore::SwitchIs(30, 1)));
+    EXPECT_TRUE(Has(pull->ExpectedResult(), BotCore::Dead(2001)));
     EXPECT_TRUE(Has(pull->Keeps(view), BotCore::FlyerWhole()));
-    const BotCore::Lines lines = pull->Do(view);
+    const BotCore::Lines lines = pull->InputToPerform(view);
     ASSERT_FALSE(lines.empty());
     EXPECT_TRUE(lines[0].front().mFact == BotCore::Flies(2001));
     const auto byItsPilot = [](const BotCore::Step& step) { return step.mKind == BotCore::Step::Kind::eByItsPilot; };
@@ -406,12 +406,12 @@ TEST_F(BotCoreFlight, AFlyingSligPullsTheLeverHeHasNoWayTo)
     world.mEntities[0].mSwitch = 31;
     world.mEntities[0].mLive = false;
     world.mEntities[0].mGone = true;
-    BotCore::Offers spawned;
-    BotCore::Fly::Find(BotCore::View(world, StandingAt(map, map.NodeAt(300, 260, false)), map), spawned);
+    BotCore::PossibleActions spawned;
+    BotCore::Fly::Find(BotCore::WorldView(world, StandingAt(map, map.NodeAt(300, 260, false)), map), spawned);
     const BotCore::Action* called = OfferOf(spawned, "Flier#2001 pulls lever#2002");
     ASSERT_NE(called, nullptr);
-    EXPECT_TRUE(Has(called->Needs(), BotCore::SwitchIs(31, 1)));
-    EXPECT_FALSE(Has(called->Changes(), BotCore::Dead(2001)));
+    EXPECT_TRUE(Has(called->Preconditions(), BotCore::SwitchIs(31, 1)));
+    EXPECT_FALSE(Has(called->ExpectedResult(), BotCore::Dead(2001)));
 }
 
 TEST_F(BotCoreFlight, WhatHeFliesIsReadAndTheChantIsOverWithIt)
@@ -421,18 +421,18 @@ TEST_F(BotCoreFlight, WhatHeFliesIsReadAndTheChantIsOverWithIt)
     World world;
     AbeState abe = StandingAt(map, 0);
     abe.mChanting = true;
-    EXPECT_TRUE(BotCore::View::Live(world, abe, map, BotCore::FliesNothing()));
-    EXPECT_FALSE(BotCore::View::Live(world, abe, map, BotCore::ChantOver()));
+    EXPECT_TRUE(BotCore::WorldView::Live(world, abe, map, BotCore::FliesNothing()));
+    EXPECT_FALSE(BotCore::WorldView::Live(world, abe, map, BotCore::ChantOver()));
     world.mFlown.mLive = true;
     world.mFlown.mFart = true;
-    EXPECT_TRUE(BotCore::View::Live(world, abe, map, BotCore::Flies(BotCore::kHisFart)));
-    EXPECT_FALSE(BotCore::View::Live(world, abe, map, BotCore::FliesNothing()));
-    EXPECT_TRUE(BotCore::View::Live(world, abe, map, BotCore::ChantOver()));
+    EXPECT_TRUE(BotCore::WorldView::Live(world, abe, map, BotCore::Flies(BotCore::kHisFart)));
+    EXPECT_FALSE(BotCore::WorldView::Live(world, abe, map, BotCore::FliesNothing()));
+    EXPECT_TRUE(BotCore::WorldView::Live(world, abe, map, BotCore::ChantOver()));
     world.mFlown.mFart = false;
     world.mFlown.mId = 2001;
-    EXPECT_TRUE(BotCore::View::Live(world, abe, map, BotCore::Flies(2001)));
-    EXPECT_FALSE(BotCore::View::Live(world, abe, map, BotCore::Flies(BotCore::kHisFart)));
-    EXPECT_TRUE(BotCore::View::Live(world, abe, map, BotCore::FlyerWhole()));
+    EXPECT_TRUE(BotCore::WorldView::Live(world, abe, map, BotCore::Flies(2001)));
+    EXPECT_FALSE(BotCore::WorldView::Live(world, abe, map, BotCore::Flies(BotCore::kHisFart)));
+    EXPECT_TRUE(BotCore::WorldView::Live(world, abe, map, BotCore::FlyerWhole()));
     world.mFlown.mHurt = true;
-    EXPECT_FALSE(BotCore::View::Live(world, abe, map, BotCore::FlyerWhole()));
+    EXPECT_FALSE(BotCore::WorldView::Live(world, abe, map, BotCore::FlyerWhole()));
 }

@@ -355,6 +355,30 @@ TEST(BotOracleLine, AHoldBeginsInTheTurnTheStepBeforeEndedAndAPilotStepInTheNext
     }
 }
 
+// Out of a door he stands still for some fifty turns before he takes a key. The roll that comes next waits that long; from a crouch that does not move for as long it gives up
+TEST(BotOracleLine, ARollOutOfADoorIsNotTakenForOneThatIsHeldUp)
+{
+    using ::Bot::PilotStatus;
+    for (const ::Bot::Move before : {::Bot::Move::eBusy, ::Bot::Move::eCrouch})
+    {
+        std::vector<::Bot::LineStep> steps(1);
+        steps[0].mPrim = ::Bot::Prim::MoveTo(200, ::Bot::Gait::eRoll);
+        ::Bot::LinePlayer player;
+        player.Begin(steps);
+        ::Bot::AbeState abe = ValidAbe();
+        abe.mX = 100;
+        PilotStatus status = PilotStatus::eRunning;
+        u32 bits = 0;
+        for (s32 turn = 0; turn < 70 && status == PilotStatus::eRunning; turn++)
+        {
+            abe.mMove = turn < 58 ? before : ::Bot::Move::eCrouch;
+            status = player.Turn(abe, bits);
+        }
+        EXPECT_EQ(status, before == ::Bot::Move::eBusy ? PilotStatus::eRunning : PilotStatus::eFailed);
+        EXPECT_EQ(bits != 0, before == ::Bot::Move::eBusy);
+    }
+}
+
 TEST(BotOracleLine, TheFirstStepIsTakenToBeginWhenTheStepBeforeItEnds)
 {
     // (the wait of a script ends in the turn its next command begins: a hold starts then, a bot_do the turn after)

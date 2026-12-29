@@ -1,8 +1,8 @@
 #include "BotTestsShared.hpp"
 #include "Bot/World/MoveProbe.hpp"
 #include "Bot/World/MovesTable.hpp"
-#include "BotCore/View.hpp"
-#include "BotCore/Prices.hpp"
+#include "Bot/World/WorldView.hpp"
+#include "Bot/Planner/Prices.hpp"
 #include "../AliveLibAE/FootSwitch.hpp"
 #include "Collisions.hpp"
 #include "ResourceManager.hpp"
@@ -299,7 +299,7 @@ TEST(BotMap, WhoWalksHopsOverTheGapThatWhoRunsJumps)
     in.mMade = {hop, jump};
     NavGraph map;
     map.Build(in);
-    const BotCore::View view(map);
+    const BotCore::WorldView view(map);
     for (const bool byRun : {false, true})
     {
         std::vector<EdgeKind> kinds;
@@ -542,7 +542,7 @@ TEST(BotMap, AJumpBackToTheLedgeHeStoodUnderLosesToTheClimb)
         ASSERT_NE(climb, map.Edges().end());
         EXPECT_EQ(climb->mCost, 50); // (the map reckons 55)
         EXPECT_TRUE(climb->mMeasured);
-        const BotCore::View view(map);
+        const BotCore::WorldView view(map);
         const std::vector<s32> way = view.WayEdges(map.NodeAt(under + 50, 260, false), map.NodeAt(under, 160, false), true);
         ASSERT_FALSE(way.empty());
         EXPECT_EQ(map.Edges()[static_cast<std::size_t>(way.back())].mKind, turnIsMeasured ? EdgeKind::eHoistUp : EdgeKind::eRunJump);
@@ -664,4 +664,162 @@ TEST(BotMap, TheRunOutOverTheEndOfAScreenIsItsCells)
     const auto edge = std::find_if(map.Edges().begin(), map.Edges().end(), [&](const NavEdge& e) { return e.mKind == EdgeKind::eRunJump && e.mMeasured && map.Nodes()[static_cast<std::size_t>(e.mTo)].mX == lands; });
     ASSERT_NE(edge, map.Edges().end());
     EXPECT_EQ(edge->mCost, 50 - 2 * 4);
+}
+
+// Along a floor he can walk no jump is wanted, whatever shuts that floor off by a switch: it stops the jump as well. Over a gap in it the jump is the way
+TEST(BotMap, AJumpAlongAFloorWithADoorOnItIsNoWay)
+{
+    for (const bool gap : {false, true})
+    {
+        NavInput in = AFloorOverAnother();
+        in.mLines = {Line(250, 260, gap ? 400 : 700, 260, 0), Line(490, 260, 700, 260, 0)};
+        in.mLines.resize(gap ? 2 : 1);
+        NavFeature door = Feature(FeatureKind::eBarrier, 515, 200, 525, 260);
+        door.mSwitch = 77;
+        door.mSolid = true;
+        in.mFeatures = {door};
+        NavGraph plain;
+        plain.Build(in);
+        const auto x = [&plain](s32 at) { return plain.Nodes()[static_cast<std::size_t>(plain.NodeAt(at, 260, false))].mX; };
+        MadeMove jump = Made(MadeMove::Kind::eRunJump, false, x(340), 260, x(560), 260, 45);
+        jump.mTakeOff = x(390);
+        in.mMeasured = true;
+        in.mMade = {jump};
+        NavGraph map;
+        map.Build(in);
+        const auto made = std::count_if(map.Edges().begin(), map.Edges().end(), [](const NavEdge& e) { return e.mKind == EdgeKind::eRunJump && e.mMeasured; });
+        EXPECT_EQ(made, gap ? 1 : 0);
+    }
+}
+
+// Down a step: the wall that holds up its floor is behind him as he falls. One that stands on beyond the floor's end keeps him from the cell the map says
+TEST(BotMap, TheWallUnderTheEndOfAFloorIsNotInTheWayOfAFall)
+{
+    for (const bool under : {true, false})
+    {
+        NavInput in = AFloorOverAnother();
+        const s32 end = 400;
+        const s32 wall = under ? end : end + 6;
+        in.mLines = {Line(250, 160, end, 160, 0), Line(end, 200, 610, 200, 0), Line(wall, under ? 160 : 150, wall, 200, static_cast<s32>(eLineTypes::eWallLeft_1))};
+        NavGraph map;
+        map.Build(in);
+        const auto fall = std::find_if(map.Edges().begin(), map.Edges().end(), [](const NavEdge& e) { return e.mKind == EdgeKind::eFall && !e.mLeft; });
+        ASSERT_NE(fall, map.Edges().end());
+        ASSERT_GT(map.Nodes()[static_cast<std::size_t>(fall->mTo)].mX, wall);
+        const BotCore::WorldView view(map);
+        const std::vector<s32> way = view.WayEdges(fall->mFrom, fall->mTo);
+        ASSERT_FALSE(way.empty());
+        EXPECT_EQ(way.front() == static_cast<s32>(fall - map.Edges().begin()), under);
+    }
+}
+
+// A jump past a slam door that comes down on a mine: with the mine gone the door is still shut, and the way is open only once its switch is on
+TEST(BotMap, ADoorIsShutBehindAMineThatIsGoneToo)
+{
+    NavInput in = AFloorOverAnother();
+    in.mLines = {Line(250, 260, 400, 260, 0), Line(490, 260, 700, 260, 0)};
+    NavGraph plain;
+    plain.Build(in);
+    const auto x = [&plain](s32 at) { return plain.Nodes()[static_cast<std::size_t>(plain.NodeAt(at, 260, false))].mX; };
+    NavFeature door = Feature(FeatureKind::eBarrier, 515, 200, 525, 260);
+    door.mSwitch = 77;
+    door.mSolid = true;
+    door.mStartClosed = true;
+    NavFeature mine = Feature(FeatureKind::eHazard, x(590) - 5, 240, x(590) + 5, 262);
+    mine.mSwitch = 88;
+    in.mFeatures = {door, mine};
+    MadeMove jump = Made(MadeMove::Kind::eRunJump, false, x(340), 260, x(590), 260, 45);
+    jump.mTakeOff = x(390);
+    in.mMeasured = true;
+    in.mMade = {jump};
+    NavGraph map;
+    map.Build(in);
+    const auto made = std::find_if(map.Edges().begin(), map.Edges().end(), [](const NavEdge& e) { return e.mKind == EdgeKind::eRunJump && e.mMeasured; });
+    ASSERT_NE(made, map.Edges().end());
+    ASSERT_EQ(made->mClear, 1);
+    BotCore::WorldView view(map);
+    view.SetTrue(BotCore::SwitchIs(88, 1));
+    EXPECT_TRUE(view.GateIsShut(*made));
+    view.SetTrue(BotCore::SwitchIs(77, 1));
+    EXPECT_FALSE(view.GateIsShut(*made));
+}
+
+// The game threw him out of a well on to a ledge's edge, where his hands hold: that is where the way through it leads, not where the throw is reckoned to come down.
+// With its switch on it threw him elsewhere, and that is the other way's end
+TEST(BotMap, AWellLeadsWhereTheGameLeftHim)
+{
+    NavInput in = AFloorOverAnother();
+    NavFeature well = Feature(FeatureKind::eWellLocal, 290, 236, 315, 262);
+    well.mSwitch = 77;
+    well.mC = 450;
+    well.mD = 250;
+    well.mOnC = 550;
+    well.mOnD = 250;
+    in.mFeatures = {well};
+    NavGraph plain;
+    plain.Build(in);
+    const auto wells = [](const NavGraph& map) {
+        std::vector<NavEdge> found;
+        std::copy_if(map.Edges().begin(), map.Edges().end(), std::back_inserter(found), [](const NavEdge& e) { return e.mKind == EdgeKind::eWell && e.mWhen >= 0; });
+        return found;
+    };
+    ASSERT_GE(wells(plain).size(), 2u);
+    ASSERT_EQ(plain.Nodes()[static_cast<std::size_t>(wells(plain)[0].mTo)].mY, 260);
+    const NavNode& at = plain.Nodes()[static_cast<std::size_t>(wells(plain)[0].mFrom)];
+    MadeMove off;
+    off.mKind = MadeMove::Kind::eWell;
+    off.mEnd = MadeMove::End::ePullsUp;
+    off.mX = at.mX;
+    off.mY = at.mY;
+    off.mToX = plain.Nodes()[static_cast<std::size_t>(plain.NodeAt(390, 160, false))].mX;
+    off.mToY = 160;
+    off.mTurns = 130;
+    MadeMove on = off;
+    on.mKind = MadeMove::Kind::eWellOn;
+    on.mEnd = MadeMove::End::eStands;
+    on.mToX = plain.Nodes()[static_cast<std::size_t>(plain.NodeAt(500, 260, false))].mX;
+    on.mToY = 260;
+    on.mTurns = 90;
+    in.mMeasured = true;
+    in.mMade = {off, on};
+    NavGraph map;
+    map.Build(in);
+    const std::vector<NavEdge> made = wells(map);
+    ASSERT_EQ(made.size(), wells(plain).size());
+    for (const NavEdge& edge : made)
+    {
+        const MadeMove& its = edge.mWhen == 1 ? on : off;
+        EXPECT_EQ(map.Nodes()[static_cast<std::size_t>(edge.mTo)].mX, its.mToX);
+        EXPECT_EQ(map.Nodes()[static_cast<std::size_t>(edge.mTo)].mY, its.mToY);
+        EXPECT_EQ(edge.mHung, edge.mWhen == 0);
+        EXPECT_EQ(edge.mCost, its.mTurns);
+    }
+}
+
+// Two mines on the run-up of a jump: each has to be got rid of, and the way counts each until it is gone
+TEST(BotMap, EveryMineOnTheRunUpCounts)
+{
+    NavInput in = AFloorOverAnother();
+    in.mLines = {Line(250, 260, 480, 260, 0), Line(560, 260, 800, 260, 0)};
+    NavGraph plain;
+    plain.Build(in);
+    const auto x = [&plain](s32 at) { return plain.Nodes()[static_cast<std::size_t>(plain.NodeAt(at, 260, false))].mX; };
+    for (const s32 at : {390, 440})
+    {
+        in.mFeatures.push_back(Feature(FeatureKind::eHazard, x(at) - 5, 240, x(at) + 5, 262));
+        in.mFeatures.back().mSwitch = 70 + at;
+    }
+    MadeMove jump = Made(MadeMove::Kind::eRunJump, false, x(365), 260, x(600), 260, 45);
+    jump.mTakeOff = x(465);
+    in.mMeasured = true;
+    in.mMade = {jump};
+    NavGraph map;
+    map.Build(in);
+    const auto made = std::find_if(map.Edges().begin(), map.Edges().end(), [](const NavEdge& e) { return e.mKind == EdgeKind::eRunJump && e.mMeasured; });
+    ASSERT_NE(made, map.Edges().end());
+    EXPECT_EQ(made->mClear, 0);
+    EXPECT_EQ(made->mMinesOnIt, (std::vector<s32>{0, 1}));
+    EXPECT_EQ(made->MinesBeside({}), 1);
+    EXPECT_EQ(made->MinesBeside({0}), 1);
+    EXPECT_EQ(made->MinesBeside({1}), 0);
 }
