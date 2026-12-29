@@ -362,3 +362,31 @@ TEST(BotCoreEnder, ATeleporterThatSeveralSwitchesWorkIsTakenByItsPlateLast)
     ASSERT_FALSE(lines.empty());
     EXPECT_TRUE(std::any_of(lines[0].begin(), lines[0].end(), [](const BotCore::Step& step) { return step.mKind == BotCore::Step::Kind::eUntil; }));
 }
+
+// The level's rectangle of a plate ends a pixel over the floor (Bonewerkz' plate before the Slogs' door): who stands on it the plate asks with its own box, which the
+// map has, so the cell under it is where he steps on it
+TEST(BotCoreEnder, APlateWhoseRectangleEndsOverTheFloorIsSteppedOnByItsOwnBox)
+{
+    NavInput in = TwoFloorsAndAPlate(159, false);
+    const Guid guid = Guid::NewGuid();
+    in.mFeatures[2].mGuid = guid;
+    NavGraph map;
+    map.Build(in);
+    World world;
+    Entity plate = MakeEntity(EntityKind::eFootSwitch, 60, 488, 239, 512, 259);
+    plate.mGuid = guid;
+    plate.mSwitch = 159;
+    world.mEntities = {plate};
+    const BotCore::WorldView view(world, StandsAt(300, 260), map);
+    ASSERT_EQ(view.Steps().size(), 1u);
+    ASSERT_FALSE(view.Steps()[0].mStands.empty());
+    for (const BotCore::Lever::Stand& stand : view.Steps()[0].mStands)
+    {
+        const NavNode& node = map.Nodes()[static_cast<std::size_t>(stand.mCell)];
+        EXPECT_EQ(node.mY, 260);
+        EXPECT_TRUE(node.mX > 488 && node.mX < 512);
+    }
+    BotCore::PossibleActions offers;
+    BotCore::StepOn::Find(view, offers);
+    EXPECT_EQ(offers.All().size(), 1u);
+}

@@ -70,10 +70,14 @@ static Lever StepOf(const Bot::World& world, const Bot::NavGraph& map, const Bot
     step.mValueAfterPull = e.mOp == 0 ? 1 : e.mOp == 1 ? 0 : 1 - world.Switch(e.mSwitch, true);
     step.mByAnyone = e.mKind == Bot::EntityKind::eFootSwitch && e.mInputs[0] != 0;
     const bool anyScale = e.mKind == Bot::EntityKind::eSwitchZone && e.mInputs[0] != 0;
+    // (a plate asks who stands on it with its own box, which the map has: the level's rectangle may end a pixel over the floor)
+    const std::vector<Bot::NavFeature>& features = map.Input().mFeatures;
+    const auto own = std::find_if(features.begin(), features.end(), [&e](const Bot::NavFeature& f) { return f.mKind == Bot::FeatureKind::ePlate && f.mGuid == e.mGuid; });
     for (std::size_t i = 0; i < map.Nodes().size(); i++)
     {
         const Bot::NavNode& n = map.Nodes()[i];
-        if (!n.mRide && Inside(e, n) && (anyScale || n.mHalf == e.mHalf))
+        const bool onIt = own != features.end() ? map.OnPlate(*own, n.mX, n) : Inside(e, n) && (anyScale || n.mHalf == e.mHalf);
+        if (!n.mRide && onIt)
         {
             step.mStands.push_back({static_cast<Cell>(i), false});
         }
