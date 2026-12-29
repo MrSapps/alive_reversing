@@ -186,6 +186,7 @@ void NavGraph::AddHopsThatHangFromAnEdgeAndLetGo(Making& making)
             // down its hoist. Costed as that one, he took it and was shot on the ledge, 11 times.)
             AddEdge(edges, from, below, EdgeKind::eHop, kHopCost + 80, -1, left);
             edges.back().mHung = true;
+            edges.back().mLetsGo = true;
         }
     }
 }

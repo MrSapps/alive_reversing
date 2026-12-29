@@ -34,7 +34,7 @@ static bool RunsOn(const Bot::NavGraph& map, const std::vector<s32>& edges, std:
     const Bot::NavEdge* next = i + 1 < edges.size() ? &map.Edges()[static_cast<std::size_t>(edges[i + 1])] : nullptr;
     // (the beast goes off a floor at a walk: the map's fall is worked out for that, and by a run it comes down far beyond, NavGraphHelpers' kRideWalk)
     const bool ridden = map.Nodes()[static_cast<std::size_t>(edge.mFrom)].mRide;
-    const bool out = (edge.mKind == Bot::EdgeKind::eFall && !ridden && !edge.mHung) || (edge.mKind == Bot::EdgeKind::eRunJump && edge.mFeature < 0);
+    const bool out = (edge.mKind == Bot::EdgeKind::eFall && !ridden && !edge.mHung && !edge.mCrouched && !edge.mOnlyWalked) || (edge.mKind == Bot::EdgeKind::eRunJump && edge.mFeature < 0);
     return out && next && next->mLeft == edge.mLeft && (next->mKind == Bot::EdgeKind::eWalk || next->mKind == Bot::EdgeKind::eRunJump || next->mKind == Bot::EdgeKind::eFall);
 }
 
@@ -127,6 +127,18 @@ static bool DownTakesHim(const Bot::NavGraph& map, Cell cell)
     return map.Once(Bot::NavGraph::Known::eHoistsDown, cell, look) != 0;
 }
 
+// An edge that is no walk and no roll along a floor, as the map's kind says. A fall the map has him roll off by, come to on his feet: down first, then the roll
+static void AsTheMapSays(const Bot::NavGraph& map, Line& line, const std::vector<s32>& edges, std::size_t i, Bot::Gait gait)
+{
+    const Bot::NavEdge& edge = map.Edges()[static_cast<std::size_t>(edges[i])];
+    if (edge.mKind == Bot::EdgeKind::eFall && edge.mCrouched)
+    {
+        RollOff(map, line, edge.mFrom, -1, edge, edges[i], -1, GoesOn(map, edges, i, gait));
+        return;
+    }
+    line.push_back(Step::Edge(edges[i], gait == Bot::Gait::eRun && (edge.mKind == Bot::EdgeKind::ePortal || RunsOn(map, edges, i) || IntoWell::FromARun(map, edges, i)))), line.back().mLeft = i > 0 && map.Edges()[static_cast<std::size_t>(edges[i - 1])].mLeft; // (the way he comes to it)
+}
+
 // The edges of one floor in a row are ONE move by the gait, as far as the last of them; the edges of another kind are taken as the map says
 Line WayLine(const Bot::NavGraph& map, const std::vector<s32>& edges, Bot::Gait gait, const std::function<bool(u32)>& isOpen)
 {
@@ -137,7 +149,7 @@ Line WayLine(const Bot::NavGraph& map, const std::vector<s32>& edges, Bot::Gait 
         const Bot::NavEdge& edge = map.Edges()[static_cast<std::size_t>(edges[i])];
         if (edge.mKind != Bot::EdgeKind::eWalk && edge.mKind != Bot::EdgeKind::eRoll)
         {
-            line.push_back(Step::Edge(edges[i], gait == Bot::Gait::eRun && (edge.mKind == Bot::EdgeKind::ePortal || RunsOn(map, edges, i) || IntoWell::FromARun(map, edges, i)))), line.back().mLeft = i > 0 && map.Edges()[static_cast<std::size_t>(edges[i - 1])].mLeft; // (the way he comes to it)
+            AsTheMapSays(map, line, edges, i, gait);
             continue;
         }
         const std::size_t first = i;
@@ -168,7 +180,7 @@ Line WayLine(const Bot::NavGraph& map, const std::vector<s32>& edges, Bot::Gait 
         }
         runUp = runUp < 0 && gait == Bot::Gait::eRun ? OutOfATeleporter(map, line, edge) : runUp;
         const Bot::NavEdge* next = i + 1 < edges.size() ? &map.Edges()[static_cast<std::size_t>(edges[i + 1])] : nullptr;
-        const bool off = edge.mKind == Bot::EdgeKind::eRoll && next && next->mKind == Bot::EdgeKind::eFall && !next->mHung && next->mLeft == edge.mLeft;
+        const bool off = edge.mKind == Bot::EdgeKind::eRoll && next && next->mKind == Bot::EdgeKind::eFall && (!next->mHung || next->mCrouched) && !next->mOnlyWalked && next->mLeft == edge.mLeft;
         if (off || (by == Bot::Gait::eRoll && gait == Bot::Gait::eRun && OutOfARoll::Jumps(map, edges, i + 1, runUp, line)))
         {
             off ? RollOff(map, line, edge.mFrom, i > first || runUp >= 0 ? map.Edges()[static_cast<std::size_t>(last)].mFrom : -1, *next, edges[i + 1], runUp, GoesOn(map, edges, i + 1, gait)) : void(line.back().mRunsOn = RunsOn(map, edges, i + 1));

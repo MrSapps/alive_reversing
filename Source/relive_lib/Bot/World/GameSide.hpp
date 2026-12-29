@@ -132,6 +132,8 @@ public:
     }
     // Stands him idle where he was put (the move probe stands him in a cell)
     virtual void StandAbeIdle() const = 0;
+    // Crouched and still where he was put, as a roll that has ended there leaves him
+    virtual void CrouchAbe() const = 0;
     // How he died when nothing did it, by his motion ("pit", "fall", "gas"; "" when the motion says nothing)
     virtual const char* DeathWithoutObject(s16 motion) const = 0;
     // A Slig's brain is one that knows of him (noticed, heard, chases, shoots)

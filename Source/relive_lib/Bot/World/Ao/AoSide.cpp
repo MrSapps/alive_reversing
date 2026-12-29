@@ -36,6 +36,12 @@ void AoSide::StandAbeIdle() const
     AO::gAbe->mbMotionChanged = true; // (his animation too: a hop on the frames of a fall is over at once)
 }
 
+void AoSide::CrouchAbe() const
+{
+    StandAbeIdle();
+    AO::gAbe->mCurrentMotion = AO::eAbeMotions::Motion_19_CrouchIdle;
+}
+
 const char* AoSide::DeathWithoutObject(s16 motion) const
 {
     using M = AO::eAbeMotions;

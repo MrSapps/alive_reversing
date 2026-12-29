@@ -8,12 +8,39 @@
 
 namespace Bot {
 
-// What the probe does not try (MoveProbe): what hangs on the state the path is in, for it was measured with every lift at its first stop, every trap door and
-// every well as the path begins: a way through a well, on to or off a lift or a trap door; one rolled into; and a hop that catches a ledge and lets it go
+// What the probe's answer does not stand for (MoveProbe): only what hangs on the state the path is in, for it was measured with every lift at its first stop, every trap
+// door and every well as the path begins: a way through a well, on to or off a lift or a trap door
 static bool IsNotTried(const NavEdge& edge, const std::vector<NavNode>& nodes)
 {
     const auto moves = [&nodes](s32 cell) { return nodes[static_cast<std::size_t>(cell)].mLiftStop >= 0 || nodes[static_cast<std::size_t>(cell)].mTrapDoor >= 0; };
-    return edge.mWell >= 0 || edge.mOnTrap >= 0 || edge.mShaft >= 0 || edge.mCrouched || (edge.mKind == EdgeKind::eHop && edge.mHung) || moves(edge.mFrom) || moves(edge.mTo);
+    return edge.mWell >= 0 || edge.mOnTrap >= 0 || edge.mShaft >= 0 || moves(edge.mFrom) || moves(edge.mTo);
+}
+
+// How the keys of a fall or a hop go: the same edge played another way is another move of the game's
+enum class How : u8
+{
+    ePlain,
+    eRolled, // off the floor's end by a roll
+    eLetGo,  // a hop to a ledge his hands let go of
+    eRan,    // off the floor's end at a run
+};
+
+static How HowOf(const MadeMove& move)
+{
+    return move.mKind == MadeMove::Kind::eRollOff ? How::eRolled : move.mKind == MadeMove::Kind::eHopLetGo ? How::eLetGo : move.mKind == MadeMove::Kind::eRunOff ? How::eRan : How::ePlain;
+}
+
+bool NavGraph::IsRolledOff(const NavEdge& edge) const
+{
+    return edge.mKind == EdgeKind::eFall && (edge.mCrouched || mNodes[static_cast<std::size_t>(edge.mFrom)].mLow);
+}
+
+// The game's answer is looked up by where the cell is: a level may have the same floor twice, and both floors' cells are that place
+using Asked = std::tuple<s32, s32, bool, EdgeKind, bool, s32, How>;
+
+static Asked AskedOf(const NavNode& from, EdgeKind kind, bool left, s32 takeOff, How how)
+{
+    return std::make_tuple(from.mX, from.mY, from.mHalf, kind, left, kind == EdgeKind::eRunJump ? takeOff : 0, how);
 }
 
 static const s32 kNothingClearsIt = -2; // packing: no feature has it
@@ -26,7 +53,8 @@ s32 NavEdge::MinesBeside(const std::vector<s32>& gone) const
 
 static EdgeKind KindOf(const MadeMove& move)
 {
-    return move.mKind == MadeMove::Kind::eHop ? EdgeKind::eHop : move.mKind == MadeMove::Kind::eStepOff ? EdgeKind::eFall : EdgeKind::eRunJump;
+    const bool hop = move.mKind == MadeMove::Kind::eHop || move.mKind == MadeMove::Kind::eHopLetGo;
+    return hop ? EdgeKind::eHop : move.mKind == MadeMove::Kind::eRunJump ? EdgeKind::eRunJump : EdgeKind::eFall;
 }
 
 // The cells he walks to from each, a step of the map's walks at a time. Past an electric wall or a slam door too: shut it stops a jump there as it stops a walk
@@ -144,21 +172,54 @@ s32 NavGraph::ShaftHeCrosses(const NavNode& from, s32 downX) const
     return -1;
 }
 
-// A hop, a fall or a running jump the map reckons that the game has made from that cell: the game's word stands, wherever it took him (not where he
-// came down on a floor the map has no cell of: there it can not say where that is)
+// A hop, a fall or a running jump the map reckons that the game has made from that cell, by the same keys: the game's word stands, wherever it took him (not where he
+// came down on a floor the map has no cell of: there it can not say where that is). A hop the game made without his hands catching a ledge is none that lets go of one
 void NavGraph::DropWhatTheGameHasTried(std::vector<NavEdge>& edges) const
 {
-    std::set<std::tuple<s32, EdgeKind, bool, s32>> tried;
+    std::set<Asked> tried;
     for (const MadeMove& move : mInput.mMade)
     {
         std::vector<s32> mines;
-        if (RunOutIsFloor(move, mines) && move.Crosses() && move.mEnd != MadeMove::End::eNotSeen && (!move.Lands() || NodeAt(move.mToX, move.mToY, move.mToHalf) >= 0))
+        const s32 from = move.Crosses() ? NodeAt(move.StartX(), move.mY, move.mHalf) : -1;
+        if (from >= 0 && RunOutIsFloor(move, mines) && move.IsSaid() && (!move.Lands() || NodeAt(move.mToX, move.mToY, move.mToHalf) >= 0))
         {
-            tried.insert(std::make_tuple(NodeAt(move.mX, move.mY, move.mHalf), KindOf(move), move.mLeft, move.mKind == MadeMove::Kind::eRunJump ? move.mTakeOff : 0));
+            tried.insert(AskedOf(mNodes[static_cast<std::size_t>(from)], KindOf(move), move.mLeft, move.mTakeOff, HowOf(move)));
         }
     }
-    const auto isTried = [&](const NavEdge& e) { return !IsNotTried(e, mNodes) && tried.count(std::make_tuple(e.mFrom, e.mKind, e.mLeft, e.mKind == EdgeKind::eRunJump ? e.mX : 0)) != 0; };
+    const auto isTried = [&](const NavEdge& e) {
+        const NavNode& from = mNodes[static_cast<std::size_t>(e.mFrom)];
+        const How how = IsRolledOff(e) ? How::eRolled : e.mKind == EdgeKind::eHop && e.mLetsGo ? How::eLetGo : How::ePlain;
+        const bool said = tried.count(AskedOf(from, e.mKind, e.mLeft, e.mX, how)) != 0 || (how == How::eLetGo && tried.count(AskedOf(from, e.mKind, e.mLeft, e.mX, How::ePlain)) != 0);
+        return !IsNotTried(e, mNodes) && said;
+    };
     edges.erase(std::remove_if(edges.begin(), edges.end(), isTried), edges.end());
+}
+
+// Another way the game went off the same end of a floor (by a step, a roll or a run: `by`) that ends on another floor, or with his hands on a ledge for his feet on a
+// floor (null: none does, or none was made). On the same floor a line walks on to the edge's cell. One that did not begin (a wall in its run-up) says nothing of where it ends
+static const MadeMove* EndsOtherwise(const NavGraph& map, const std::vector<MadeMove>& moves, const MadeMove& move, MadeMove::Kind by)
+{
+    const auto cell = [&map](const MadeMove& m) {
+        const s32 to = m.Lands() ? map.NodeAt(m.mToX, m.mToY, m.mToHalf) : -1;
+        return to < 0 ? -1 : map.Nodes()[static_cast<std::size_t>(to)].mLine;
+    };
+    for (const MadeMove& other : moves)
+    {
+        const bool its = other.mKind == by && other.IsSaid() && other.mEnd != MadeMove::End::eNotBegun && other.StartX() == move.StartX() && other.mY == move.mY && other.mHalf == move.mHalf && other.mLeft == move.mLeft;
+        if (its && &other != &move && (other.mEnd != move.mEnd || cell(other) != cell(move)))
+        {
+            return &other;
+        }
+    }
+    return nullptr;
+}
+
+// A roll off the end of a floor is a way of its own where it is the same from a crouch in the end cell and from one in the cell before (a line plays either), and
+// where a step off that end does not end the same (there the step's edge is his way by a roll too, as it was before rolls were measured)
+static bool IsAWayOfItsOwn(const NavGraph& map, const std::vector<MadeMove>& moves, const MadeMove& roll)
+{
+    const bool stepIsTheSame = std::any_of(moves.begin(), moves.end(), [&](const MadeMove& m) { return m.mKind == MadeMove::Kind::eStepOff && m.IsSaid() && m.StartX() == roll.StartX() && m.mY == roll.mY && m.mHalf == roll.mHalf && m.mLeft == roll.mLeft; }) && !EndsOtherwise(map, moves, roll, MadeMove::Kind::eStepOff);
+    return !EndsOtherwise(map, moves, roll, MadeMove::Kind::eRollOff) && !stepIsTheSame;
 }
 
 // A running jump the probe began where he can not stand: it put him there on his feet all the same, and no game does (he rolls there). It is no move of his
@@ -185,7 +246,7 @@ static const MadeMove* AtFullRun(const NavGraph& map, const std::vector<MadeMove
 // The edge of a move that took him to another cell, priced by the turns it took him. False: he need not, or can not, go that way by it
 bool NavGraph::EdgeOfAMove(const MadeMove& move, const std::map<s32, std::vector<s32>>& walks, NavEdge& edge) const
 {
-    edge.mFrom = NodeAt(move.mX, move.mY, move.mHalf);
+    edge.mFrom = NodeAt(move.StartX(), move.mY, move.mHalf);
     edge.mTo = move.Lands() ? NodeAt(move.mToX, move.mToY, move.mToHalf) : -1;
     if (!move.Crosses() || edge.mFrom < 0 || edge.mTo < 0 || edge.mFrom == edge.mTo || BeganUnderALowCeiling(*this, move) || WalksThereToo(walks, edge.mFrom, edge.mTo))
     {
@@ -194,13 +255,21 @@ bool NavGraph::EdgeOfAMove(const MadeMove& move, const std::map<s32, std::vector
     const NavNode& from = mNodes[static_cast<std::size_t>(edge.mFrom)];
     const NavNode& to = mNodes[static_cast<std::size_t>(edge.mTo)];
     const bool pullsUp = move.mEnd == MadeMove::End::ePullsUp;
+    // (a run off is no edge of its own: it only says where a step's edge is not run through. Nor is a roll off from a stand that ends with a pull up: a line holds no up for it)
+    if (move.mKind == MadeMove::Kind::eRunOff || (move.mKind == MadeMove::Kind::eRollOff && (!IsAWayOfItsOwn(*this, mInput.mMade, move) || (pullsUp && !from.mLow))))
+    {
+        return false;
+    }
     edge.mKind = KindOf(move);
     edge.mLeft = move.mLeft;
     edge.mCost = move.mTurns;
     edge.mMeasured = true;
     edge.mLandX = move.mLandX;
     edge.mX = edge.mKind == EdgeKind::eRunJump ? move.mTakeOff : 0;
-    edge.mHung = edge.mKind == EdgeKind::eFall && pullsUp;
+    edge.mHung = (edge.mKind == EdgeKind::eFall && pullsUp) || move.mKind == MadeMove::Kind::eHopLetGo;
+    edge.mLetsGo = move.mKind == MadeMove::Kind::eHopLetGo;
+    edge.mCrouched = move.mKind == MadeMove::Kind::eRollOff && !from.mLow; // (from under a low ceiling every fall is rolled)
+    edge.mOnlyWalked = move.mKind == MadeMove::Kind::eStepOff && (EndsOtherwise(*this, mInput.mMade, move, MadeMove::Kind::eRollOff) || EndsOtherwise(*this, mInput.mMade, move, MadeMove::Kind::eRunOff));
     edge.mFeature = BarrierBetween(from.mX, to.mX, from.mY, from.mHalf);
     edge.mFeature = edge.mFeature < 0 && pullsUp && !edge.mHung ? LedgeOf(to) : edge.mFeature;
     const MadeMove* full = AtFullRun(*this, mInput.mMade, move);
@@ -315,6 +384,29 @@ void NavGraph::TakeThePaces()
     }
 }
 
+// A level may have the same floor twice: the game's moves from a cell of the one are the moves from the cell of the other at that place (from: the first edge of the game's)
+void NavGraph::FromTheSameFloorTwice(std::vector<NavEdge>& edges, std::size_t from) const
+{
+    std::map<std::tuple<s32, s32, bool>, std::vector<s32>> cellsAt;
+    for (std::size_t i = 0; i < mNodes.size(); i++)
+    {
+        cellsAt[std::make_tuple(mNodes[i].mX, mNodes[i].mY, mNodes[i].mHalf)].push_back(static_cast<s32>(i));
+    }
+    const std::size_t count = edges.size();
+    for (std::size_t i = from; i < count; i++)
+    {
+        const NavNode& at = mNodes[static_cast<std::size_t>(edges[i].mFrom)];
+        for (const s32 twin : at.mRide ? std::vector<s32>() : cellsAt[std::make_tuple(at.mX, at.mY, at.mHalf)])
+        {
+            if (twin != edges[i].mFrom && twin != edges[i].mTo && !mNodes[static_cast<std::size_t>(twin)].mRide)
+            {
+                edges.push_back(edges[i]);
+                edges.back().mFrom = twin;
+            }
+        }
+    }
+}
+
 // Where the game has made a hop, a fall or a running jump (MovesTable) its answer is the map's, and what the map reckoned of it goes
 void NavGraph::TakeTheMovesTheGameMade(Making& making)
 {
@@ -331,7 +423,7 @@ void NavGraph::TakeTheMovesTheGameMade(Making& making)
     const std::map<s32, std::vector<s32>> walks = WalksOf(edges);
     DropWhatTheGameHasTried(edges);
     // (from one cell to another by several run-ups: the one over the fewest mines that have to be gone first, and of those the one that took him the fewest turns)
-    std::map<std::tuple<s32, s32, EdgeKind>, NavEdge> quickest;
+    std::map<std::tuple<s32, s32, EdgeKind, How>, NavEdge> quickest;
     const auto isBetter = [](const NavEdge& a, const NavEdge& b) { return std::make_tuple(a.mMinesOnIt.size(), a.mCost) < std::make_tuple(b.mMinesOnIt.size(), b.mCost); };
     std::vector<NavEdge> comesDown;
     for (const MadeMove& move : mInput.mMade)
@@ -339,14 +431,15 @@ void NavGraph::TakeTheMovesTheGameMade(Making& making)
         NavEdge edge;
         if (EdgeOfAMove(move, walks, edge))
         {
-            const auto known = quickest.insert({std::make_tuple(edge.mFrom, edge.mTo, edge.mKind), edge});
+            const auto known = quickest.insert({std::make_tuple(edge.mFrom, edge.mTo, edge.mKind, HowOf(move)), edge});
             known.first->second = isBetter(edge, known.first->second) ? edge : known.first->second;
             comesDown.insert(comesDown.end(), EndsWhereHeComesDown(walks, edge) ? 1 : 0, edge);
         }
     }
     // (to a cell he has not been seen to stand in after a jump from there)
-    std::for_each(comesDown.begin(), comesDown.end(), [&quickest](const NavEdge& at) { quickest.insert({std::make_tuple(at.mFrom, at.mTo, at.mKind), at}); });
+    std::for_each(comesDown.begin(), comesDown.end(), [&quickest](const NavEdge& at) { quickest.insert({std::make_tuple(at.mFrom, at.mTo, at.mKind, How::ePlain), at}); });
     std::transform(quickest.begin(), quickest.end(), std::back_inserter(edges), [](const auto& at) { return at.second; });
+    FromTheSameFloorTwice(edges, edges.size() - quickest.size());
 }
 
 } // namespace Bot

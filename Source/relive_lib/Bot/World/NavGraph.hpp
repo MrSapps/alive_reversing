@@ -287,6 +287,10 @@ struct NavEdge final
     s32 GateOn() const { return mFence >= 0 ? mFence : mFeature; } // the thing that shuts it, where one does (the hoist a jump ends at is another feature)
     // A fall that ends hung from a ledge under where he went off, not stood on the floor it is the end of
     bool mHung = false;
+    // A hop to a ledge his hands catch and let go of: he comes down on the floor under it (reckoned so, or made so by the game)
+    bool mLetsGo = false;
+    // A fall the game made by a step off the floor's end, where a roll or a run off that end ends on another floor: only a step takes it
+    bool mOnlyWalked = false;
     // A fall or a hoist down that lands on a trap door (its feature): only while that is shut, open he goes on down
     // through it (Zulag 9's second executive office: off the platform at 1237,1400 onto the door of 192, open)
     s32 mOnTrap = -1;
@@ -555,6 +559,9 @@ public:
     bool ZCovered(s32 x, s32 y, s32 lo, s32 hi, s32 tall) const;
 
     std::string Text() const;
+    std::string WhyOf(const NavEdge& e) const;
+    // A fall he goes into by a roll: crouched first, or from under a low ceiling
+    bool IsRolledOff(const NavEdge& edge) const;
     // A hop off the end of a floor: how far down he is when `out` out from where he hopped (kHopDrop, measured)
     static s32 HopDropAt(s32 out, s32 scale);
     // AO: whether a hop off the end of the floor at x,y the way dir says keeps his feet over the top of a sweep's stroke all the way
@@ -797,6 +804,7 @@ private:
     s32 ShaftHeCrosses(const NavNode& from, s32 downX) const;
     void DropWhatTheGameHasTried(std::vector<NavEdge>& edges) const;
     bool EdgeOfAMove(const MadeMove& move, const std::map<s32, std::vector<s32>>& walks, NavEdge& edge) const;
+    void FromTheSameFloorTwice(std::vector<NavEdge>& edges, std::size_t from) const;
     bool EndsWhereHeComesDown(const std::map<s32, std::vector<s32>>& walks, NavEdge& edge) const;
     void PriceTheClimbs(std::vector<NavEdge>& edges) const;
     void EndTheWellsWhereTheGameDid(std::vector<NavEdge>& edges) const;

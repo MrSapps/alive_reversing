@@ -29,6 +29,7 @@ public:
         return AO::gElum && sControlledCharacter == AO::gElum ? AO::gElum : nullptr;
     }
     void StandAbeIdle() const override;
+    void CrouchAbe() const override;
     const char* DeathWithoutObject(s16 motion) const override;
     bool SligKnowsOfAbe(BaseAliveGameObject& slig) const override;
     bool GameEnds() const override;
