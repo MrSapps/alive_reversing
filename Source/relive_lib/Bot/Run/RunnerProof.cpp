@@ -15,7 +15,7 @@ static bool IsACreature(ReliveTypes type)
 // creature, or nothing else is left to do and it is done unproven)
 const Action* Runner::WhatItIsDoneFor(const Action& action) const
 {
-    if (mAsk.OnlyLooks() || mAt + 1 >= mPlan.mSteps.size() || mNothingToChange.count(action.Text()) != 0)
+    if (mAsk.OnlyLooks() || mAt + 1 >= mPlan.mSteps.size() || mNothingToChange.count(action.Text()) != 0 || mUnproven == action.Text())
     {
         return nullptr;
     }
@@ -29,10 +29,21 @@ const Action* Runner::WhatItIsDoneFor(const Action& action) const
     return refused && !ends && !Observable(next.ExpectedResult()).empty() && OnlyForWhatItMoves(Observable(changes)) ? &next : nullptr;
 }
 
-// That step asked from the end of the line, all its ways at the first widths. It is played on with the line: a turn later the creature is elsewhere again
-std::function<std::shared_ptr<Bot::Ask>(const Bot::Answer*)> Runner::WhetherItHelps(const Action& next)
+// Every try was stopped, and by creatures that are not of those: he came past those
+static bool StoppedByOthers(const Bot::Answer& answer, const Facts& those)
 {
-    return [this, name = next.Text(), wanted = Observable(next.ExpectedResult())[0]](const Bot::Answer* answer) {
+    return !answer.mStops.empty() && std::all_of(answer.mStops.begin(), answer.mStops.end(), [&those](const Bot::Answer::Stop& stop) {
+        return IsACreature(stop.mBy) && std::find(those.begin(), those.end(), Changed(NumberOfGuid(stop.mByTlv))) == those.end();
+    });
+}
+
+// That step asked from the end of the line, all its ways at the first widths. It is played on with the line: a turn later the creature is elsewhere again
+std::function<std::shared_ptr<Bot::Ask>(const Bot::Answer*)> Runner::WhetherItHelps(const Action& action, const Action& next)
+{
+    mProofAsked = mPastIt = false;
+    return [this, name = next.Text(), wanted = Observable(next.ExpectedResult())[0], moves = action.ExpectedResult()](const Bot::Answer* answer) {
+        mProofAsked = mProofAsked || answer;
+        mPastIt = mPastIt || (answer && StoppedByOthers(*answer, moves));
         if (!answer)
         {
             mWayOn = std::make_unique<WayOn>(mAsk, std::vector<Wanted>{{wanted, mFind}}, *this, std::vector<std::string>(), true);
@@ -42,9 +53,16 @@ std::function<std::shared_ptr<Bot::Ask>(const Bot::Answer*)> Runner::WhetherItHe
     };
 }
 
-// What it was to be done for fails from its end all the same: another way of it, else it is of no use now. Early: it is let go when that leaves no plan
+// What it was to be done for fails from its end all the same: another way of it, else it is of no use now. Early: it is let go when that leaves no plan. That is no answer where
+// the game was not asked (the next step cannot begin there), nor where he came past the creature and another one stopped him on (a way through a whole level): then it is done
 void Runner::DoesNotHelp(const Action& action, const Bot::Answer& then, const WorldView& view)
 {
+    if (!mProofAsked || mPastIt)
+    {
+        mAsk.Log("[core] after " + action.Text() + (mPastIt ? " he comes past it, and others stop " : " the game has no question of ") + mDoneFor->Text() + ": it is done");
+        mUnproven = action.Text();
+        return;
+    }
     mAsk.Log("[core] the line of " + action.Text() + " passed, but " + mDoneFor->Text() + ", which it is done for, fails from its end; nothing was played");
     if (NextVariant(mVariant + 1, mLines.Of(action, view).size()))
     {

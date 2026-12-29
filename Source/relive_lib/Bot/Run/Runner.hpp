@@ -126,7 +126,7 @@ private:
     void NoteNearestFromTheStop(const std::vector<Bot::Answer::Stop>& stops);
     std::function<std::shared_ptr<Bot::Ask>(const Bot::Answer*)> OnFromTheStop(const Action* wanted, s32 cellsLeft);
     void StopLedNowhere(const Action& stop, const WorldView& view, const Bot::Answer& then);
-    std::shared_ptr<Bot::Ask> NextOfThePlan(const WorldView& view, const Action& action); std::function<std::shared_ptr<Bot::Ask>(const Bot::Answer*)> WhetherItHelps(const Action& next);
+    std::shared_ptr<Bot::Ask> NextOfThePlan(const WorldView& view, const Action& action); std::function<std::shared_ptr<Bot::Ask>(const Bot::Answer*)> WhetherItHelps(const Action& action, const Action& next);
     static bool TurnsASwitch(const Action& action); bool TakesForGood(const Action& action) const; bool IsForGood(const Action& action) const; void OnlyWhileHeld(std::vector<Wanted>& wanted) const;
     static bool Leaves(const Action& action);
     void ChainFailed(const Bot::Answer& then, const WorldView& view, s32 start);
@@ -270,7 +270,7 @@ private:
     std::vector<Bot::LineStep> mLastLine;
     std::vector<Bot::LineStep> mChainLine; // the line of the next action asked from the end of the one under way
     std::map<std::string, JumpedThings> mJumped; const Action* mChainAction = nullptr; // (an action -> what NoteWhatHeJumps found for it and for the ways on from its end) the next action asked from the end of the line under way (Put), and the cell that line ends in
-    Cell mChainCell = -1; const Action* mDoneFor = nullptr; // (the second: what the line under way is only done for, asked from its end)
+    Cell mChainCell = -1; const Action* mDoneFor = nullptr; bool mProofAsked = false; bool mPastIt = false; std::string mUnproven; // (what the line under way is only done for, asked from its end; that was asked at all; a way of it was stopped by others alone; what is done without that)
     std::unique_ptr<WayOn> mWayOn; // the search for a way on from the end of the line under way (a switch is turned)
     FromAStop mFromStop; // the look at what comes after a stop, while its ask is out
     class Rounds* mRounds = nullptr; std::pair<u64, std::string> mRound; bool mOnlyAWish = false; bool mNoWayOnAsked = false;    // of this step: it was looked for, none was found and none is needed

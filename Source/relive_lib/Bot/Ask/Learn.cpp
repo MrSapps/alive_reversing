@@ -84,6 +84,7 @@ bool Runner::VerifyPassedLine(const WorldView& view, Turn& turn)
                       return never.mEarly && std::none_of(holding.begin(), holding.end(), [&never](const Never& h) { return h.mAction == never.mAction && h.mWayFrom == never.mWayFrom; });
                   }), mNevers.end());
     mNothingToChange.clear();
+    mUnproven.clear();
     mLastResorts.clear();
     mBehindTheOthers.clear();
     mOneWay.clear();

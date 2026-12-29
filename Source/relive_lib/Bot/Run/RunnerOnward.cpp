@@ -118,7 +118,7 @@ void Runner::Put(const WorldView& view, const Action& action)
     if (mDoneFor)
     {
         ask.mThenAtGoal = ask.mOnlyWithThen = true;
-        ask.mMakeThen = WhetherItHelps(*mDoneFor);
+        ask.mMakeThen = WhetherItHelps(action, *mDoneFor);
         mTicket = mAsk.Put(ask);
         mCount.mAsks++;
         return;

@@ -1889,17 +1889,18 @@ TEST(BotCoreRunner, WhatWasDoneAndChangedNothingIsOfNoUseFromWhereItBeganEither)
 
 // How it ends for a Scrab in the way of "Go": "Move" has it elsewhere (a lure, or a lever that lets it out: its switch turns), and "Round" is a dearer way that needs none of it.
 // helps: whether Go passes from the end of Move, as the game sees it there. The lines that were played, in turn
-static std::string PlayedWithAScrabInTheWay(bool helps, bool lever, bool round, std::string& said)
+static std::string PlayedWithAScrabInTheWay(bool helps, bool lever, bool round, std::string& said, bool byAnother = false, bool asked = true)
 {
     static Bot::NavGraph map;
     TablePort port;
     BotCore::PossibleActions offers;
+    const Guid another = Guid::NewGuid();
     const Guid scrab = Guid::NewGuid();
     const BotCore::Fact there = BotCore::Rescued(7);
     BotCore::Facts moves = {BotCore::Changed(BotCore::NumberOfGuid(scrab))};
     lever ? moves.push_back(BotCore::SwitchIs(5, 1)) : void();
     BotCore::Runner runner(port, offers, [&](const BotCore::WorldView&, BotCore::PossibleActions& o) {
-        o.Add<FakeAction>("Go", BotCore::Facts{}, BotCore::Facts{there}, 10u, std::size_t{2});
+        o.Add<FakeAction>("Go", asked ? BotCore::Facts{} : BotCore::Facts{BotCore::Rescued(9)}, BotCore::Facts{there}, 10u, std::size_t{2});
         o.Add<FakeAction>("Move", BotCore::Facts{}, moves, 3u);
         round ? o.Add<FakeAction>("One", BotCore::Facts{}, BotCore::Facts{BotCore::Rescued(1)}, 4u) : void();
         round ? o.Add<FakeAction>("Two", BotCore::Facts{BotCore::Rescued(1)}, BotCore::Facts{BotCore::Rescued(2)}, 5u) : void();
@@ -1908,6 +1909,7 @@ static std::string PlayedWithAScrabInTheWay(bool helps, bool lever, bool round, 
     BotCore::WorldView view(map);
     view.PretendAt(BotCore::Who::Abe(), 5);
     view.SetTrue(BotCore::SwitchIs(5, 0));
+    view.SetTrue(BotCore::Rescued(9)); // (not so in the look from the end of the line)
     port.mLook = [&]() {
         auto look = std::make_unique<BotCore::WorldView>(map);
         look->PretendAt(BotCore::Who::Abe(), 5);
@@ -1922,7 +1924,7 @@ static std::string PlayedWithAScrabInTheWay(bool helps, bool lever, bool round, 
         Bot::Answer::Stop stop;
         stop.mKind = Bot::StopKind::eAbeDead;
         stop.mBy = ReliveTypes::eScrab;
-        stop.mById = stop.mByTlv = scrab;
+        stop.mById = stop.mByTlv = moved && byAnother ? another : scrab;
         stop.mPrim = 1;
         for (s32 start = ask.mStarts.mFirst; refused && start <= ask.mStarts.mLast; start += ask.mStarts.mCoarse)
         {
@@ -2033,6 +2035,15 @@ TEST(BotCoreRunner, TheOtherGateOfAKillIsOpenedBeforeTheLeverThatThoseItKillsSle
         EXPECT_EQ(played, kills ? "pen gate " : "") << port.Said();
         EXPECT_EQ(turn, kills ? BotCore::Turn::eDone : BotCore::Turn::eStuck) << port.Said();
     }
+}
+
+// Scrabania's way out: the next step is a way through the whole level. He is drawn past the first Scrab and the second one stops him: that is a help, and so it is played. It is no no
+// either when the next step cannot begin where the line ends: the game was not asked
+TEST(BotCoreRunner, WhatGetsHimPastTheCreatureIsPlayedThoughAnotherStopsHimFartherOn)
+{
+    std::string said;
+    EXPECT_EQ(PlayedWithAScrabInTheWay(false, false, true, said, true).substr(0, 2), "3 ") << said;
+    EXPECT_EQ(PlayedWithAScrabInTheWay(false, false, true, said, false, false).substr(0, 2), "3 ") << said;
 }
 
 // Nothing else is left to do: it is done all the same, as before, and not without end
