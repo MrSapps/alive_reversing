@@ -95,13 +95,15 @@ Facts Throw::ExpectedResult() const
     return changes;
 }
 
-// Every other cell (a blast is wider than one), and whether he throws away from the thing there: meat is thrown the other way too, it draws who eats it to where it lies
+// Every other cell (a blast is wider than one) and the last of them, so that a floor is asked to its end (one of two cells: from both: under a ledge it is the one cell that
+// the throw goes up past it from), and whether he throws away from the thing there: meat is thrown the other way too, it draws who eats it to where it lies
 static std::vector<std::pair<Cell, bool>> ThrownFrom(const std::vector<Cell>& cells, const Target& target)
 {
     std::vector<std::pair<Cell, bool>> from;
     for (const bool away : {false, true})
     {
-        for (std::size_t i = 0; (!away || target.mEats) && i < (target.mLive ? cells.size() : std::min<std::size_t>(cells.size(), 1)); i += kEveryOther)
+        const std::size_t count = target.mLive ? cells.size() : std::min<std::size_t>(cells.size(), 1);
+        for (std::size_t i = 0; (!away || target.mEats) && i < count; i += i + kEveryOther < count || i + 1 == count ? kEveryOther : 1)
         {
             from.push_back({cells[i], away});
         }

@@ -57,6 +57,8 @@ void WayBack::Note(const WorldView& view, Cell before, Cell now, const std::stri
     if (edge >= 0)
     {
         const s32 line = mLine.mHere ? mLine.mNumber : 0;
+        // (to and fro over a drop he can climb back up from: one passage, kept once with the world of the last time. Kept each time they pushed out the one he is shut in behind)
+        mPassages.erase(std::remove_if(mPassages.begin(), mPassages.end(), [&](const Passage& kept) { return blind && kept.mBlind && kept.mEdge == edge; }), mPassages.end());
         mPassages.push_back({edge, blind, took, world()});
         mPassages.back().mOfLine = line;
         mPassages.erase(mPassages.begin(), mPassages.begin() + (mPassages.size() > kKept ? 1 : 0)); // (the way he came long ago)

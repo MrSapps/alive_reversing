@@ -2,6 +2,7 @@
 #include "Bot/Planner/WaysAlike.hpp"
 #include "Bot/Moves/ReckonedWays.hpp"
 #include "Bot/Run/WayBack.hpp"
+#include "Bot/Run/WayOn.hpp"
 #include "Bot/Run/Film.hpp"
 #include "Bot/Actions/Action.hpp"
 #include "Bot/Actions/Sligs/Shoot.hpp"
@@ -3117,6 +3118,69 @@ TEST_F(BotCoreWays, APassageWithNoWayBackIsFoundAndCanBeShut)
     map.OpenAgain();   // (he left the path and comes in anew)
     const BotCore::WorldView anew(map);
     EXPECT_FALSE(anew.WayEdges(from, to).empty());
+}
+
+// Shut in where no way leads back from, a line that only takes him to another cell he can walk back from is no way on by itself (Bonewerkz' path 4: between two lots of mines
+// he had "a way on", one step along the ledge to the next place to throw from, where every throw was the end of him too). A line over a drop he can not come back up is not such a one
+TEST_F(BotCoreWays, ALineThatOnlyMovesHimAboutIsToldFromOneThatTakesHimElsewhere)
+{
+    NavGraph map;
+    map.Build(TwoFloors());
+    BotCore::WorldView view(World(), AbeState(), map);
+    BotCore::Lever beside;
+    beside.mId = 1;
+    beside.mStands.push_back({map.NodeAt(350, 160, false), true});
+    view.Add(beside);
+    BotCore::Lever below;
+    below.mId = 2;
+    below.mStands.push_back({map.NodeAt(500, 260, false), true});
+    view.Add(below);
+    view.PretendAt(BotCore::Who::Abe(), map.NodeAt(300, 160, false));
+    const BotCore::Go along(BotCore::Who::Abe(), {BotCore::PlaceKind::eLeverStand, 1});
+    const BotCore::Go down(BotCore::Who::Abe(), {BotCore::PlaceKind::eLeverStand, 2});
+    ASSERT_FALSE(along.InputToPerform(view).empty());
+    ASSERT_FALSE(down.InputToPerform(view).empty());
+    EXPECT_TRUE(BotCore::WayOn::OnlyMovesHimAbout(&along, 0, view));
+    EXPECT_FALSE(BotCore::WayOn::OnlyMovesHimAbout(&down, 0, view)); // (off the end of the upper floor: no way back up)
+    EXPECT_FALSE(BotCore::WayOn::OnlyMovesHimAbout(nullptr, 0, view));
+}
+
+// Beyond a passage with no way back he goes to and fro over a drop he can climb back up from: that drop is one passage however often he takes it, and the one he is shut in
+// behind is still the one he is put back before (Bonewerkz' path 4: 38 times down a step between two lots of mines, and the hop that took him in between them was kept no more)
+TEST_F(BotCoreWays, ToAndFroOverADropHeCanClimbKeepsThePassageHeIsShutInBehind)
+{
+    NavInput in = WithAbesPortal();
+    in.mLines.push_back(Line(1450, 160, 1550, 160, 0)); // (a ledge beyond the portal: off its right end he falls, at its left end he climbs it)
+    NavFeature hoist = Feature(FeatureKind::eHoist, 1450, 160, 1474, 260);
+    hoist.mDir = 2;
+    in.mFeatures.push_back(hoist);
+    NavGraph map;
+    map.Build(in);
+    const BotCore::Cell near = map.NodeAt(400, 260, false);
+    const BotCore::Cell to = map.NodeAt(1424, 260, false);
+    const BotCore::Cell up = map.NodeAt(1525, 160, false);
+    const BotCore::Cell down = map.NodeAt(1575, 260, false);
+    const BotCore::WorldView view(map);
+    bool blind = false;
+    ASSERT_GE(BotCore::WayBack::PassageOf(view, up, down, &blind, true), 0);
+    ASSERT_TRUE(blind); // (a fall, and the ledge takes him up again)
+    BotCore::WayBack back;
+    u32 frame = 0;
+    const auto world = [&frame]() {
+        Bot::Checkpoint kept;
+        kept.mFrame = ++frame;
+        return kept;
+    };
+    back.Note(view, near, to, "Go through", world);
+    for (s32 time = 0; time < 20; time++)
+    {
+        back.Note(view, down, up, "Go up", world);
+        back.Note(view, up, down, "Go down", world);
+    }
+    std::string what;
+    ASSERT_TRUE(back.Choose(map, {}, what));
+    EXPECT_NE(what.find("which is shut now"), std::string::npos) << what;
+    EXPECT_EQ(back.BackTo(), 1u);
 }
 
 // He has been put back before a portal for who stopped him beyond it, as often as that is done, and then the portal is shut. The worlds from before are others now, without that way: each

@@ -169,6 +169,10 @@ std::shared_ptr<Bot::Ask> WayOn::Next(const Bot::Answer* answer)
                     mSaid = by;
                     mPort->Say("[core] a way on from there: " + by);
                 }
+                if (mShutIn && OnlyMovesHimAbout(mRunner->StepInHand(), mRunner->WayInHand(), *now))
+                {
+                    OnlyForWhatComesAfter(*ask, mRunner->InHand());
+                }
                 if (mKeen && !ask->mLine.empty() && ask->mLine[0].mPrim.mKind == Bot::Prim::Kind::eMoveTo)
                 {
                     ask->mLine[0].mPrim.mKeen = true;
@@ -185,6 +189,35 @@ std::shared_ptr<Bot::Ask> WayOn::Next(const Bot::Answer* answer)
     }
     mPort->Say("[core] no way on from there, " + std::to_string(mAt) + " of " + std::to_string(mWanted.size()) + " goals looked at: " + (mLooked.empty() ? now->CellOf(Who::Abe()) < 0 ? "nothing to ask, he is in no cell of the map" : "nothing to ask" : mLooked.substr(0, kLookedShown)));
     return NextWithoutTheStay(answer);
+}
+
+bool WayOn::OnlyMovesHimAbout(const Action* action, std::size_t way, const WorldView& now)
+{
+    Place place;
+    const Cell here = now.CellOf(Who::Abe());
+    const bool goes = action && here >= 0 && action->WhoDoes() == Who::Abe() && action->Destination(place); // (a stop on a way that he waits at is such a move too)
+    const Cell end = goes ? action->EndCell(now, way) : -1;
+    const s32 back = end >= 0 && end != here ? now.WalkFrames(end, here) : -1;
+    return back >= 0 && !WorldView::GoesThroughAThing(back);
+}
+
+void WayOn::OnlyForWhatComesAfter(Bot::Ask& ask, const std::string& action)
+{
+    ask.mSafeAfter = 0;
+    ask.mThenAtGoal = true;
+    ask.mOnlyWithThen = true;
+    ask.mMakeThen = [this, action](const Bot::Answer* beyond) -> std::shared_ptr<Bot::Ask> {
+        if (mLastLook)
+        {
+            return nullptr;
+        }
+        if (!beyond)
+        {
+            mBeyond = std::make_unique<WayOn>(mPort->Game(), mWanted, mLearned, std::vector<std::string>{action}, mPlayedOn, -1, kLastLinkThatGoesOn);
+            mBeyond->SetShutIn(true, true);
+        }
+        return mBeyond->Next(beyond);
+    };
 }
 
 // No line leaves him where he can stay. The ones that got him there are asked once more, to the moment they are done, and what comes after each is looked for from that very moment

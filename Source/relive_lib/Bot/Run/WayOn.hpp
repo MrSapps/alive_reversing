@@ -21,6 +21,11 @@ public:
     std::shared_ptr<Bot::Ask> Next(const Bot::Answer* answer);
     static bool AHunterIsWithHim(const WorldView& now);
     void SetKeen(bool keen) { mKeen = keen; } // he has just come down: a run is begun as he lands (Bot::Prim::mKeen)
+    // Shut in: the line he is asked for takes him where no way leads back from. A line that only moves him about in there is a way on for what he can do where it ends
+    // (asked as far as that, and what comes after it by a look of its own), not by itself: to and fro between mines is none. last: that look is this one, and it looks no further
+    void SetShutIn(bool shutIn, bool last = false) { mShutIn = shutIn; mLastLook = last; }
+    // The action (asked by that way) only takes him to another cell, one he can walk back from
+    static bool OnlyMovesHimAbout(const Action* action, std::size_t way, const WorldView& now);
     // He or the body he drives came to harm in a try: he is in danger there, not only without a plan
     bool Harmed() const { return mHarmed; }
     // The frame, from the world it looks from, that no try of any way came past (-1: nothing was asked)
@@ -37,6 +42,9 @@ private:
     class Port; // the asks of its Runner, kept for the look-ahead that is under way
     bool Begin(const WorldView& now);
     std::shared_ptr<Bot::Ask> NextWithoutTheStay(const Bot::Answer* answer);
+    void OnlyForWhatComesAfter(Bot::Ask& ask, const std::string& action);
+    bool mShutIn = false;
+    bool mLastLook = false;
     // A question that was put, and the action it is of
     struct Asked final
     {

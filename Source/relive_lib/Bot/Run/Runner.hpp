@@ -71,7 +71,7 @@ public:
     const std::vector<Never>& Nevers() const { return mNevers; }
     // What a way back left owed (WayBack): nevers that only another screen of their creature ends, or its death
     void Owe(const std::vector<Never>& owed) { mNevers.insert(mNevers.end(), owed.begin(), owed.end()); }
-    std::string InHand() const; std::size_t WayInHand() const { return mVariant; } // the action of the plan's step in hand (none: empty), and the way and gait it is asked by
+    std::string InHand() const; const Action* StepInHand() const; std::size_t WayInHand() const { return mVariant; } // the action of the plan's step in hand (none: empty), and the way and gait it is asked by
     void ForgetNevers() { mNevers.clear(); mSleeping.clear(); mDearEdges.clear(); }
     void ForgetNoLines() { mNoLine.clear(); } // (what the game was asked about meanwhile gives some of them a line)
     const std::string& Why() const { return mWhy; }
@@ -110,9 +110,9 @@ private:
     Bot::Ask MakeAsk(const WorldView& view, const Action& action, s32 stage, std::size_t variant, bool then);
     void AddKeeps(Bot::Ask& ask, const WorldView& view, const Action& action, bool then);
     std::vector<std::function<bool()>> OwedBy(const Action& action) const;
-    std::unique_ptr<WayOn> WayOnFromHere(bool playedOn = false, bool whenHunted = false);
+    std::unique_ptr<WayOn> WayOnFromHere(bool playedOn = false, bool whenHunted = false, bool shutIn = false);
     void WantWhoEndsHimDealtWith(const WorldView& now, std::vector<Wanted>& wanted) const;
-    std::function<std::shared_ptr<Bot::Ask>(const Bot::Answer*)> WayOnFromTheEnd(bool always, bool playedOn, bool whenHunted = false);
+    std::function<std::shared_ptr<Bot::Ask>(const Bot::Answer*)> WayOnFromTheEnd(bool always, bool playedOn, bool whenHunted = false, bool shutIn = false);
     Bot::Starts LaterStarts() const;
     s32 NextMoment(s32 start);
     bool ThrowsBeforeHeTakes(const Action& action, const WorldView& view, const Bot::Answer& then); bool BodyHasNoWayOn(const Action& action, const WorldView& view, const Bot::Answer& then, bool harmed);
