@@ -1060,7 +1060,10 @@ void Slog::Motion_4_Fall()
                 mYPos = hitY;
                 mXPos = hitX;
                 MapFollowMe(false);
-
+                if (!BaseAliveGameObjectCollisionLine)
+                {
+                    break; // it came down on the border of a screen and is on the next one now, where there is no floor under it: it falls on
+                }
                 if (BaseAliveGameObjectCollisionLine->mLineType == eLineTypes ::eDynamicCollision_32 ||
                     BaseAliveGameObjectCollisionLine->mLineType == eLineTypes::eBackgroundDynamicCollision_36)
                 {
