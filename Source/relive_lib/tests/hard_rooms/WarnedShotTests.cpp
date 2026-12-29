@@ -1,7 +1,7 @@
 #include "Rooms.hpp"
-#include "Bot/AbeState.hpp"
-#include "Bot/World.hpp"
-#include "BotCore/Actions/Shoot.hpp"
+#include "Bot/World/AbeState.hpp"
+#include "Bot/World/World.hpp"
+#include "Bot/Actions/Sligs/Shoot.hpp"
 
 // A Mudokon that has died lies there for a while: the game has its object still, with no health. It is in nobody's line of fire, and nothing waits for it to duck (Stockyards 2, where a
 // shot was given up because two dead ones did not)

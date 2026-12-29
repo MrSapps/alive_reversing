@@ -1,8 +1,8 @@
 #pragma once
 
 #include "../Ask/LinePlayer.hpp"
-#include "../Checkpoint.hpp"
-#include "../NavGraph.hpp"
+#include "../Ask/Checkpoint.hpp"
+#include "NavGraph.hpp"
 #include "../../BinaryPath.hpp"
 #include <memory>
 #include <string>

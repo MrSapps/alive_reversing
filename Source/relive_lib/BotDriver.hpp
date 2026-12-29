@@ -40,7 +40,7 @@ public:
     virtual bool ProfileOk(const std::string& text, std::string& error) = 0;
     virtual void Start(const std::string& profile) = 0;
     virtual void Stop() = 0;
-    // "bot_order <file>", before "bot": the text of a file that names what to do first on a path (BotCore/Order.hpp); false when it can not be taken
+    // "bot_order <file>", before "bot": the text of a file that names what to do first on a path (Bot/Planner/Order.hpp); false when it can not be taken
     virtual bool TakeOrder(const std::string& /*text*/, std::string& error)
     {
         error = "this bot takes no order";
@@ -83,5 +83,5 @@ public:
                           const std::function<std::string(const std::string&)>& loadFile, s32& step, std::string& out, std::string& error) = 0;
 
     static std::unique_ptr<IBotDriver> MakeAo(); // Bot/BotDriver.cpp
-    static std::unique_ptr<IBotDriver> MakeAe(); // BotCore/HostExodus.cpp
+    static std::unique_ptr<IBotDriver> MakeAe(); // Bot/Run/HostExodus.cpp
 };

@@ -1,9 +1,9 @@
 #pragma once
 // Shared by the tests of this folder: a view filled by hand over a small map, what is offered in it and what is planned.
 #include "../BotTestsShared.hpp"
-#include "BotCore/Action.hpp"
-#include "BotCore/Plan.hpp"
-#include "BotCore/View.hpp"
+#include "Bot/Actions/Action.hpp"
+#include "Bot/Planner/Plan.hpp"
+#include "Bot/World/View.hpp"
 #include <string>
 
 inline BotCore::Mudokon MudokonAt(u32 id, BotCore::Cell cell)

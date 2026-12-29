@@ -1,6 +1,6 @@
 #include "BotTestsShared.hpp"
-#include "BotCore/View.hpp"
-#include "Bot/World.hpp"
+#include "Bot/World/View.hpp"
+#include "Bot/World/World.hpp"
 #include <set>
 
 // What a wait or a keep of a line reads from the game: is this fact at this value? A read that knows only "it is so" makes every wait for "it is not so" run out

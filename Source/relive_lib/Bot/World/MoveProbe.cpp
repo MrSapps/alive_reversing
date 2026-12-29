@@ -1,5 +1,5 @@
 #include "MoveProbe.hpp"
-#include "../GameView.hpp"
+#include "GameView.hpp"
 #include "../../BaseMap.hpp"
 #include "../../BinaryPath.hpp"
 #include "../../ResourceManager.hpp"

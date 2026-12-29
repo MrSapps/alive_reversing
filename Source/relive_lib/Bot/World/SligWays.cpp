@@ -4,10 +4,10 @@
 #include <set>
 #include <tuple>
 #include "../../GameType.hpp"
-#include "../Domain.hpp"
-#include "../NavGraph.hpp"
-#include "../ThrowArc.hpp"
-#include "../World.hpp"
+#include "Domain.hpp"
+#include "NavGraph.hpp"
+#include "ThrowArc.hpp"
+#include "World.hpp"
 
 namespace Bot {
 

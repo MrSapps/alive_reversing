@@ -5,10 +5,10 @@
 #include <tuple>
 #include <array>
 #include "../../../GameType.hpp"
-#include "../../Domain.hpp"
-#include "../../NavGraph.hpp"
-#include "../../ThrowArc.hpp"
-#include "../../World.hpp"
+#include "../Domain.hpp"
+#include "../NavGraph.hpp"
+#include "../ThrowArc.hpp"
+#include "../World.hpp"
 extern s16 gNumCamSwappers; // Engine.cpp
 
 namespace Bot {

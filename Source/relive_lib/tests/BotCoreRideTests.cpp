@@ -1,11 +1,11 @@
 #include "BotTestsShared.hpp"
-#include "BotCore/Actions/Go.hpp"
-#include "BotCore/Actions/Sting.hpp"
-#include "BotCore/Line.hpp"
-#include "BotCore/Owner.hpp"
-#include "BotCore/Ride.hpp"
-#include "BotCore/View.hpp"
-#include "Bot/World.hpp"
+#include "Bot/Actions/Use/Go.hpp"
+#include "Bot/Actions/Elum/Sting.hpp"
+#include "Bot/Moves/Line.hpp"
+#include "Bot/Run/Owner.hpp"
+#include "Bot/Moves/Ride.hpp"
+#include "Bot/World/View.hpp"
+#include "Bot/World/World.hpp"
 #include "../AliveLibAO/Elum.hpp"
 
 // The beast he rides: where he is when he is on it, where he can get on, and the keys of getting on and off.

@@ -1,8 +1,8 @@
 #pragma once
 
 #include "AskTypes.hpp"
-#include "../GameView.hpp"
-#include "../Pilot.hpp"
+#include "../World/GameView.hpp"
+#include "../Moves/Pilot.hpp"
 
 namespace Bot {
 

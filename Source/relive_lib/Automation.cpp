@@ -12,7 +12,7 @@
 #include "SoundDebug.hpp"
 #include "SpawnDump.hpp"
 #include "StateHash.hpp"
-#include "Bot/Checkpoint.hpp"
+#include "Bot/Ask/Checkpoint.hpp"
 #include "SwitchStates.hpp"
 #include "Movie.hpp"
 #include "ResourceManager.hpp"

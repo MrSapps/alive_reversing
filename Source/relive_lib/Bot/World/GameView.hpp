@@ -1,0 +1,185 @@
+#pragma once
+
+#include "../../Types.hpp"
+#include <string>
+#include "NavGraph.hpp"
+#include "World.hpp"
+#include "AbeState.hpp"
+
+namespace relive
+{
+struct Path_SlogSpawner;
+struct Path_MeatSaw;
+}
+class BaseMap;
+class ResourceManager;
+class BaseAliveGameObject;
+class BinaryPath;
+
+namespace Bot {
+
+// What the pieces of ReadWorld share: the game being read, and what a piece makes for the ones after it
+struct Reading final
+{
+    BaseMap& mMap;
+    World& mWorld;
+    BinaryPath* mPath;
+};
+
+// Reads the game. What the two games answer differently it asks the side of the game that runs (World/GameSide.hpp).
+class GameView final
+{
+    friend class AoSide;
+    friend class AeSide;
+
+public:
+    static AbeState ReadAbe(BaseMap& map);
+    // The game's ender has begun the ending (AbeState::mGameEnds)
+    static bool GameEnds();
+    static Move ClassifyMotion(s16 motion);
+    // Whether that is his chant motion or its end (or the Shrykull's coming and going)
+    static bool ChantMotion(s16 motion);
+    // What that motion of his goes into or through
+    static Through ThroughOf(s16 motion);
+    // A word of the game's GameSpeak buffer (AO's or AE's GameSpeakEvents, as a number) as a Word
+    static Word WordOf(s32 event);
+    // What a live Mudokon with that motion is doing
+    static MudDoing MudAct(s32 motion);
+    static std::string LevelName(s32 level);
+    // What the nav graph is built from: a path's floors and walls and the TLVs that change where Abe can go.
+    // level and pathId are the path's own, to tell a door within it from one that leaves it.
+    static NavInput BuildNavInput(BinaryPath& path, s32 level, s32 pathId);
+    // The switch that changes how a saw goes that goes by itself (its speed, how long it rests), 0 when none does
+    static s32 SwitchOfSawThatGoes(const relive::Path_MeatSaw& saw);
+    // The same for the path the game is in (saves: for a run that saves Mudokons, NavInput::mSaves)
+    static NavInput BuildNavInput(BaseMap& map, bool saves = false);
+    static void GiveThePlatesTheirOwnBoxes(NavInput& in, BinaryPath& path, ResourceManager& resMan);
+    // The entities of the current path (made again if the path has changed) as they are now
+    static void ReadWorld(BaseMap& map, World& world);
+    // AO: where a kennel makes its Slog, which way it comes out facing, and at what scale: {x, 1 if left, 1 if half}
+    static std::array<s32, 3> KennelSpawn(const relive::Path_SlogSpawner& tlv);
+    // AO: a Slig's TLV left marked made (created and destroyed both set) with no Slig object of it about is gone for this
+    // visit. Its Slig died and its destructor marked another TLV: it looks its own up by its top left corner, and the
+    // first Slig TLV whose box holds that point is taken (two Sligs' boxes that touch). Neither the camera's load nor a
+    // bound makes it again, as both want its flags clear.
+    static bool AoSligTlvSpent(bool created, bool destroyed, bool objectAbout);
+    // AO: a Slig spawner whose Slig starts out after him (Slig::Brain_StartChasing), its switch on: its Slig is made as he comes
+    // onto its screen, waits out of sight and runs at him on its floor, shooting. That floor of its screen is not come onto
+    // along it from another screen on its side until the Slig is dead or the switch is off (FeatureKind::eDanger, mA 4, its
+    // World::ChaseSpawnSwitch); down or up onto it from another floor of the screen, as he is there when it comes, is left be.
+    static void MarkChaseSpawnEntries(NavInput& in, const World& world);
+
+private:
+    // pieces of ReadWorld (written by cut_world.py from cut_world_table.py)
+    // TheMapAndTheStory: the path the game is in, and the things the story has changed in it
+    // When the game is in a path the bot has not seen yet: makes the path's entities, and marks on the floors the
+    // Sligs, Slogs, Paramites, bees and flying Sligs that change where Abe can go.
+    static void MakeTheEntitiesOfANewPath(Reading& reading);
+    // Copies the game's 256 switches.
+    static void ReadTheSwitches(Reading& reading);
+    // Who the pad drives now (Abe, a Slig, a Glukkon...), and the words of GameSpeak said since the last read.
+    static void ReadWhoThePadDrivesAndWhatWasSaid(Reading& reading);
+    // Whether this is the game's last path, how often a Scrab turns, which doors are shut for good, and the FeeCo
+    // Depot's walls as the story will leave them.
+    static void ReadWhatTheStoryHasDoneToTheDoorsAndWalls(Reading& reading);
+    // How many Mudokons are saved and killed so far, and whether the death gas is running.
+    static void ReadHowManyAreSavedAndKilled(Reading& reading);
+    // Which sleeping Slogs and Slog spawners the map says are used up.
+    static void ReadWhichSlogsAreGoneForGood(Reading& reading);
+    // For each entity of the path: whether the map says it is gone for good, and no live thing is matched to it yet.
+    static void ReadWhichPlacesOfThePathAreGone(Reading& reading);
+    // Lifts: the lifts
+    // Where each lift is now, and remembers where it has been seen.
+    static void ReadTheLiftsThatAreAbout(Reading& reading);
+    // A lift that is not about (its screen is not loaded) is where the map says it stands: remembers that.
+    static void ReadTheLiftsThatAreNotAboutNow(Reading& reading);
+    // AO: what one Slig does, from its beat to whether it is the game's ender.
+    static void ReadAoSlig(Reading& reading, BaseAliveGameObject* pObj, SligAt& slig, bool& disappears);
+    // Every Slig that is about: where it is, what it is doing and its beat; and which Slig of the map each one is. A
+    // dead one is gone from the map.
+    static void ReadTheSligs(Reading& reading);
+    // AO: a Slig the map marks as made but with none of its kind about is dead, and gone.
+    static void ReadAoSligsWhoseMarkSaysTheyAreGone(Reading& reading);
+    // AbeAndHisPowers: the powers and gifts Abe has now
+    // AE: whether Abe has the Brew's fart, and where the one he let go is flying.
+    static void ReadAeEvilFart(Reading& reading);
+    // Whether Abe can turn invisible, can chant to the Shrykull, can heal, is invisible now, and how long it lasts.
+    static void ReadAbesPowers(Reading& reading);
+    // AoBatsAndBalls: AO: the bats and the balls that fly or roll
+    // Forgets the Scrabs of the last read (they are read below), and where each bat of AO is.
+    static void ReadAoBats(Reading& reading);
+    // AO: from what each bat did a round ago, the round it flies, to say where it will be.
+    static void ReadTheRoundEachAoBatFlies(Reading& reading);
+    // AO: where each of the glowing balls that hunt is.
+    static void ReadAoZBalls(Reading& reading);
+    // AeCreaturesAndMachines: AE: the Glukkons, brew machines, security orbs and crawling Sligs
+    // Clears what the last read had of the Paramites, Slurgs, Fleeches, slap locks and Glukkons (and keeps the
+    // Slurgs, to tell which way each goes).
+    static void ForgetWhatTheLastReadHadOfTheCreatures(Reading& reading);
+    // AO: the box of the security claw as it swings.
+    static void ReadAoSecurityClaws(Reading& reading);
+    // How many Slogs each kennel has still to make, and which of the Slogs about came out of it.
+    static void ReadTheKennels(Reading& reading);
+    static bool AKennel(const relive::Path_SlogSpawner& tlv, Entity& thing);
+    // AoCreatures: AO: the Scrabs and Paramites
+    // AO: where each Scrab is, which of the path's it is, and whether it is fighting or chasing.
+    static void ReadAoScrabs(Reading& reading);
+    // AO: where each Paramite is and what its brain is doing; a dead one is gone from the map.
+    static void ReadAoParamites(Reading& reading);
+    // PortalsAndFlyingSligs: the bird portals, and AE's flying Sligs, mine cars and Greeters
+    // Which bird portals are open, and which wait for a chant (or, in AO, are not open).
+    static void ReadTheBirdPortals(Reading& reading);
+    // AE: the flying Slig Abe is flying, if he is.
+    static void ReadTheFlyingSligAbeFlies(Reading& reading);
+    // ThingsThatCanBeThrownOrFall: the rocks, bones and grenades, and the things that fall
+    // Where Abe is, how many things he can throw, how many are out, and for how long.
+    static void ReadWhereAbeIsAndWhatHeCanThrow(Reading& reading);
+    // AO: the rocks that lie on the ground.
+    static void ReadAoLooseRocks(Reading& reading);
+    // Where things fall from, and where every rock, bone, meat and grenade lies or flies.
+    static void ReadFallingItemsAndThrownThings(Reading& reading);
+    // MinesAndLasers: the mines, locks, lasers, flying mines and drills
+    // Where each UXB mine is, and whether it is green or off; and which of the map's it is.
+    static void ReadTheUxbs(Reading& reading);
+    // Every Slig lock is at rest until it is seen to do something.
+    static void ForgetWhatTheSligLocksWereDoing(Reading& reading);
+    // AO: what each Slig lock is doing; it has fewer states than AE's.
+    static void ReadAoSligLocks(Reading& reading);
+    // Where each motion detector's beam is now.
+    // Where each flying mine that is moving, or about to, is.
+    static void ReadTheFlyingMinesThatGo(Reading& reading);
+    // AO: where each meat saw is in its stroke.
+    static void ReadAoMeatSaws(Reading& reading);
+    // AO: the trap doors that take turns to open, as floors that sweep.
+    static void ReadAoTrapDoorsThatTakeTurns(Reading& reading);
+    // SlogsSentriesAndTheAoBeasts: the Slogs, AO's sentries and honey sacks, bees and Elum
+    // Where each Slog is, whether it sleeps, wakes or chases; and the switch Abe is about to set under his feet.
+    static void ReadTheSlogsAndWhatWakesThem(Reading& reading);
+    // AO: where each sentry is and the words it wants said.
+    static void ReadAoSentries(Reading& reading);
+    // AO: which honey sacks have been knocked down.
+    static void ReadAoHoneySacks(Reading& reading);
+    // AO: where each swarm of bees that chases Abe is.
+    static void ReadAoBeesAfterAbe(Reading& reading);
+    // AO: where Elum is and what he is doing.
+    static void ReadAoElum(Reading& reading);
+    // The switch of Elum's bell: on while Elum is there.
+    static void ReadTheBellThatBringsElum(Reading& reading);
+    // MovingBombsRingsAndBells: the moving bombs, the ring and the bells
+    // AO: where each moving bomb is.
+    static void ReadAoMovingBombs(Reading& reading);
+    // AE: where each moving bomb is.
+    static void ReadAeMovingBombs(Reading& reading);
+    // AO: whether the ring's power is on, and where each Mudokon that listens for a code is and the code it wants.
+    static void ReadAoRingMudokonsAndTheRingsPower(Reading& reading);
+    // AO: where each bell lock is and the buttons that ring its song.
+    static void ReadAoChimeLocks(Reading& reading);
+    // AO: what one Mudokon does, from its brain to whether it follows Abe.
+    static void ReadAoMudokon(Reading& reading, BaseAliveGameObject* pObj, Entity* match);
+    // Each Mudokon that is about is matched to its place in the map (by id, or the nearest), and what it is doing is
+    // read.
+    static void ReadTheMudokons(Reading& reading);
+    // end of the pieces of ReadWorld
+};
+
+} // namespace Bot
