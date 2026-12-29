@@ -115,9 +115,7 @@ TEST(BotMap, AGateBehindAPlateThatTurnsItsSwitchIsOpenToWhoComesWhileItIsShut)
     ASSERT_TRUE(map.Condition(*through, &switchId, &value));
     EXPECT_EQ(switchId, 9);
     EXPECT_EQ(value, 0);
-    bool turns = false;
-    ASSERT_GE(map.PlateBefore(*through, &turns), 0);
-    EXPECT_TRUE(turns);
+    EXPECT_EQ(map.TurnsBefore(*through, nullptr), 1);
     const BotCore::Cell before = map.NodeAt(300, 260, false);
     const BotCore::Cell on = map.NodeAt(437, 260, false);
     const BotCore::Cell between = map.NodeAt(470, 260, false);
@@ -135,6 +133,48 @@ TEST(BotMap, AGateBehindAPlateThatTurnsItsSwitchIsOpenToWhoComesWhileItIsShut)
             view.PretendAt(BotCore::Who::Abe(), past);
             EXPECT_EQ(view.GateIsShut(*through), open == 0);
             EXPECT_EQ(view.WayEdges(past, beyond, true).empty(), open == 0);
+        }
+    }
+}
+
+// Two such plates before the gate, one on each side of a lock (Mudomo, vault 2): who runs over both finds it as it was, who stands on the first or between them has one before him
+TEST(BotMap, AGateBehindTwoPlatesThatTurnItsSwitchIsAsItWas)
+{
+    NavInput in = AFloorWithATeleporter(0, 0);
+    NavFeature gate = Feature(FeatureKind::eBarrier, 495, 200, 505, 260);
+    gate.mSwitch = 9;
+    gate.mStartClosed = true;
+    gate.mSolid = true;
+    NavFeature near = Feature(FeatureKind::ePlate, 450, 250, 474, 260);
+    near.mSwitch = 9;
+    near.mA = 2;
+    NavFeature far = Feature(FeatureKind::ePlate, 400, 250, 424, 260);
+    far.mSwitch = 9;
+    far.mA = 2;
+    in.mFeatures = {gate, near, far};
+    NavGraph map;
+    map.Build(in);
+    const auto through = std::find_if(map.Edges().begin(), map.Edges().end(), [&map](const NavEdge& e) {
+        return e.mKind == EdgeKind::eWalk && map.Nodes()[static_cast<std::size_t>(e.mFrom)].mX < 500 && map.Nodes()[static_cast<std::size_t>(e.mTo)].mX >= 500;
+    });
+    ASSERT_NE(through, map.Edges().end());
+    EXPECT_EQ(map.TurnsBefore(*through, nullptr), 2);
+    s32 switchId = 0;
+    s32 value = -1;
+    ASSERT_TRUE(map.Condition(*through, &switchId, &value));
+    EXPECT_EQ(value, 1);
+    // (where he stands, and whether the gate is then shut to him while its switch is on)
+    const std::pair<s32, bool> places[] = {{300, false}, {412, true}, {437, true}, {462, false}};
+    for (const auto& place : places)
+    {
+        const BotCore::Cell at = map.NodeAt(place.first, 260, false);
+        ASSERT_GE(at, 0);
+        for (const s32 on : {0, 1})
+        {
+            BotCore::WorldView view(map);
+            view.SetTrue(BotCore::SwitchIs(9, on));
+            view.PretendAt(BotCore::Who::Abe(), at);
+            EXPECT_EQ(view.GateIsShut(*through), (on == 1) == place.second) << place.first << " switch " << on;
         }
     }
 }

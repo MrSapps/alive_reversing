@@ -528,9 +528,10 @@ public:
     // that starts shut): which switch, and the value that lets Abe through. A mine that has to be gone first is asked for before what stands behind it (ofItsMineToo)
     bool Condition(const NavEdge& edge, s32* switchId, s32* openValue, bool ofItsMineToo = true) const;
     bool OnPlate(const NavFeature& plate, s32 x, const NavNode& floor) const;
-    // The plate on the floor just before the solid barrier of a walk, on the side the walk comes from, that turns the barrier's switch as he steps on it (the index of its
-    // feature, -1: none); turns: each step on it turns the switch the other way
-    s32 PlateBefore(const NavEdge& edge, bool* turns) const;
+    // A plate of the barrier's switch on the floor just before the solid barrier of a walk, on the side the walk comes from
+    bool IsPlateBefore(const NavFeature& plate, const NavEdge& edge) const;
+    // How many of these turn the switch the other way before he is at the barrier: all of them, or (who: he stands on that floor) those he has not stepped on yet
+    s32 TurnsBefore(const NavEdge& edge, const NavNode* who) const;
 
 
     // The floor a point over it would land on: line index or -1, with the y there

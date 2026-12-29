@@ -117,27 +117,20 @@ bool WorldView::LosesThrowables(Place place) const
 
 // A solid barrier (a slam door) that its switch keeps shut: like the door it kills nobody, he only walks into it, so no try names it; the map does
 // (trapDoors: a trap door that is not as the way needs it, open or shut, too)
-// (a gate that went as it opened is none.) What the map says of a gate behind a plate that turns its switch the other way each time is for who comes over the plate. He
-// who stands on that plate already, or between it and the gate, steps on it no more: to him the gate is as its switch says
+// (a gate that went as it opened is none.) What the map says of a gate behind plates that turn its switch the other way each time is for who comes over all of them.
+// Those he stands on already, or that lie behind him, he steps on no more
 bool WorldView::BarrierOf(const Bot::NavEdge& edge, s32& switchId, s32& value) const
 {
-    const std::vector<Bot::NavFeature>& features = mMap.Input().mFeatures;
-    const bool gone = edge.mFeature >= 0 && features[static_cast<std::size_t>(edge.mFeature)].mSolid && IsGone(edge.mFeature);
+    const bool gone = edge.mFeature >= 0 && mMap.Input().mFeatures[static_cast<std::size_t>(edge.mFeature)].mSolid && IsGone(edge.mFeature);
     if (gone || !mMap.Condition(edge, &switchId, &value, false))
     {
         return false;
     }
-    bool turns = false;
-    const s32 plate = mMap.PlateBefore(edge, &turns);
-    const Cell here = plate >= 0 && turns ? CellOf(Who::Abe()) : -1;
+    const Cell here = mMap.TurnsBefore(edge, nullptr) > 0 ? CellOf(Who::Abe()) : -1;
     if (here >= 0 && FloorOf(here) == FloorOf(edge.mFrom))
     {
-        const Bot::NavFeature& on = features[static_cast<std::size_t>(plate)];
-        const Bot::NavNode& at = mMap.Nodes()[static_cast<std::size_t>(here)];
-        const s32 px = (on.mX1 + on.mX2) / 2;
-        const s32 gx = mMap.Nodes()[static_cast<std::size_t>(edge.mFrom)].mX;
-        const bool past = mMap.OnPlate(on, at.mX, at) || (std::min(px, gx) <= at.mX && at.mX <= std::max(px, gx));
-        value = past ? 1 - value : value;
+        const s32 trodden = mMap.TurnsBefore(edge, nullptr) - mMap.TurnsBefore(edge, &mMap.Nodes()[static_cast<std::size_t>(here)]);
+        value = trodden % 2 == 1 ? 1 - value : value;
     }
     return true;
 }
