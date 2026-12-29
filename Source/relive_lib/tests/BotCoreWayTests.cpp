@@ -3119,6 +3119,44 @@ TEST_F(BotCoreWays, APassageWithNoWayBackIsFoundAndCanBeShut)
     EXPECT_FALSE(anew.WayEdges(from, to).empty());
 }
 
+// Beyond a passage with no way back he goes to and fro over a drop he can climb back up from: that drop is one passage however often he takes it, and the one he is shut in
+// behind is still the one he is put back before (Bonewerkz' path 4: 38 times down a step between two lots of mines, and the hop that took him in between them was kept no more)
+TEST_F(BotCoreWays, ToAndFroOverADropHeCanClimbKeepsThePassageHeIsShutInBehind)
+{
+    NavInput in = WithAbesPortal();
+    in.mLines.push_back(Line(1450, 160, 1550, 160, 0)); // (a ledge beyond the portal: off its right end he falls, at its left end he climbs it)
+    NavFeature hoist = Feature(FeatureKind::eHoist, 1450, 160, 1474, 260);
+    hoist.mDir = 2;
+    in.mFeatures.push_back(hoist);
+    NavGraph map;
+    map.Build(in);
+    const BotCore::Cell near = map.NodeAt(400, 260, false);
+    const BotCore::Cell to = map.NodeAt(1424, 260, false);
+    const BotCore::Cell up = map.NodeAt(1525, 160, false);
+    const BotCore::Cell down = map.NodeAt(1575, 260, false);
+    const BotCore::WorldView view(map);
+    bool blind = false;
+    ASSERT_GE(BotCore::WayBack::PassageOf(view, up, down, &blind, true), 0);
+    ASSERT_TRUE(blind); // (a fall, and the ledge takes him up again)
+    BotCore::WayBack back;
+    u32 frame = 0;
+    const auto world = [&frame]() {
+        Bot::Checkpoint kept;
+        kept.mFrame = ++frame;
+        return kept;
+    };
+    back.Note(view, near, to, "Go through", world);
+    for (s32 time = 0; time < 20; time++)
+    {
+        back.Note(view, down, up, "Go up", world);
+        back.Note(view, up, down, "Go down", world);
+    }
+    std::string what;
+    ASSERT_TRUE(back.Choose(map, {}, what));
+    EXPECT_NE(what.find("which is shut now"), std::string::npos) << what;
+    EXPECT_EQ(back.BackTo(), 1u);
+}
+
 // He has been put back before a portal for who stopped him beyond it, as often as that is done, and then the portal is shut. The worlds from before are others now, without that way: each
 // door is gone back to once more, the newest first, and not again before another passage is shut. No door is ever shut (the Stockyards' path 3: from the world before the portal he
 // gets out, and it was thrown away)
