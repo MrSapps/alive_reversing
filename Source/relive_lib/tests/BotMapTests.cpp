@@ -90,6 +90,55 @@ TEST(BotMap, AGateBehindAPlateOpensByItself)
     }
 }
 
+// A plate that turns the gate's switch the other way each time he steps on it (Bonewerkz, the plate before the Slogs' door): to who comes over the plate the gate is
+// open while it is shut, for he opens it, and shut while it is open, for he shuts it in his own face. Who stands on the plate, or between it and the gate, steps
+// on it no more: to him the gate is as its switch says
+TEST(BotMap, AGateBehindAPlateThatTurnsItsSwitchIsOpenToWhoComesWhileItIsShut)
+{
+    NavInput in = AFloorWithATeleporter(0, 0);
+    NavFeature gate = Feature(FeatureKind::eBarrier, 495, 200, 505, 260);
+    gate.mSwitch = 9;
+    gate.mStartClosed = true;
+    gate.mSolid = true;
+    NavFeature plate = Feature(FeatureKind::ePlate, 425, 250, 449, 260);
+    plate.mSwitch = 9;
+    plate.mA = 2;
+    in.mFeatures = {gate, plate};
+    NavGraph map;
+    map.Build(in);
+    const auto through = std::find_if(map.Edges().begin(), map.Edges().end(), [&map](const NavEdge& e) {
+        return e.mKind == EdgeKind::eWalk && map.Nodes()[static_cast<std::size_t>(e.mFrom)].mX < 500 && map.Nodes()[static_cast<std::size_t>(e.mTo)].mX >= 500;
+    });
+    ASSERT_NE(through, map.Edges().end());
+    s32 switchId = 0;
+    s32 value = -1;
+    ASSERT_TRUE(map.Condition(*through, &switchId, &value));
+    EXPECT_EQ(switchId, 9);
+    EXPECT_EQ(value, 0);
+    bool turns = false;
+    ASSERT_GE(map.PlateBefore(*through, &turns), 0);
+    EXPECT_TRUE(turns);
+    const BotCore::Cell before = map.NodeAt(300, 260, false);
+    const BotCore::Cell on = map.NodeAt(437, 260, false);
+    const BotCore::Cell between = map.NodeAt(470, 260, false);
+    const BotCore::Cell beyond = map.NodeAt(590, 260, false);
+    ASSERT_TRUE(before >= 0 && on >= 0 && between >= 0 && beyond >= 0);
+    for (const s32 open : {0, 1})
+    {
+        BotCore::WorldView view(map);
+        view.SetTrue(BotCore::SwitchIs(9, open));
+        view.PretendAt(BotCore::Who::Abe(), before);
+        EXPECT_EQ(view.GateIsShut(*through), open == 1);
+        EXPECT_EQ(view.WayEdges(before, beyond, true).empty(), open == 1);
+        for (const BotCore::Cell past : {on, between})
+        {
+            view.PretendAt(BotCore::Who::Abe(), past);
+            EXPECT_EQ(view.GateIsShut(*through), open == 0);
+            EXPECT_EQ(view.WayEdges(past, beyond, true).empty(), open == 0);
+        }
+    }
+}
+
 // The box a plate is stood on in is its picture's, not the level's rectangle, and the plate's own test is strict
 TEST(BotMap, APlatesBoxIsItsPictures)
 {
