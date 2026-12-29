@@ -5,6 +5,8 @@
 
 namespace BotCore {
 
+static const s32 kPull = 4; // search: turns the key is held: it is taken away in the middle of the pull, so nobody sees the end of that
+
 Facts SligTeleport::Leaves(const WorldView& view) const
 {
     Facts left;
@@ -51,7 +53,7 @@ Lines SligTeleport::InputToPerform(const WorldView& view) const
             continue;
         }
         Line line = walk(here, stand.mCell);
-        line.insert(line.end(), {Step::Face(stand.mFaceLeft), Step::Press(Bot::Btn::eAction), Step::Until(At(Who::Slig(mSlig), lands))});
+        line.insert(line.end(), {Step::Face(stand.mFaceLeft), Step::Hold(Bot::Btn::eAction, kPull), Step::Until(At(Who::Slig(mSlig), lands))});
         const Line on = walk(lands, to);
         line.insert(line.end(), on.begin(), on.end());
         lines.push_back(line);
