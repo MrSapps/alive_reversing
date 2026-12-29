@@ -103,4 +103,17 @@ TEST(BotCoreHunt, OnePossessionKillsThoseOfEveryScreenAndLeavesItBesideTheOtherO
     const s32 beside = map.Nodes()[static_cast<std::size_t>(view.Hunters()[view.Hunters().size() - 1].mCell)].mX;
     EXPECT_EQ(line[7].mBits, Btn::eRight | Btn::eRun);
     EXPECT_EQ(line[7].mFact, BotCore::BeastReaches(beside, false));
+    // (the other Paramite hunts along and stays where the last died: with Fleeches on its side too those are killed last, however near the others are)
+    world.mEntities[1] = MakeEntity(EntityKind::eFleech, 9, 640, 240, 660, 260);
+    world.mEntities[1].mGuid = near.mGuid;
+    const BotCore::WorldView both(world, abe, map);
+    BotCore::PossibleActions sides;
+    BotCore::SetItOn::Find(both, sides);
+    const auto last = std::find_if(sides.All().begin(), sides.All().end(), [](const std::unique_ptr<BotCore::Action>& offer) { return offer->Text() == "Have hunter#7 kill #8 #9"; });
+    ASSERT_NE(last, sides.All().end());
+    const BotCore::Line first = (*last)->InputToPerform(both)[0];
+    ASSERT_GE(first.size(), 5u);
+    EXPECT_EQ(first[2].mFact, BotCore::Dead(8));
+    EXPECT_EQ(first[3].mBits, Btn::eRight | Btn::eRun);
+    EXPECT_EQ(first[4].mFact, BotCore::Dead(9));
 }

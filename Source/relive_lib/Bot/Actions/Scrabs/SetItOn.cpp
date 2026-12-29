@@ -148,14 +148,18 @@ struct Group final
     bool mLeft = false;
 };
 
-// Those of several screens: one possession kills all it can come to, the nearest screen's first, then on to the next
+// Those of several screens: one possession kills all it can come to, the nearest screen's first, then on to the next. Those on the side it is brought to afterwards come
+// last: a free one of its kind on that floor hunts along (Paramite::Brain_0_Patrol takes the target of the one he holds) and stays where the last of them died
 static void OfferThemAll(const Hunter& beast, s32 from, s32 home, std::vector<Group> groups, PossibleActions& offers)
 {
     if (groups.size() < 2)
     {
         return;
     }
-    std::sort(groups.begin(), groups.end(), [from](const Group& a, const Group& b) { return std::abs(a.mAt.back() - from) < std::abs(b.mAt.back() - from); });
+    const auto onTheWayHome = [from, home](const Group& group) { return home != from && (group.mAt.back() < from) == (home < from); };
+    std::sort(groups.begin(), groups.end(), [&](const Group& a, const Group& b) {
+        return onTheWayHome(a) != onTheWayHome(b) ? onTheWayHome(b) : std::abs(a.mAt.back() - from) < std::abs(b.mAt.back() - from);
+    });
     std::vector<MorePrey> then;
     Facts gates = groups[0].mGates;
     for (std::size_t i = 1; i < groups.size(); i++)
