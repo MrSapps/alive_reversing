@@ -27,8 +27,10 @@ void Runner::NoteLandings(const Action& action, const WorldView& view, const Bot
         const s32 ends = begins + static_cast<s32>(ToAskLine(action.WhoDoes(), {step}, map, none).size());
         // (every start that got as far as this step came down there: once it may have been a blast, or somebody, that sent him elsewhere. A start that something
         // ended before the step, a crate on the way there, says nothing of where the step puts him)
-        const Bot::Answer::Stop* waited = step.mEdge < 0 ? nullptr : Widen::WhereTheWaitRanOut(answer, begins, ends);
-        const Cell stands = waited ? map.NodeAt(waited->mX, waited->mY, waited->mHalf) : -1;
+        const std::vector<const Bot::Answer::Stop*> waits = step.mEdge < 0 ? std::vector<const Bot::Answer::Stop*>{} : Widen::WaitsThatRanOut(answer, begins, ends);
+        const Bot::Answer::Stop* waited = waits.empty() ? nullptr : waits.front();
+        const auto cellOf = [&map](const Bot::Answer::Stop* stop) { return map.NodeAt(stop->mX, stop->mY, stop->mHalf); };
+        const Cell stands = waited && std::all_of(waits.begin(), waits.end(), [&](const Bot::Answer::Stop* stop) { return cellOf(stop) == cellOf(waited); }) ? cellOf(waited) : -1;
         if (waited && stands < 0)
         {
             mAsk.Log("[core] he came down where the map has no floor: " + std::to_string(waited->mX) + "," + std::to_string(waited->mY) + (waited->mHalf ? " half" : "") + (waited->mHangs ? " hung" : ""));

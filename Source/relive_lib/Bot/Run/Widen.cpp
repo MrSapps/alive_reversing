@@ -73,25 +73,22 @@ bool Widen::TheGameSaidNo(Bot::StopKind kind)
     return kind == Bot::StopKind::eGoalNotReached || kind == Bot::StopKind::eFactNotTrue || kind == Bot::StopKind::eDrivenDead;
 }
 
-const Bot::Answer::Stop* Widen::WhereTheWaitRanOut(const Bot::Answer& answer, s32 begins, s32 ends)
+std::vector<const Bot::Answer::Stop*> Widen::WaitsThatRanOut(const Bot::Answer& answer, s32 begins, s32 ends)
 {
-    const Bot::Answer::Stop* first = nullptr;
-    s32 alike = 0;
+    std::vector<const Bot::Answer::Stop*> waits;
     for (const Bot::Answer::Stop& stop : answer.mStops)
     {
         if (stop.mPrim < begins)
         {
             continue; // (it never came to these steps)
         }
-        first = first ? first : &stop;
-        const bool there = stop.mKind == Bot::StopKind::eFactNotTrue && stop.mBy == ReliveTypes::eNone && stop.mPrim < ends;
-        if (!there || stop.mX != first->mX || stop.mY != first->mY || stop.mHalf != first->mHalf || stop.mHangs != first->mHangs)
+        if (stop.mKind != Bot::StopKind::eFactNotTrue || stop.mBy != ReliveTypes::eNone || stop.mPrim >= ends)
         {
-            return nullptr;
+            return {};
         }
-        alike++;
+        waits.push_back(&stop);
     }
-    return alike > 1 ? first : nullptr;
+    return waits.size() > 1 ? waits : std::vector<const Bot::Answer::Stop*>{};
 }
 
 bool Widen::IsFault(const Bot::Answer& answer)
