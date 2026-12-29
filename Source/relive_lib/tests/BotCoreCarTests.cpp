@@ -1,13 +1,13 @@
 #include "BotTestsShared.hpp"
-#include "BotCore/Action.hpp"
-#include "BotCore/Exoddus/RideTo.hpp"
-#include "BotCore/Exoddus/SligTeleport.hpp"
-#include "BotCore/Exoddus/TeleportThere.hpp"
-#include "BotCore/Exoddus/TeleportTo.hpp"
-#include "BotCore/Exoddus/TrackSurvey.hpp"
-#include "BotCore/View.hpp"
+#include "Bot/Actions/Action.hpp"
+#include "Bot/Actions/Use/RideTo.hpp"
+#include "Bot/Actions/Sligs/SligTeleport.hpp"
+#include "Bot/Actions/Use/TeleportThere.hpp"
+#include "Bot/Actions/Use/TeleportTo.hpp"
+#include "Bot/Ask/TrackSurvey.hpp"
+#include "Bot/World/View.hpp"
 #include "Collisions.hpp"
-#include "Bot/World.hpp"
+#include "Bot/World/World.hpp"
 
 // What goes on rails (Exoddus' mine car): the place he gets in at, the facts of it standing, the rides the game was asked for, and the line of a ride.
 

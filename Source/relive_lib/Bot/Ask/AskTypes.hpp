@@ -1,7 +1,7 @@
 #pragma once
 
-#include "../Pilot.hpp"
-#include "../AbeState.hpp"
+#include "../Moves/Pilot.hpp"
+#include "../World/AbeState.hpp"
 #include "GameNote.hpp"
 #include "../../data_conversion/guid.hpp"
 #include "../../ObjectTypes.hpp"
@@ -43,7 +43,7 @@ private:
 // An Until step (mUntil set) holds no button and waits for a fact of the world: the function is called each turn and reads the live game.
 // It ends in the turn the fact is true, and fails the try (eFactNotTrue, naming the fact) after mUntilMax turns.
 // A HoldUntil step is the same with buttons held (mUntilBits) while it waits: in the turn the fact is true they are off and the next step goes on.
-// What a pilot for another body than Abe's provides (a Slig he has taken over: BotCore/SligPilot): it is started with the body's state and gives the
+// What a pilot for another body than Abe's provides (a Slig he has taken over: Bot/Moves/SligPilot): it is started with the body's state and gives the
 // pad's buttons each turn from it (the body is read through Ask::mReadBody). A step with mDrive set is played like a Prim step: begun the turn after the
 // step before it ended, until it is done or fails.
 class BodyStep

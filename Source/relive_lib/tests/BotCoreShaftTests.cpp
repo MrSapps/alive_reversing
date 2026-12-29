@@ -1,6 +1,6 @@
 #include "BotTestsShared.hpp"
-#include "BotCore/View.hpp"
-#include "Bot/World.hpp"
+#include "Bot/World/View.hpp"
+#include "Bot/World/World.hpp"
 
 // A lift's shaft is a hole while the lift stands at another stop: for the slide a running jump ends in, and for the way back over a drop.
 

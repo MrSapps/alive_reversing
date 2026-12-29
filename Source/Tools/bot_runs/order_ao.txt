@@ -1,4 +1,4 @@
-# What the bot does first on a path of Oddysee (BotCore/Order.hpp): goals only, in the order the guide has them. How is the bot's; a goal that fails is
+# What the bot does first on a path of Oddysee (Bot/Planner/Order.hpp): goals only, in the order the guide has them. How is the bot's; a goal that fails is
 # put off like any other; what is not named here comes after, the cheapest first. A thing's id: its camera x 1000 + its place in the camera's list
 # (the bot's log names them: "[core] thing").
 # The whole game (the guide's order of the temples' and Zulags' doors is free: this one is the old bot's)

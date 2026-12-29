@@ -1,9 +1,9 @@
 #pragma once
 
 #include "../Ask/GameNote.hpp"
-#include "../AbeState.hpp"
-#include "../World.hpp"
-#include "../../BotCore/Who.hpp"
+#include "AbeState.hpp"
+#include "World.hpp"
+#include "Who.hpp"
 #include "ScreenGrid.hpp"
 #include <string>
 #include <vector>

@@ -1,6 +1,6 @@
 #include "Rooms.hpp"
-#include "BotCore/Actions/Lead.hpp"
-#include "BotCore/Actions/LeadApart.hpp"
+#include "Bot/Actions/Mudokons/Lead.hpp"
+#include "Bot/Actions/Mudokons/LeadApart.hpp"
 
 // A Mudokon and its portal are on one ledge (y 160) that he has no way on to; he stands on the floor far below it (y 420), from where the portal hears him.
 struct LedgeOverAFloor final

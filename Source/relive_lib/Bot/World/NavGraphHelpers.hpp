@@ -1,6 +1,6 @@
 #pragma once
-#include "../NavGraph.hpp"
-#include "../BombCycle.hpp"
+#include "NavGraph.hpp"
+#include "BombCycle.hpp"
 #include <algorithm>
 #include <array>
 #include <cmath>

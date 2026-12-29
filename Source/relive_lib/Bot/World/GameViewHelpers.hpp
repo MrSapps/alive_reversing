@@ -1,9 +1,9 @@
 #pragma once
 #include <array>
-#include "../GameView.hpp"
-#include "../TrapCycle.hpp"
+#include "GameView.hpp"
+#include "TrapCycle.hpp"
 #include "../../GameObjects/TrapDoor.hpp"
-#include "../Domain.hpp"
+#include "Domain.hpp"
 #include "../../GameObjects/IBirdPortal.hpp"
 #include "../../data_conversion/EnumSerialization.hpp"
 #include "../../../AliveLibAE/Abe.hpp"

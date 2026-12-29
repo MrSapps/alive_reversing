@@ -3,8 +3,8 @@
 #include <map>
 #include <set>
 #include <tuple>
-#include "../NavGraph.hpp"
-#include "../World.hpp"
+#include "../World/NavGraph.hpp"
+#include "../World/World.hpp"
 
 namespace Bot {
 

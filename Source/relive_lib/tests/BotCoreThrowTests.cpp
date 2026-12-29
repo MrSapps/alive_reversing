@@ -1,22 +1,22 @@
 #include "BotTestsShared.hpp"
-#include "BotCore/Actions/KnockDown.hpp"
-#include "BotCore/Actions/PullLever.hpp"
-#include "BotCore/Action.hpp"
-#include "BotCore/Actions/Go.hpp"
-#include "BotCore/Actions/TakeThrowable.hpp"
-#include "BotCore/BesideIt.hpp"
-#include "BotCore/Actions/Throw.hpp"
-#include "BotCore/Plan.hpp"
-#include "BotCore/ThrowFacts.hpp"
-#include "BotCore/View.hpp"
-#include "BotCore/ViewPlaces.hpp"
-#include "Bot/AbeState.hpp"
-#include "Bot/GameView.hpp"
-#include "Bot/World.hpp"
+#include "Bot/Actions/Paramites/KnockDown.hpp"
+#include "Bot/Actions/Use/PullLever.hpp"
+#include "Bot/Actions/Action.hpp"
+#include "Bot/Actions/Use/Go.hpp"
+#include "Bot/Actions/Items/TakeThrowable.hpp"
+#include "Bot/Moves/BesideIt.hpp"
+#include "Bot/Actions/Items/Throw.hpp"
+#include "Bot/Planner/Plan.hpp"
+#include "Bot/World/ThrowFacts.hpp"
+#include "Bot/World/View.hpp"
+#include "Bot/World/ViewPlaces.hpp"
+#include "Bot/World/AbeState.hpp"
+#include "Bot/World/GameView.hpp"
+#include "Bot/World/World.hpp"
 #include "data_conversion/relive_tlvs.hpp"
 #include "Collisions.hpp"
 
-// Throwing (BotCore/Actions/TakeThrowable, Throw): what is offered, in which order it is planned, and what the lines hold.
+// Throwing (Bot/Actions/Items/TakeThrowable, Throw): what is offered, in which order it is planned, and what the lines hold.
 
 namespace
 {

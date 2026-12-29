@@ -1,7 +1,7 @@
 #pragma once
 
 #include "../GameSide.hpp"
-#include "../../GameView.hpp"
+#include "../GameView.hpp"
 
 enum class SecurityDoorStates : s16;
 

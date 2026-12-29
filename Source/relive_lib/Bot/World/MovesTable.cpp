@@ -1,5 +1,5 @@
 #include "MovesTable.hpp"
-#include "../NavGraph.hpp"
+#include "NavGraph.hpp"
 #include "../../FatalError.hpp"
 #include "../../GameType.hpp"
 #include <sstream>
