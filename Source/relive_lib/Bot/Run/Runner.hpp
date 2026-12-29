@@ -94,7 +94,7 @@ private:
     void NoteAlike(const Bot::Answer& answer);
     void NoteDyingEdges(const Action& action, const WorldView& view, const Bot::Answer& answer);
     void NoteLandings(const Action& action, const WorldView& view, const Bot::Answer& answer);
-    bool AnotherWay(const Action& action, const WorldView& view);
+    bool AnotherWay(const Action& action, const WorldView& view); bool TheWayRoundAfterAll(const Action& action, const WorldView& view);
     bool TheFirstWayLater(const Action& action, const WorldView& view, s32 from);
     std::vector<s32> DearEdges() const;
     static std::vector<Cell> WayOf(const Action& action, const WorldView& view);

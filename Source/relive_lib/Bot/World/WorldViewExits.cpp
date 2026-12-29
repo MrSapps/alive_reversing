@@ -220,6 +220,11 @@ std::vector<s32> WorldView::ThingsBefore(Cell from, const std::vector<Cell>& to,
             const Bot::NavEdge& edge = mMap.Edges()[static_cast<std::size_t>(at)];
             const s32 thing = PortalIsNotThere(edge) ? edge.mFeature : edge.mKind == Bot::EdgeKind::ePortal ? PortalWay::ThingBefore(mMap, edge, mGoneFeatures) : GoesElsewhereNow(edge) ? edge.mWell : edge.mKind == Bot::EdgeKind::eDoor && edge.mClear >= 0 && !IsGone(edge.mClear) ? edge.mClear : GateIsShut(edge, trapDoors) ? (trapDoors ? edge.GateOn() : edge.mFeature) : DoorIsShut(edge) ? edge.mFeature : LiftIsAway(edge) ? (edge.mShaft >= 0 ? edge.mShaft : LiftStopOf(edge)) : -1;
             things.insert(things.end(), thing >= 0 ? 1 : 0, thing);
+            // (a door that its switch keeps shut behind what stands where it lets him out: both bar the way, and who opens the door is asked for only if it is named)
+            s32 switchId = 0;
+            s32 value = 0;
+            const bool doorToo = thing >= 0 && thing == edge.mClear && edge.mKind == Bot::EdgeKind::eDoor && edge.mFeature >= 0 && edge.mFeature != thing && BarrierOf(edge, switchId, value) && !IsTrue(SwitchIs(switchId, value));
+            things.insert(things.end(), doorToo ? 1 : 0, edge.mFeature);
         }
         first = ways == 0 ? things : first;
         const auto gate = std::find_if(things.begin(), things.end(), noWay);

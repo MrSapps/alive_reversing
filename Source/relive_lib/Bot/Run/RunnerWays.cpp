@@ -25,6 +25,14 @@ bool WaysAlike::SameOrder(const Bot::NavGraph& map, const Bot::NavEdge& a, const
     return a.mKind == b.mKind && a.mLeft == b.mLeft && (a.mKind == Bot::EdgeKind::eRunJump ? a.mX == b.mX && line(a.mFrom) == line(b.mFrom) : a.mFrom == b.mFrom);
 }
 
+// He stood on another floor than the edge was to bring him to, and not the one it left: a way that comes down on that floor is what the game made of the drop,
+// not what failed (the map has both a drop to a floor and one past it: the game takes the first, and that one keeps its price)
+bool WaysAlike::CameDownOn(const Bot::NavGraph& map, const Bot::NavEdge& way, const Bot::NavEdge& off, s32 x, s32 y, bool half)
+{
+    const Cell stands = map.NodeAt(x, y, half);
+    return stands >= 0 && !Drops::Joined(map, stands, off.mTo) && !Drops::Joined(map, stands, off.mFrom) && Drops::Joined(map, stands, way.mTo);
+}
+
 // It has him on the floor at that spot: he comes to its far cell there, or runs out over the spot from where he comes down
 bool WaysAlike::Covers(const Bot::NavGraph& map, const Bot::NavEdge& edge, s32 x, s32 y)
 {
@@ -61,6 +69,7 @@ void Runner::NoteDyingEdges(const Action& action, const WorldView& view, const B
             const bool known = std::any_of(mDearEdges.begin(), mDearEdges.end(), [&step](const DearEdge& dear) { return dear.mEdge == step.mEdge; });
             const bool onTheFloor = floor <= stop.mPrim && stop.mPrim < begins && ByAHunter(view, stop);
             // (birds that the way itself scares off, before the chant that needs them: round that edge first)
+            const bool unharmed = stop.mKind == Bot::StopKind::eFactNotTrue && stop.mBy == ReliveTypes::eNone; // (a wait ran out, and nothing was the matter with him)
             const bool scares = stop.mKind == Bot::StopKind::eKeepBroken && stop.mKeep >= 0 && static_cast<std::size_t>(stop.mKeep) < mKeepFacts.size() && KindOf(mKeepFacts[static_cast<std::size_t>(stop.mKeep)]) == FactKind::eBirdsAt;
             if (edge && (scares || stop.mHarm || stop.mKind != Bot::StopKind::eKeepBroken) && !known && (onTheFloor || (begins <= stop.mPrim && stop.mPrim < ends && DiedIn(view.Map(), view.Map().Edges()[static_cast<std::size_t>(step.mEdge)], stop))))
             {
@@ -78,7 +87,7 @@ void Runner::NoteDyingEdges(const Action& action, const WorldView& view, const B
                     const Bot::NavEdge& off = view.Map().Edges()[static_cast<std::size_t>(step.mEdge)];
                     const Bot::NavEdge& way = view.Map().Edges()[i];
                     const bool same = view.Map().Input().mMeasured ? WaysAlike::SameOrder(view.Map(), way, off) || (WaysAlike::Covers(view.Map(), way, stop.mX, stop.mY) && !scares) : ReckonedWays::SameJump(view.Map(), way, off) || (onTheFloor && ReckonedWays::CameAlong(view.Map(), way, off, stood));
-                    if (static_cast<s32>(i) != step.mEdge && same)
+                    if (static_cast<s32>(i) != step.mEdge && same && !(unharmed && WaysAlike::CameDownOn(view.Map(), way, off, stop.mX, stop.mY, stop.mHalf)))
                     {
                         dear.mEdge = static_cast<s32>(i);
                         mDearEdges.push_back(dear);
@@ -162,6 +171,41 @@ bool Runner::TheFirstWayLater(const Action& action, const WorldView& view, s32 f
     }
     mAsk.Log("[core] " + action.Text() + ": the other way fails at every start too: the first one again, with later starts");
     mStage = from;
+    mVariant = 0;
+    mBadVariants.clear();
+    mAlike = true;
+    mAlikeLater = false;
+    mAlikeHits.clear();
+    mHits.clear();
+    mNearest.clear();
+    return true;
+}
+
+// The first way has failed at every start, in edges that were let go because another action's way round them failed somewhere else. That way got past them, and
+// this action may not go where it failed: it is asked by the way round before the never. Once for each action
+bool Runner::TheWayRoundAfterAll(const Action& action, const WorldView& view)
+{
+    const Lines before = mLines.Of(action, view);
+    const std::string text = action.Text();
+    bool any = false;
+    for (DearEdge& dear : mDearEdges)
+    {
+        if (!dear.mInForce && !dear.mGoneRound.empty() && std::find(dear.mGoneRound.begin(), dear.mGoneRound.end(), text) == dear.mGoneRound.end())
+        {
+            dear.mInForce = true;
+            dear.mGoneRound.push_back(text);
+            any = true;
+        }
+    }
+    view.SetDearEdges(DearEdges());
+    if (!any || SameLines(before, mLines.Of(action, view)))
+    {
+        std::for_each(mDearEdges.begin(), mDearEdges.end(), [](DearEdge& dear) { dear.mInForce = false; });
+        view.SetDearEdges(DearEdges());
+        return false;
+    }
+    mAsk.Log("[core] " + text + ": the first way fails at every start: the way round that another action went, before the never");
+    mStage = 0;
     mVariant = 0;
     mBadVariants.clear();
     mAlike = true;

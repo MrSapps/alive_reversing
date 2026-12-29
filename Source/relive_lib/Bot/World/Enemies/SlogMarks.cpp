@@ -4,6 +4,27 @@ extern s16 gNumCamSwappers; // Engine.cpp
 
 namespace Bot {
 
+// The lines that go on from a floor's ends at its height (the game's floors share the point they join at): one floor to a Slog
+static void WholeFloor(const NavInput& lines, const NavLine& floor, s32 y, World::SlogFloor& stretch)
+{
+    for (std::size_t grown = 1; grown != 0;)
+    {
+        grown = 0;
+        for (const NavLine& on : lines.mLines)
+        {
+            const s32 ox1 = std::min(on.mX1, on.mX2);
+            const s32 ox2 = std::max(on.mX1, on.mX2);
+            const bool joins = on.mType == floor.mType && (on.mY1 + on.mY2) / 2 == y && ox1 <= stretch.mFloorX2 && ox2 >= stretch.mFloorX1;
+            if (joins && (ox1 < stretch.mFloorX1 || ox2 > stretch.mFloorX2))
+            {
+                stretch.mFloorX1 = std::min(stretch.mFloorX1, ox1);
+                stretch.mFloorX2 = std::max(stretch.mFloorX2, ox2);
+                grown++;
+            }
+        }
+    }
+}
+
 // The beat of a Slig that a spawner lets loose when he walks into the zone of its switch, where that Slig starts
 // out after him: it shoots as it comes, seen or not (Slig::Brain_18_StartChasing), so its floor is not gone onto.
 // (One a lever lets loose is the lever's business: Abe pulls that when he means to.) The Barracks' war room: the
@@ -156,6 +177,9 @@ void MarkSlogPens(NavInput* in, World& world, bool bones)
             stretch.mX2 = std::min(fx2, left + lines.mCamW - 1);
             stretch.mFloorY = y;
             stretch.mHalf = half;
+            stretch.mFloorX1 = fx1;
+            stretch.mFloorX2 = fx2;
+            WholeFloor(lines, *floor, y, stretch);
             for (const NavFeature& door : lines.mFeatures)
             {
                 if (door.mKind == FeatureKind::eBarrier && door.mSolid && !door.mBeam && door.mHalf == half && door.mSwitch > 1 && std::abs(door.mY2 - y) <= 30)
