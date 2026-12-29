@@ -1887,6 +1887,106 @@ TEST(BotCoreRunner, WhatWasDoneAndChangedNothingIsOfNoUseFromWhereItBeganEither)
     EXPECT_LE(seen, 4);
 }
 
+// How it ends for a Scrab in the way of "Go": "Move" has it elsewhere (a lure, or a lever that lets it out: its switch turns), and "Round" is a dearer way that needs none of it.
+// helps: whether Go passes from the end of Move, as the game sees it there. The lines that were played, in turn
+static std::string PlayedWithAScrabInTheWay(bool helps, bool lever, bool round, std::string& said)
+{
+    static Bot::NavGraph map;
+    TablePort port;
+    BotCore::PossibleActions offers;
+    const Guid scrab = Guid::NewGuid();
+    const BotCore::Fact there = BotCore::Rescued(7);
+    BotCore::Facts moves = {BotCore::Changed(BotCore::NumberOfGuid(scrab))};
+    lever ? moves.push_back(BotCore::SwitchIs(5, 1)) : void();
+    BotCore::Runner runner(port, offers, [&](const BotCore::WorldView&, BotCore::PossibleActions& o) {
+        o.Add<FakeAction>("Go", BotCore::Facts{}, BotCore::Facts{there}, 10u, std::size_t{2});
+        o.Add<FakeAction>("Move", BotCore::Facts{}, moves, 3u);
+        round ? o.Add<FakeAction>("One", BotCore::Facts{}, BotCore::Facts{BotCore::Rescued(1)}, 4u) : void();
+        round ? o.Add<FakeAction>("Two", BotCore::Facts{BotCore::Rescued(1)}, BotCore::Facts{BotCore::Rescued(2)}, 5u) : void();
+        round ? o.Add<FakeAction>("Round", BotCore::Facts{BotCore::Rescued(2)}, BotCore::Facts{there}, 6u) : void();
+    });
+    BotCore::WorldView view(map);
+    view.PretendAt(BotCore::Who::Abe(), 5);
+    view.SetTrue(BotCore::SwitchIs(5, 0));
+    port.mLook = [&]() {
+        auto look = std::make_unique<BotCore::WorldView>(map);
+        look->PretendAt(BotCore::Who::Abe(), 5);
+        return look;
+    };
+    std::string played;
+    const auto answerTo = [&](const Bot::Ask& ask, bool moved) {
+        Bot::Answer a;
+        const bool refused = ask.mLine.size() >= 10 && !(moved && helps);
+        a.mVerdict = refused ? Bot::Verdict::eNoWay : Bot::Verdict::ePass;
+        a.mStart = ask.mStarts.mFirst;
+        Bot::Answer::Stop stop;
+        stop.mKind = Bot::StopKind::eAbeDead;
+        stop.mBy = ReliveTypes::eScrab;
+        stop.mById = stop.mByTlv = scrab;
+        stop.mPrim = 1;
+        for (s32 start = ask.mStarts.mFirst; refused && start <= ask.mStarts.mLast; start += ask.mStarts.mCoarse)
+        {
+            stop.mStart = start;
+            stop.mFrame = start + 30;
+            a.mStops.push_back(stop);
+            a.mTried.push_back({start, false});
+        }
+        return a;
+    };
+    port.mRespond = [&](const Bot::Ask& ask, Bot::Answer& answer) {
+        answer = answerTo(ask, false);
+        std::shared_ptr<Bot::Ask> then = answer.mVerdict == Bot::Verdict::ePass && ask.mMakeThen ? ask.mMakeThen(nullptr) : nullptr;
+        bool played2 = false;
+        while (then)
+        {
+            answer.mThenAnswer = std::make_shared<Bot::Answer>(answerTo(*then, true));
+            played2 = answer.mThenAnswer->mVerdict == Bot::Verdict::ePass;
+            then = played2 ? nullptr : ask.mMakeThen(answer.mThenAnswer.get());
+        }
+        if (answer.mVerdict != Bot::Verdict::ePass || (answer.mThenAnswer && !played2))
+        {
+            return;
+        }
+        played += std::to_string(ask.mLine.size()) + (played2 ? "2" : "") + " ";
+        ask.mLine.size() == 4 ? view.SetTrue(BotCore::Rescued(1)) : ask.mLine.size() == 5 ? view.SetTrue(BotCore::Rescued(2)) : void();
+        played2 || ask.mLine.size() == 6 ? view.SetTrue(there) : void();
+    };
+    runner.Begin(view, {there});
+    BotCore::Turn turn = BotCore::Turn::eAsking;
+    for (int i = 0; i < 300 && turn != BotCore::Turn::eStuck && turn != BotCore::Turn::eDone; i++)
+    {
+        turn = runner.Step(view);
+    }
+    said = port.Said();
+    return played + (turn == BotCore::Turn::eDone ? "done" : "stuck");
+}
+
+// A Scrab is drawn off, or let out by a lever, to get past it: nothing of that is played when the way past is refused from the end of it, and he takes the dearer way (Mudanchee's fourth
+// vault: he pulled one lever three times and took the Scrab and let it go again, for a way it stood in all the same)
+TEST(BotCoreRunner, WhatIsDoneToHaveACreatureElsewhereIsPlayedOnlyWhenItHelps)
+{
+    std::string said;
+    EXPECT_EQ(PlayedWithAScrabInTheWay(false, false, true, said), "4 5 6 done") << said;
+    EXPECT_EQ(PlayedWithAScrabInTheWay(false, true, true, said), "4 5 6 done") << said;
+}
+
+// It helps: the two are played as they were seen, one after the other
+TEST(BotCoreRunner, WhatIsDoneToHaveACreatureElsewhereIsPlayedWithWhatItIsDoneFor)
+{
+    std::string said;
+    EXPECT_EQ(PlayedWithAScrabInTheWay(true, false, true, said), "32 done") << said;
+    EXPECT_EQ(PlayedWithAScrabInTheWay(true, true, true, said), "32 done") << said;
+}
+
+// Nothing else is left to do: it is done all the same, as before, and not without end
+TEST(BotCoreRunner, WhatDoesNotHelpIsDoneWhenNothingElseIsLeft)
+{
+    std::string said;
+    const std::string played = PlayedWithAScrabInTheWay(false, false, false, said);
+    EXPECT_EQ(played.substr(0, 1), "3") << said;
+    EXPECT_NE(played.find("stuck"), std::string::npos) << said;
+}
+
 // A lever is pulled for the lift it calls: its switch turns with every pull, and the lift is not there after any. That the switch has turned is no reason to pull again
 TEST(BotCoreRunner, ALeverPulledForWhatDoesNotComeIsOfNoUseThoughItsSwitchTurns)
 {

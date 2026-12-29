@@ -6,6 +6,7 @@
 namespace BotCore {
 
 static const std::size_t kGoalsLookedAt = 3; // search: what is wanted next is looked at this far
+static const s32 kWidthsOfTheOnlyOne = 2;     // search: the one action that is looked for is asked at the first two widths
 static const std::size_t kLookedShown = 400;  // packing: enough of what was asked for the log
 static const std::size_t kGoneOnFrom = 4;    // search: so many of the lines he can not stay at the end of are asked with what comes after them
 static const s32 kTurnsForAnAsk = 200;       // search: a bound against a Runner that thinks for ever without a question
@@ -95,14 +96,17 @@ bool WayOn::Begin(const WorldView& now)
     }
     // (the ones before stay: what they asked may be asked once more, and reads them)
     mOffers.push_back(std::make_unique<PossibleActions>());
-    mRunners.push_back(std::make_unique<Runner>(*mPort, *mOffers.back(), [find = mWanted[mAt].mFind](const WorldView& view, PossibleActions& offers) {
+    mRunners.push_back(std::make_unique<Runner>(*mPort, *mOffers.back(), [this, find = mWanted[mAt].mFind](const WorldView& view, PossibleActions& offers) {
         find(view, offers);
         offers.DropWhatOnlyMakesRoom(); // (one step is all that is looked at: what it makes room for is not)
+        // (nor is the same lever pulled back once more, whatever else is done with it)
+        offers.DropIf([this](const Action& offer) { return (!mOnly.empty() && offer.Text() != mOnly) || std::any_of(mDone.begin(), mDone.end(), [&offer](const Never& done) { return !done.mAction.empty() && done.mAction == offer.DoesAlso(); }); });
     }));
     mRunner = mRunners.back().get();
     mRunner->Begin(now, {mWanted[mAt].mFact});
     mRunner->TakeLearnedFrom(mLearned);
     mRunner->Owe(mDone);
+    mRunner->ForgetNeversOf(mOnly); // (it was refused before what is done for it now)
     mRunner->SetMindsMudokons(mLearned.MindsMudokons());
     return true;
 }
@@ -204,7 +208,7 @@ std::shared_ptr<Bot::Ask> WayOn::Next(const Bot::Answer* answer)
                 }
                 mLine = ask->mLine;
                 mLast = {ask, mRunner->InHand(), mRunner->WayInHand()};
-                return ask;
+                return mOnly.empty() || ask->mStarts.mFirst <= Widen::StartsOf(kWidthsOfTheOnlyOne - 1).mLast ? ask : nullptr;
             }
         }
         const JumpedThings jumped = mRunner->WhatHeJumped();

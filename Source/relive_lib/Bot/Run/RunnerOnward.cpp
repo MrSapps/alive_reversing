@@ -114,6 +114,15 @@ void Runner::Put(const WorldView& view, const Action& action)
     ask.mThen = need || mEndsBeforeTheWait || (forGood && (mNoWayOnAsked || !TurnsASwitch(action))) ? nullptr : NextOfThePlan(view, action); // (a switch whose way on was seen is turned as it was seen; what a body is taken for is looked for at large)
     mWayOn.reset();
     mFromStop = {};
+    mDoneFor = ask.mThen || need || mEndsBeforeTheWait ? nullptr : WhatItIsDoneFor(action); // (a next action with one way is asked as it is)
+    if (mDoneFor)
+    {
+        ask.mThenAtGoal = ask.mOnlyWithThen = true;
+        ask.mMakeThen = WhetherItHelps(*mDoneFor);
+        mTicket = mAsk.Put(ask);
+        mCount.mAsks++;
+        return;
+    }
     if (!ask.mThen && !mNoWayOnAsked && !mEndsBeforeTheWait)
     {
         ask.mMakeThen = OnFromTheStop(WaitedFor(need), need ? need->mCellsLeft : -1);
@@ -229,6 +238,11 @@ void Runner::WayOnFailed(const Bot::Answer& then, const WorldView& view, s32 sta
 // else the cell at the end of the line is barred for the next action's place and the plan goes to another cell
 void Runner::ChainFailed(const Bot::Answer& then, const WorldView& view, s32 start)
 {
+    if (mDoneFor)
+    {
+        DoesNotHelp(*mOffers.All()[static_cast<std::size_t>(mPlan.mSteps[mAt])], then, view);
+        return;
+    }
     if (mWayOn)
     {
         mJumped[mChainAction ? mChainAction->Text() : InHand()].insert(mWayOn->Jumped().begin(), mWayOn->Jumped().end());

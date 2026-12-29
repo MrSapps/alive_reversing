@@ -5,6 +5,7 @@
 #include "../Planner/Plan.hpp"
 #include "RunnerParts.hpp"
 #include "LinesOnce.hpp"
+#include <algorithm>
 #include <set>
 #include <string>
 
@@ -72,7 +73,7 @@ public:
     // What a way back left owed (WayBack): nevers that only another screen of their creature ends, or its death
     void Owe(const std::vector<Never>& owed) { mNevers.insert(mNevers.end(), owed.begin(), owed.end()); }
     std::string InHand() const; std::size_t WayInHand() const { return mVariant; } // the action of the plan's step in hand (none: empty), and the way and gait it is asked by
-    void ForgetNevers() { mNevers.clear(); mSleeping.clear(); mDearEdges.clear(); }
+    void ForgetNeversOf(const std::string& action) { mNevers.erase(std::remove_if(mNevers.begin(), mNevers.end(), [&action](const Never& never) { return never.mAction == action; }), mNevers.end()); } void ForgetNevers() { mNevers.clear(); mSleeping.clear(); mDearEdges.clear(); }
     void ForgetNoLines() { mNoLine.clear(); } // (what the game was asked about meanwhile gives some of them a line)
     const std::string& Why() const { return mWhy; }
     // The reason without the view of the world (the part that names what is missing)
@@ -125,7 +126,7 @@ private:
     void NoteNearestFromTheStop(const std::vector<Bot::Answer::Stop>& stops);
     std::function<std::shared_ptr<Bot::Ask>(const Bot::Answer*)> OnFromTheStop(const Action* wanted, s32 cellsLeft);
     void StopLedNowhere(const Action& stop, const WorldView& view, const Bot::Answer& then);
-    std::shared_ptr<Bot::Ask> NextOfThePlan(const WorldView& view, const Action& action);
+    std::shared_ptr<Bot::Ask> NextOfThePlan(const WorldView& view, const Action& action); std::function<std::shared_ptr<Bot::Ask>(const Bot::Answer*)> WhetherItHelps(const Action& next);
     static bool TurnsASwitch(const Action& action); bool TakesForGood(const Action& action) const; bool IsForGood(const Action& action) const; void OnlyWhileHeld(std::vector<Wanted>& wanted) const;
     static bool Leaves(const Action& action);
     void ChainFailed(const Bot::Answer& then, const WorldView& view, s32 start);
@@ -167,14 +168,13 @@ private:
     std::string WhatIsNotDone(const WorldView& view, const Facts& changes);
     bool AnswerIsFault(const Bot::Answer& answer) const;
     void FreeTheBarsOf(const Action& done);
-    Facts StillToCome() const;
-    void NoteNearest(const Bot::Answer& answer);
+    Facts StillToCome() const; void NoteNearest(const Bot::Answer& answer);
     bool LooksCloser();
     bool AfterACloserLook(const Action& action, const WorldView& view, const Bot::Answer& answer);
     Bot::Starts CloseStarts() const;
     bool StandsTillItEnds(const Action& action, const Bot::Answer& answer);
     void NoteOfNoUse(const Action& done, const WorldView& view); void LiftNoUse(); // (RunnerNoUse.cpp)
-    bool OnlyForWhatItMoves(const Facts& seen) const;
+    bool OnlyForWhatItMoves(const Facts& seen) const; const Action* WhatItIsDoneFor(const Action& action) const; void DoesNotHelp(const Action& action, const Bot::Answer& then, const WorldView& view); // (these: RunnerProof.cpp)
     std::map<std::string, std::vector<Never::Stopper>> mNoUse; std::map<std::string, s32> mDoneForNothing; // what was of no use, and whom it was to change; how often it was done for something that was as before after it
     std::string PlansText() const;
     std::vector<Bot::LineStep> AskLineOf(const WorldView& view, const Action& action, std::size_t variant, const Lines* made = nullptr);
@@ -270,7 +270,7 @@ private:
     std::vector<Bot::LineStep> mLastLine;
     std::vector<Bot::LineStep> mChainLine; // the line of the next action asked from the end of the one under way
     std::map<std::string, JumpedThings> mJumped; const Action* mChainAction = nullptr; // (an action -> what NoteWhatHeJumps found for it and for the ways on from its end) the next action asked from the end of the line under way (Put), and the cell that line ends in
-    Cell mChainCell = -1;
+    Cell mChainCell = -1; const Action* mDoneFor = nullptr; // (the second: what the line under way is only done for, asked from its end)
     std::unique_ptr<WayOn> mWayOn; // the search for a way on from the end of the line under way (a switch is turned)
     FromAStop mFromStop; // the look at what comes after a stop, while its ask is out
     class Rounds* mRounds = nullptr; std::pair<u64, std::string> mRound; bool mOnlyAWish = false; bool mNoWayOnAsked = false;    // of this step: it was looked for, none was found and none is needed

@@ -45,8 +45,9 @@ void Runner::GiveWhatIsLearned(const WorldView& view) const
 // back. After a walk there may be a better one from where he is then
 void Runner::NoteWhatWasProven(const Bot::Answer& answer)
 {
-    const bool atLarge = !mFromStop.mAction && !mChainAction && mWayOn && TurnsASwitch(*mOffers.All()[static_cast<std::size_t>(mPlan.mSteps[mAt])]);
+    const bool atLarge = !mFromStop.mAction && !mChainAction && mWayOn && (mDoneFor || TurnsASwitch(*mOffers.All()[static_cast<std::size_t>(mPlan.mSteps[mAt])]));
     mProven = !answer.mThenAnswer ? "" : mFromStop.mAction ? mFromStop.mAction->Text() : mChainAction ? mChainAction->Text() : atLarge ? mWayOn->ItsAction() : "";
+    mDoneFor = answer.mThenAnswer ? mDoneFor : nullptr;
     mProvenWay = mFromStop.mAction ? mFromStop.mVariant : atLarge ? mWayOn->ItsWay() : 0;
     mProvenAt = answer.mThenAnswer ? answer.mThenAnswer->mStart : 0;
 }
@@ -75,7 +76,7 @@ bool Runner::VerifyPassedLine(const WorldView& view, Turn& turn)
         mAsk.Log("[core] " + done.Text() + ": turned away " + std::to_string(times) + " times on this path" + (times >= kTurnedAwayMost ? ", and no more: only what ends it is planned now" : ""));
     }
     mReplans = 0; // (he gets on: the plans are counted from the last step that was played, the steps by themselves)
-    NoteOfNoUse(done, view);
+    mDoneFor ? void() : NoteOfNoUse(done, view); // (what it was done for was seen to pass after it)
     KeepWhatHeCameFor(mNevers, StillToCome(), view.CellOf(Who::Abe()));
     // (a guess about a way, made from the first widths on another screen, was about that moment: back there it is asked anew)
     const std::vector<Never> holding = HoldingFrom(view, mNevers);

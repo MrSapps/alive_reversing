@@ -958,6 +958,7 @@ SET(relive_lib_src
     Bot/Planner/Plan.cpp
     Bot/Run/Runner.cpp
     Bot/Run/RunnerPlan.cpp
+    Bot/Run/RunnerProof.cpp
     Bot/Ask/Learn.cpp
     Bot/Run/RunnerReport.cpp
     Bot/Run/RunnerNevers.cpp
