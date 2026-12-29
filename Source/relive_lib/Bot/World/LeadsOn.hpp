@@ -24,12 +24,19 @@ public:
     static std::vector<s32> ExitsTo(const Bot::NavGraph& map, s32 level, s32 path);
     // Whether he can come by the map from where that way out puts him in the next path to its ways out into the path after it. True too when the map can not say where he comes in
     static bool By(const Bot::NavFeature& out, const Bot::NavGraph& next, s32 level, s32 path);
+    // Whether that path's map lets only who rides come from where that way out puts him to its ways out into the path after it, and the path gives no beast (no bell, none that
+    // stands there). False too when the map can not say where he comes in, or has no way for who rides either
+    static bool OnlyRidden(const Bot::NavFeature& out, const Bot::NavGraph& next, s32 level, s32 path);
+    // Those of these exits that lead into such a path (none when no beast can be in the path he is in, or the route does not say where it goes on)
+    static std::vector<s32> OnlyRiddenBeyond(BaseMap& map, const Bot::NavGraph& here, const std::vector<s32>& exits, const Route::Stop& stop);
     // These exits of the path he is in, those that lead on first, else in the order they were in
     static std::vector<s32> Sorted(BaseMap& map, const Bot::NavGraph& here, std::vector<s32> exits, const Route::Stop& stop);
 
 private:
     // Where he comes in by it (-1: not known)
     static s32 WhereHeComesIn(const Bot::NavFeature& out, const Bot::NavGraph& next);
+    // The same for a way out that is walked through too: every cell of the screen it leads to (where on it the game puts him hangs on how he walks in)
+    static std::vector<s32> WhereHeMayComeIn(const Bot::NavFeature& out, const Bot::NavGraph& next);
 };
 
 } // namespace BotCore

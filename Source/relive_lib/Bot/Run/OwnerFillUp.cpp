@@ -53,8 +53,30 @@ bool Owner::LeavesTheBeast(const WorldView& view) const
     return mExitGoal && !mRidesOnceMore && mRunner && mRunner->NextLeaves() && RidesInstead(view, mExit, mWaysOut);
 }
 
+void Owner::SetOnlyRiddenBeyond(std::vector<s32> exits)
+{
+    mOnlyRiddenBeyond = std::move(exits);
+    for (const s32 exit : mOnlyRiddenBeyond)
+    {
+        mPort.Log("[core] the next path: only who rides can cross it from Exit " + std::to_string(exit) + ", and it gives no beast");
+    }
+}
+
+bool Owner::LeadsNowhereOnFoot(const WorldView& view, s32 exit) const
+{
+    return view.TheBeast().mLives && !IsRidden(view, exit) && std::find(mOnlyRiddenBeyond.begin(), mOnlyRiddenBeyond.end(), exit) != mOnlyRiddenBeyond.end() &&
+           std::any_of(mWaysOut.begin(), mWaysOut.end(), [&view](s32 other) { return IsRidden(view, other); });
+}
+
 void Owner::PutOffTheWayOut(const WorldView& view)
 {
+    if (LeadsNowhereOnFoot(view, mExit))
+    {
+        mPort.Log("[core] the beast lives and the next path can not be crossed without it: Exit " + std::to_string(mExit) + " on foot is no way out, the ridden ones are asked");
+        mExits = mWaysOut;
+        NextExit(view);
+        return;
+    }
     if (LeavesTheBeast(view))
     {
         mPort.Log("[core] about to walk out and leave the beast behind: the way out on it is asked once more");

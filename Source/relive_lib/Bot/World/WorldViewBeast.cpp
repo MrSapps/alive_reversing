@@ -99,6 +99,7 @@ bool Beast::ComesTo(const Bot::NavGraph& map, Cell cell) const
 void WorldView::NoteBeast(const Bot::World& world, const Bot::AbeState& abe)
 {
     mBeast.mCell = abe.mRiding || world.mMount.mRidden ? -1 : CellOfBeast(world, mMap);
+    mBeast.mLives = Lives(world, mMap);
     mBeast.mOnRails = world.mMount.mOnRails;
     mBeast.mX = world.mMount.mX;
     mBeast.mY = world.mMount.mY;

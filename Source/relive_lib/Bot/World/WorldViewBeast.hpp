@@ -13,6 +13,7 @@ class WorldView;
 struct Beast final
 {
     Cell mCell = -1; // the cell it stands in with nobody on it (-1: none in this path, or he is on it)
+    bool mLives = false; // one is alive in this path, wherever it is and whoever is on it
     bool mOnRails = false; // it comes to no call: he walks to it (the place PlaceKind::eMount), and it stands on that spot
     s32 mX = 0;
     s32 mY = 0;

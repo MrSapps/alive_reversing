@@ -57,7 +57,7 @@ void Owner::Begin(const WorldView& view, const Fact& goal, const Runner::Finder&
     mRunner->SetMindsMudokons(mSaves || view.NeedsEveryMudokon());
     mRunner->SetSpared(mScript.StillToTake(view));
     mRunner->Begin(view, {goal});
-    mRunner->SetPause([this](const WorldView& v) { return PauseForWorth(v) || NearerNow(v) || LeavesTheBeast(v) || FillsUpFirst(v) || WantsToLookBack(v); });
+    mRunner->SetPause([this](const WorldView& v) { return PauseForWorth(v) || NearerNow(v) || (mExitGoal && LeadsNowhereOnFoot(v, mExit)) || LeavesTheBeast(v) || FillsUpFirst(v) || WantsToLookBack(v); });
     mRunner->SetAfterwards([this](const WorldView& there) {
         std::vector<Runner::Wanted> after;
         for (const Goal& next : mScript.Open(there, Wanted(there)))
@@ -152,6 +152,7 @@ std::size_t Owner::FirstOf(const WorldView& view, const std::vector<s32>& exits,
 // The way out, the next of them that has not failed. False when there is none left
 bool Owner::NextExit(const WorldView& view)
 {
+    mExits.erase(std::remove_if(mExits.begin(), mExits.end(), [&](s32 exit) { return LeadsNowhereOnFoot(view, exit); }), mExits.end());
     if (mExits.empty())
     {
         return false;

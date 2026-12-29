@@ -96,6 +96,7 @@ NavInput GameView::BuildNavInput(BinaryPath& path, s32 level, s32 pathId)
         }
         const s32 camera = std::atoi(cam->mName.c_str());
         in.mScreens.push_back(cam->mX + cam->mY * 256);
+        in.mScreenNumbers.push_back(camera);
         u32 idx = 0;
         for (auto& upTlv : cam->mTlvs.mTlvs)
         {
@@ -292,6 +293,8 @@ NavInput GameView::BuildNavInput(BinaryPath& path, s32 level, s32 pathId)
                 // (AO's Elum goes where these are: it is brought by the bell, and follows him from path to path)
                 case ReliveTypes::eBellHammer:
                 case ReliveTypes::eElum:
+                    in.mGivesABeast = true;
+                    [[fallthrough]];
                 case ReliveTypes::eElumStart:
                 case ReliveTypes::eElumWall:
                 case ReliveTypes::eElumPathTrans:

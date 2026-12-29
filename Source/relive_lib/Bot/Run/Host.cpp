@@ -135,6 +135,7 @@ void Host::EnterPath(BaseMap& map, const WorldView& view, const Route::Stop& sto
     mOwner->Owe(mWayBack.Begin(map, view, *mPort));
     mOwner->Enter(view, stop.mNextLevel.empty() ? -1 : Maps::LevelOfAWayOut(view.Map(), stop.mNextLevel), stop.mNextPath, Saves(), stop.mOnlyMud,
                   [&](const std::vector<s32>& exits) { return LeadsOn::Sorted(map, view.Map(), exits, stop); });
+    mOwner->SetOnlyRiddenBeyond(LeadsOn::OnlyRiddenBeyond(map, view.Map(), LeadsOn::ExitsTo(view.Map(), stop.mNextLevel.empty() ? -1 : Maps::LevelOfAWayOut(view.Map(), stop.mNextLevel), stop.mNextPath), stop));
     // (two games that come in with the same world are one game from here on)
     Log("[core] in " + Bot::GameView::LevelName(mAbe->mLevel) + " " + std::to_string(mAbe->mPath) + " | world " + std::to_string(StateHash::Compute(map, false).mTotalNoAnimOrder) + " | he is " + Bot::MoveName(mAbe->mMove) + (mAbe->mThrough == Bot::Through::eDoor ? " in a door" : "") + " | carries " + std::to_string(view.Carried()));
     for (const Bot::Entity& e : mWorld->mEntities)

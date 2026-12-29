@@ -30,6 +30,8 @@ public:
     {
         return *mRunner;
     }
+    // The ways out that lead into a path only who rides can cross (LeadsOn::OnlyRiddenBeyond); after Enter
+    void SetOnlyRiddenBeyond(std::vector<s32> exits);
     // What a way back left owed (WayBack): every Runner of the path has it as a never; before Enter
     void Owe(const std::vector<Never>& owed) { mOwed = owed; }
     // The living creatures that ended tries of the Runners that were stuck since a goal was last reached, the one in hand too. With things: whatever did, a bomb or a mine too
@@ -61,6 +63,9 @@ private:
     bool mCameOnFoot = true; // he was in no well when the path began (a well throws him to where no way out need be)
     bool mAskedHowHeCame = false;
     bool LeavesTheBeast(const WorldView& view) const;
+    // That way out is walked through into a path only who rides can cross and that gives no beast, a beast lives here and another way out is ridden: on foot it leads nowhere
+    bool LeadsNowhereOnFoot(const WorldView& view, s32 exit) const;
+    std::vector<s32> mOnlyRiddenBeyond; // the ways out into such a path (LeadsOn::OnlyRiddenBeyond)
     bool mRidesOnceMore = false; // the ridden way out that was given up has been asked again: once, while he is in the path
     s32 mCameInBy = -1; // the way out he walked in by: beyond it is where he has just been, so it is the last one asked
     bool GoOnFromStuck(const WorldView& view);

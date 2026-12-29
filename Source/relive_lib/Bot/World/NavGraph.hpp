@@ -189,6 +189,8 @@ struct NavInput final
     // A beast to ride can be in this path (AO's Elum): the cells get riding twins (NavNode::mRide), with the ways it
     // goes, and edges on and off it
     bool mRide = false;
+    // ...and the path gives him one: a bell that brings it, or one that stands there (else it only comes in with him on it)
+    bool mGivesABeast = false;
     // A flying mine's lap is taken from its track of the map as soon as its pace is, on foot too: not watched (AO's,
     // where one a lever has just set going is to be got away from before it is round: Scrabania's path 7. AE's are
     // watched on foot, as its timing was tuned for that.)
@@ -214,6 +216,8 @@ struct NavInput final
     ScreenGrid mGrid;
     // The screens the path has, as NavGraph::CameraOf numbers them (empty: not said). The game moves him to another screen only where there is one
     std::vector<s32> mScreens;
+    // ...and the number each of them has in the path (what a way into the path names: NavFeature::mDestCamera)
+    std::vector<s32> mScreenNumbers;
     std::vector<NavLine> mLines;
     std::vector<NavFeature> mFeatures;
     // The path has a Brew machine: mines go a cluster at a time there (a fart's blast is wide), not one by one

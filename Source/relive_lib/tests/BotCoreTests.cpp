@@ -8158,6 +8158,132 @@ TEST(BotCoreOwner, BeforeHeWalksOutWithoutTheBeastTheWayOutOnItIsAskedOnceMore)
     }
 }
 
+// The path after this one is known to let only who rides cross it and to give no beast. While a beast lives here the way out on foot is none: he rides out, and where he can
+// not, he is stuck in this path (a trap like the others) instead of walking out. With no beast here, or with nothing known of the next path, he walks out as ever
+TEST(BotCoreOwner, HeDoesNotWalkOutIntoAPathOnlyTheBeastCrossesWhileOneLivesHere)
+{
+    Bot::NavInput in;
+    in.mCamW = 1000;
+    in.mCamH = 1000;
+    in.mPath = 3;
+    in.mRide = true;
+    in.mLines.push_back(Line(0, 100, 700, 100, 0));
+    Bot::NavFeature way = Feature(Bot::FeatureKind::ePathExit, 480, 40, 500, 104);
+    way.mDestPath = 20;
+    in.mFeatures.push_back(way);
+    Bot::NavGraph map;
+    map.Build(in);
+    ASSERT_EQ(map.Exits().size(), 2u);
+    const s32 ridden = map.Nodes()[static_cast<std::size_t>(map.Exits()[0].mNode)].mRide ? 0 : 1;
+    Bot::AbeState abe;
+    abe.mValid = true;
+    abe.mOnGround = true;
+    abe.mMove = Bot::Move::eIdle;
+    abe.mX = 100;
+    abe.mY = 100;
+    const BotCore::Fact rung = BotCore::SwitchIs(5, 1);
+    struct Case final
+    {
+        bool mBeast; // one lives here from the start
+        bool mComes; // the bell he rings on his way brings one
+        bool mKnown; // the next path is known to want it
+        bool mRides; // the way out on it can be had
+        std::vector<std::size_t> mPlayed;
+        bool mStuck;
+    };
+    const Case cases[] = {{true, false, true, true, {3u, 5u}, false}, {true, false, true, false, {}, true}, {true, false, false, false, {3u, 4u}, false}, {false, false, true, false, {3u, 4u}, false},
+                          {false, true, true, true, {3u, 5u}, false}, {false, true, true, false, {3u}, true}};
+    for (const Case& now : cases)
+    {
+        Bot::World world;
+        world.mMount.mLive = now.mBeast;
+        world.mMount.mPath = 3;
+        world.mMount.mX = 300;
+        world.mMount.mY = 100;
+        BotCore::WorldView view(world, abe, map);
+        view.PretendAt(BotCore::Who::Abe(), 3);
+        ASSERT_EQ(view.TheBeast().mLives, now.mBeast);
+        TablePort port;
+        BotCore::Owner owner(port, [&](const BotCore::WorldView& there, BotCore::PossibleActions& o) {
+            o.Add<FakeAction>("Ring", BotCore::Facts{}, BotCore::Facts{rung}, 3u);
+            o.Add<FakeAction>("Walk out", BotCore::Facts{rung}, BotCore::Facts{BotCore::Left(1 - ridden)}, 4u);
+            if (now.mRides && there.IsTrue(BotCore::BeastCame()))
+            {
+                o.Add<FakeAction>("Ride out", BotCore::Facts{rung}, BotCore::Facts{BotCore::Left(ridden)}, 5u);
+            }
+        });
+        std::vector<std::size_t> played; // the lines, by their length
+        port.mRespond = [&](const Bot::Ask& ask, Bot::Answer& answer) {
+            answer = Bot::Answer();
+            answer.mVerdict = Bot::Verdict::ePass;
+            answer.mStart = ask.mStarts.mFirst;
+            const std::size_t line = ask.mLine.size();
+            played.push_back(line);
+            view.SetTrue(line == 3u ? rung : BotCore::Left(line == 5u ? ridden : 1 - ridden));
+            if (line == 3u && now.mComes)
+            {
+                view.TheBeast().mLives = true;
+                view.SetTrue(BotCore::BeastCame());
+            }
+        };
+        owner.Enter(view, -1, 20, false, 0);
+        owner.SetOnlyRiddenBeyond(now.mKnown ? std::vector<s32>{1 - ridden} : std::vector<s32>());
+        BotCore::Turn turn = BotCore::Turn::eAsking;
+        for (int i = 0; i < 40 && turn == BotCore::Turn::eAsking; i++)
+        {
+            turn = owner.Step(view);
+        }
+        const std::size_t at = static_cast<std::size_t>(&now - cases);
+        EXPECT_EQ(played, now.mPlayed) << at << port.Said();
+        EXPECT_EQ(turn == BotCore::Turn::eStuck, now.mStuck) << at << port.Said();
+    }
+}
+
+// What the next path's map says of a way into it that is walked through: he comes in on the left screen, the way on is beyond a gap on the right one
+TEST(BotCoreRoute, TheNextPathIsOnlyForWhoRidesWhereItsMapSaysSoAndItGivesNoBeast)
+{
+    const auto nextPath = [](bool gap, bool gives) {
+        Bot::NavInput in;
+        in.mCamW = 1024;
+        in.mCamH = 480;
+        in.mPath = 9;
+        in.mRide = true;
+        in.mGivesABeast = gives;
+        in.mScreens = {0, 1};
+        in.mScreenNumbers = {7, 8};
+        in.mLines.push_back(Line(250, 260, 1400, 260, 0));
+        in.mLines.push_back(Line(gap ? 1510 : 1400, 260, 1690, 260, 0)); // (a gap that only the beast's run jump gets him over)
+        Bot::NavFeature on = Feature(Bot::FeatureKind::ePathExit, 1630, 196, 1662, 260);
+        on.mDestLevel = 6;
+        on.mDestPath = 4;
+        in.mFeatures.push_back(on);
+        return in;
+    };
+    Bot::NavFeature out = Feature(Bot::FeatureKind::ePathExit, 0, 0, 24, 40);
+    out.mDestPath = 9;
+    out.mDestCamera = 7;
+    Bot::NavGraph wants;
+    wants.Build(nextPath(true, false));
+    ASSERT_FALSE(BotCore::LeadsOn::ExitsTo(wants, 6, 4).empty());
+    EXPECT_TRUE(BotCore::LeadsOn::OnlyRidden(out, wants, 6, 4));
+    EXPECT_FALSE(BotCore::LeadsOn::OnlyRidden(out, wants, 6, 5)) << "no way on for who rides either: the map can not say";
+    Bot::NavGraph walked;
+    walked.Build(nextPath(false, false));
+    EXPECT_FALSE(BotCore::LeadsOn::OnlyRidden(out, walked, 6, 4)) << "it can be crossed on foot";
+    Bot::NavGraph gives;
+    gives.Build(nextPath(true, true));
+    EXPECT_FALSE(BotCore::LeadsOn::OnlyRidden(out, gives, 6, 4)) << "a bell or a beast of its own";
+    out.mDestCamera = 8;
+    EXPECT_FALSE(BotCore::LeadsOn::OnlyRidden(out, wants, 6, 4)) << "he comes in beyond the gap";
+    out.mDestCamera = 5;
+    EXPECT_FALSE(BotCore::LeadsOn::OnlyRidden(out, wants, 6, 4)) << "a screen the map does not have: nothing says no";
+    Bot::NavFeature door = Feature(Bot::FeatureKind::eDoor, 0, 0, 24, 40);
+    door.mDestPath = 9;
+    door.mDestCamera = 7;
+    door.mB = 3;
+    EXPECT_FALSE(BotCore::LeadsOn::OnlyRidden(door, wants, 6, 4)) << "a door the map does not have: nothing says no";
+}
+
 // A throw that takes his last stone
 class FakeThrow final : public FakeAction
 {
