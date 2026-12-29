@@ -20,11 +20,11 @@ public:
     // At the path change: the goals are everyone of the path, then the exit to that path of that level (-1: this one)
     // (order: which of several exits to it is tried first, none: as the map has them)
     using ExitOrder = std::function<std::vector<s32>(std::vector<s32>)>;
-    void Enter(const View& view, s32 destLevel, s32 destPath, bool savesMudokons, u32 onlyMud, const ExitOrder& order = nullptr);
+    void Enter(const WorldView& view, s32 destLevel, s32 destPath, bool savesMudokons, u32 onlyMud, const ExitOrder& order = nullptr);
     // The goals favoured on this path, the first first (Order.hpp); before Enter
     void SetOrder(const std::vector<Order::Wish>& order);
     // One turn while the core owns the path
-    Turn Step(const View& view);
+    Turn Step(const WorldView& view);
     void ForgetNoLines() { mRunner ? mRunner->ForgetNoLines() : void(); }
     const Runner& TheRunner() const
     {
@@ -33,7 +33,7 @@ public:
     // What a way back left owed (WayBack): every Runner of the path has it as a never; before Enter
     void Owe(const std::vector<Never>& owed) { mOwed = owed; }
     // The living creatures that ended tries of the Runners that were stuck since a goal was last reached, the one in hand too
-    std::vector<Never::Stopper> StoppedBy(const View& view);
+    std::vector<Never::Stopper> StoppedBy(const WorldView& view);
     // What became of the path: everything it cost, every line of the script, what is left
     std::string Report(s32 rescued, s32 killed) const;
 
@@ -47,44 +47,44 @@ private:
         std::string mReason;
         Facts mWorld; // the world's facts (not where Abe stands) when it was parked: it is tried again when they are other
     };
-    Turn StepGoals(const View& view);
-    bool NextGoal(const View& view);
-    bool ChooseGoal(const View& view);
+    Turn StepGoals(const WorldView& view);
+    bool NextGoal(const WorldView& view);
+    bool ChooseGoal(const WorldView& view);
     s32 mOpen = 0;          // Mudokons not rescued yet, as last seen on this path
-    bool Eligible(const Goal& goal, const View& view) const;
-    static Facts WorldOf(const View& view);
-    static Facts OpenMudokons(const View& view);
-    Facts Wanted(const View& view) const;
+    bool Eligible(const Goal& goal, const WorldView& view) const;
+    static Facts WorldOf(const WorldView& view);
+    static Facts OpenMudokons(const WorldView& view);
+    Facts Wanted(const WorldView& view) const;
     bool OnTheWayOut() const { return mExitGoal && mSaves && mOpen == 0; } // everyone is saved: a Slig he holds is worth nothing more
-    bool NextExit(const View& view);
-    static bool IsRidden(const View& view, s32 exit); // the way out of who rides
+    bool NextExit(const WorldView& view);
+    static bool IsRidden(const WorldView& view, s32 exit); // the way out of who rides
     bool mCameOnFoot = true; // he was in no well when the path began (a well throws him to where no way out need be)
     bool mAskedHowHeCame = false;
-    bool LeavesTheBeast(const View& view) const;
+    bool LeavesTheBeast(const WorldView& view) const;
     bool mRidesOnceMore = false; // the ridden way out that was given up has been asked again: once, while he is in the path
     s32 mCameInBy = -1; // the way out he walked in by: beyond it is where he has just been, so it is the last one asked
-    bool GoOnFromStuck(const View& view);
-    void Park(const Goal& goal, const std::string& reason, const View& view);
+    bool GoOnFromStuck(const WorldView& view);
+    void Park(const Goal& goal, const std::string& reason, const WorldView& view);
     void Unpark(const std::function<bool(const Goal&)>& done);
-    static s32 FramesTo(const View& view, const Fact& goal);
-    static s32 FarOff(const View& view, const Goal& goal); // the same as a price
-    void TryEverythingAgain(const View& view, bool elsewhere);
-    void Begin(const View& view, const Fact& goal, const Runner::Finder& find, bool learned);
+    static s32 FramesTo(const WorldView& view, const Fact& goal);
+    static s32 FarOff(const WorldView& view, const Goal& goal); // the same as a price
+    void TryEverythingAgain(const WorldView& view, bool elsewhere);
+    void Begin(const WorldView& view, const Fact& goal, const Runner::Finder& find, bool learned);
     Script mScript;
     Runner::Finder FindFor(const Goal& goal) const;
     AskPort& mPort;
     Runner::Finder mFind;
     std::unique_ptr<Runner> mRunner;
     u32 mBegunIn = 0; // the frame it began in
-    Offers mOffers;
+    PossibleActions mOffers;
     bool mOneAtATime = false;
     std::vector<s32> mExits; // the exits that lead on, by their index: those not tried yet
     std::vector<s32> mWaysOut; // all of them: from another place each is another matter
     std::optional<Goal> mCurrent; // the goal in hand (none: or it is the exit, or one with a held Slig)
     bool mExitGoal = false;  // the goal in hand is the exit
     // Where he has stood on this path, the last one last, and where no plan was left (OwnerElsewhere.cpp)
-    void NoteWhereHeStands(const View& view);
-    bool StandElsewhere(const View& view);
+    void NoteWhereHeStands(const WorldView& view);
+    bool StandElsewhere(const WorldView& view);
     std::vector<Never> mOwed;
     std::vector<Never::Stopper> mStoppedBy;
     std::vector<Cell> mStood;
@@ -93,9 +93,9 @@ private:
     Cell mGivenUpIn = -1;    // from there
     std::vector<Cell> mWaysOutFailedIn; // where a way out was given up since all of them were last tried
     bool mLookedBack = false; // at the way out he has gone for those left behind once more
-    bool WantsToLookBack(const View& view) const;
+    bool WantsToLookBack(const WorldView& view) const;
     std::set<u32> mTakenToArm; // the Sligs he has gone for to clear the way to those left behind, since one was last saved
-    bool ArmsHimself(const View& view);
+    bool ArmsHimself(const WorldView& view);
     bool mSaves = true;      // the Mudokons are wanted too, not only the way out
     s32 mKilledAtStart = 0;  // the kills when the path began: more is the end of the run, not a parked goal
     s32 mTotal = 0;          // Mudokons of the path when it began
@@ -112,32 +112,32 @@ private:
         Fact mFact;
         Facts mWorld;
     };
-    void NoteWorth(const View& view);
+    void NoteWorth(const WorldView& view);
 public:
     // A goal to do with a held Slig before it is let go (found from the nevers' stoppers; a test may name it)
     void AddWorth(const Fact& fact);
-    static Facts OnTheWayTo(const View& view, Place place, Cell from = -1);
+    static Facts OnTheWayTo(const WorldView& view, Place place, Cell from = -1);
     // The place in that list of the way out that comes first (public for the unit tests)
     // cameInBy: the one he walked in by (-1: none)
-    static std::size_t FirstOf(const View& view, const std::vector<s32>& exits, s32 cameInBy = -1);
+    static std::size_t FirstOf(const WorldView& view, const std::vector<s32>& exits, s32 cameInBy = -1);
     // He is on his way to that one on foot, the beast is here, and one of those that are left he takes on it
-    static bool RidesInstead(const View& view, s32 exit, const std::vector<s32>& left);
+    static bool RidesInstead(const WorldView& view, s32 exit, const std::vector<s32>& left);
     // Of those ways out the one he walked in by: a walked-through one on the screen he stands on, on a floor he can walk to it on (-1: none).
     // Asked once, in the first cell he stands in on the path (public for the unit tests; OwnerElsewhere.cpp)
-    static s32 CameInBy(const View& view, const std::vector<s32>& exits);
+    static s32 CameInBy(const WorldView& view, const std::vector<s32>& exits);
 private:
-    void LookAtHeld(const View& view);
-    void NoteWorthOnTheWay(const View& view);
-    bool PauseForWorth(const View& view) const;
+    void LookAtHeld(const WorldView& view);
+    void NoteWorthOnTheWay(const WorldView& view);
+    bool PauseForWorth(const WorldView& view) const;
     // On the way out: a Mudokon that was given up from further off and is much nearer now (null: none)
-    const Parked* NearerNow(const View& view) const;
+    const Parked* NearerNow(const WorldView& view) const;
     void TurnBackFor(const Parked& parked);
     // Before he leaves he takes what the path gives to throw, when he has nothing (OwnerFillUp.cpp)
-    bool FillsUpFirst(const View& view) const;
-    void PutOffTheWayOut(const View& view);
+    bool FillsUpFirst(const WorldView& view) const;
+    void PutOffTheWayOut(const WorldView& view);
     std::size_t mTargetsWhenFilled = static_cast<std::size_t>(-1); // so many things to throw at were there when he last did (none yet: more than any)
-    bool TakeWorth(const View& view);
-    bool AfterTheSubGoal(const View& view, Turn turn);
+    bool TakeWorth(const WorldView& view);
+    bool AfterTheSubGoal(const WorldView& view, Turn turn);
     Facts mWorth;
     std::vector<Failed> mWorthFailed;
     u32 mHeld = 0;          // the Slig held at the last look

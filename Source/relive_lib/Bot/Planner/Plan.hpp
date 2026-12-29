@@ -8,7 +8,7 @@
 
 // The search: facts in, an order of actions out. Goals are facts (everyone of this path rescued, then the exit). A never the game has
 // said is kept under the key of what stopped it and becomes a need of the action: Changed(id); who changes it is found by the search.
-// May know: Bot::Goap::Planner, View, Offers. About 200 lines (Plan.cpp).
+// May know: Bot::Goap::Planner, WorldView, PossibleActions. About 200 lines (Plan.cpp).
 namespace BotCore {
 
 struct Never final
@@ -56,7 +56,7 @@ class Plan final
 public:
 
     // The cheapest order that makes the goal true from the game as it is. mFound false: mMiss names the facts nothing can make.
-    Bot::Goap::Plan Make(const View& view, const Facts& goal, const Offers& offers, const std::vector<Never>& nevers) const;
+    Bot::Goap::Plan Make(const WorldView& view, const Facts& goal, const PossibleActions& offers, const std::vector<Never>& nevers) const;
 };
 
 } // namespace BotCore

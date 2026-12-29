@@ -76,12 +76,12 @@ namespace BotCore {
 static bool EndsSomething(const std::vector<std::unique_ptr<Action>>& actions, const std::string& text)
 {
     return std::any_of(actions.begin(), actions.end(), [&text](const std::unique_ptr<Action>& other) {
-        const Facts changes = other->Changes();
+        const Facts changes = other->ExpectedResult();
         return other->Text() == text && std::any_of(changes.begin(), changes.end(), [](const Fact& f) { return KindOf(f) == FactKind::eDead && f.mValue != 0; });
     });
 }
 
-std::vector<Bot::Goap::Action> Offers::ForSearch(const View& view, const std::vector<Never>& nevers, bool allOnTheWay) const
+std::vector<Bot::Goap::Action> PossibleActions::ForSearch(const WorldView& view, const std::vector<Never>& nevers, bool allOnTheWay) const
 {
     std::vector<Bot::Goap::Action> out;
     s32 index = 0;
@@ -96,7 +96,7 @@ std::vector<Bot::Goap::Action> Offers::ForSearch(const View& view, const std::ve
             continue;
         }
         a.mName = action->Text();
-        a.mPre = action->Needs();
+        a.mPre = action->Preconditions();
         // What Abe does is done with the pad his: the search puts the Leave in before it when it is a Slig's
         a.mPre.insert(a.mPre.end(), action->WhoDoes().mKind == Who::Kind::eAbe ? 1 : 0, HoldsNobody());
         for (const auto& [gate, open] : mGates)
@@ -106,7 +106,7 @@ std::vector<Bot::Goap::Action> Offers::ForSearch(const View& view, const std::ve
                 a.mPre.push_back(SwitchIs(gate.second, open));
             }
         }
-        a.mEffects = action->Changes();
+        a.mEffects = action->ExpectedResult();
         // (turned away that often and in his way again: once more only for what ends something, the ball that needs it fed first)
         const bool worn = times >= kTurnedAwayInVain;
         const auto endsSomething = [this](const std::string& text) { return EndsSomething(mActions, text); };
@@ -125,7 +125,7 @@ std::vector<Bot::Goap::Action> Offers::ForSearch(const View& view, const std::ve
                 a.mPre.push_back(never.mNearer >= 0 ? In(action->WhoDoes(), {PlaceKind::eNearer, static_cast<u32>(never.mNearer)}) : Changed(setOf(never)));
             }
             // an action that changes one of the stoppers changes the set
-            const Facts changes = action->Changes();
+            const Facts changes = action->ExpectedResult();
             const bool noHelp = never.mFailedBothWays && std::any_of(changes.begin(), changes.end(), [](const Fact& fact) { return KindOf(fact) == FactKind::eSwitch; });
             const auto isChanged = [&changes](const Never::Stopper& stopper) {
                 return std::any_of(changes.begin(), changes.end(), [&stopper](const Fact& fact) { return fact.mKey == Changed(NumberOfGuid(stopper.mTlv)).mKey; });
@@ -143,7 +143,7 @@ std::vector<Bot::Goap::Action> Offers::ForSearch(const View& view, const std::ve
 }
 
 // (each of them looks for things that only Exoddus' paths have)
-static void FindInExoddus(const View& view, Offers& offers)
+static void FindInExoddus(const WorldView& view, PossibleActions& offers)
 {
     Heal::Find(view, offers);
     AllOn::Find(view, offers);
@@ -178,7 +178,7 @@ static void FindInExoddus(const View& view, Offers& offers)
 }
 
 // The table: every kind of action offers itself.
-void FindAll(const View& view, Offers& offers)
+void FindAll(const WorldView& view, PossibleActions& offers)
 {
     Lead::Find(view, offers);
     CallOff::Find(view, offers);
@@ -227,11 +227,11 @@ void FindAll(const View& view, Offers& offers)
 }
 
 // It turns the switch of the trap door he stands on: where he comes down is no place he was asked to stay in, the way on from there is asked instead
-bool Action::TakesHisFloorAway(const View& view) const
+bool Action::TakesHisFloorAway(const WorldView& view) const
 {
     const Cell here = view.CellOf(WhoDoes());
     const s32 door = here < 0 || static_cast<std::size_t>(here) >= view.Map().Nodes().size() ? -1 : view.Map().Nodes()[static_cast<std::size_t>(here)].mTrapDoor;
-    const Facts changes = Changes();
+    const Facts changes = ExpectedResult();
     return door >= 0 && std::any_of(changes.begin(), changes.end(), [&](const Fact& change) {
                return KindOf(change) == FactKind::eSwitch && static_cast<s32>(IdOf(change)) == view.Map().Input().mFeatures[static_cast<std::size_t>(door)].mSwitch;
            });

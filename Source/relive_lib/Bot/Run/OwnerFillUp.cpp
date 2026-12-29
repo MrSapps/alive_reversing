@@ -1,5 +1,5 @@
 #include "Owner.hpp"
-#include "../World/View.hpp"
+#include "../World/WorldView.hpp"
 #include <algorithm>
 
 // The way out is open, and something else comes before he takes it: a Mudokon that is much nearer now, or he fills up. What the next path wants thrown he can not
@@ -7,7 +7,7 @@
 namespace BotCore {
 
 // (on his screen: a Slog that is awake hunts him for good, from however far away)
-static bool SomebodyHasHim(const View& view)
+static bool SomebodyHasHim(const WorldView& view)
 {
     const Cell here = view.CellOf(Who::Abe());
     const std::vector<u32>& calm = view.CalmSligs();
@@ -20,7 +20,7 @@ static bool SomebodyHasHim(const View& view)
 // What he wants of a giver before he leaves: something to throw, or two of three of what one here gives at a take (no fact: nothing). With that many on him he goes on: to throw it all away
 // for a few more costs time, and what lies on the way to the giver costs some of it
 static const s32 kPartHeMayLack = 3; // search: one of three (as many as a path took that he came into with too few)
-static Fact MoreToThrow(const View& view)
+static Fact MoreToThrow(const WorldView& view)
 {
     s32 most = 0;
     std::for_each(view.Givers().begin(), view.Givers().end(), [&most](const Giver& giver) { most = std::max(most, giver.mGives); });
@@ -29,7 +29,7 @@ static Fact MoreToThrow(const View& view)
 }
 
 // The way out leads into another level: the game empties his pockets at that door (both games, Abe as the level has changed), so nothing taken here is his any more
-static bool LeavesTheLevel(const View& view, s32 exit)
+static bool LeavesTheLevel(const WorldView& view, s32 exit)
 {
     const Bot::NavInput& in = view.Map().Input();
     const Bot::NavFeature& way = in.mFeatures[static_cast<std::size_t>(view.Map().Exits()[static_cast<std::size_t>(exit)].mFeature)];
@@ -40,7 +40,7 @@ static bool LeavesTheLevel(const View& view, s32 exit)
 
 // The next thing he does is leave, he has little or nothing to throw, and what gives more is not out of his reach. What he fetched may go into what lies before the very
 // way out: then he goes again, as long as there is less left to throw at each time
-bool Owner::FillsUpFirst(const View& view) const
+bool Owner::FillsUpFirst(const WorldView& view) const
 {
     const Fact more = MoreToThrow(view);
     return mExitGoal && view.Targets().size() < mTargetsWhenFilled && mRunner && mRunner->NextLeaves() && more.mKey != 0 && !LeavesTheLevel(view, mExit) && !SomebodyHasHim(view) &&
@@ -48,12 +48,12 @@ bool Owner::FillsUpFirst(const View& view) const
 }
 
 // The way out on the beast was given up, and on foot he has got to the other one: what barred the first may be gone by now, and out there he is without it for good
-bool Owner::LeavesTheBeast(const View& view) const
+bool Owner::LeavesTheBeast(const WorldView& view) const
 {
     return mExitGoal && !mRidesOnceMore && mRunner && mRunner->NextLeaves() && RidesInstead(view, mExit, mWaysOut);
 }
 
-void Owner::PutOffTheWayOut(const View& view)
+void Owner::PutOffTheWayOut(const WorldView& view)
 {
     if (LeavesTheBeast(view))
     {

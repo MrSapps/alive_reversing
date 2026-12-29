@@ -1,7 +1,7 @@
 #pragma once
 
 #include "Line.hpp"
-#include "../World/View.hpp"
+#include "../World/WorldView.hpp"
 #include <vector>
 
 // Hanging from a ledge as a place to wait: he is out of the way of whoever walks above or below. A stop on a way that is reached with his hands on a ledge is made
@@ -25,15 +25,15 @@ public:
     static void RollsOff(u32 keys, Cell to, const LiveFact& live, std::vector<Bot::LineStep>& out);
     static std::vector<Bot::LineStep> LetGoSteps(const Bot::NavEdge& edge, const LiveFact& live);
     // Up from where he hangs, on to the floor of the cell he counts as being in (nothing when he does not hang)
-    static Line PullUp(const View& view, Who who);
+    static Line PullUp(const WorldView& view, Who who);
     // The way to a cell that ends with his hands on its ledge (empty: no jump does). The map's cheapest way may clear the gap in one running jump
-    static std::vector<s32> WayTo(const View& view, Cell from, Cell to, bool byRun);
+    static std::vector<s32> WayTo(const WorldView& view, Cell from, Cell to, bool byRun);
     // The cells a man on his feet can be in on the screen of a point
     static std::vector<Cell> CellsOfItsScreen(const Bot::NavGraph& map, s32 x, s32 y);
     // Where he is out of a bomb's blast: the ledges he can hang from on its screen, but those of its own floor; where there is none, the cells of its other floors nearest to it
     static std::vector<Cell> HidesBy(const Bot::NavGraph& map, const Bomb& bomb);
     // The cells of a way that have such a ledge, as far as the given one, the farthest first
-    static std::vector<Cell> LedgesOf(const View& view, const std::vector<Cell>& way, std::size_t upTo);
+    static std::vector<Cell> LedgesOf(const WorldView& view, const std::vector<Cell>& way, std::size_t upTo);
 };
 
 } // namespace BotCore

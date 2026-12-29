@@ -20,14 +20,14 @@ Facts StepOn::ChangesOf(const Lever& step)
     return changes;
 }
 
-Facts StepOn::Changes() const
+Facts StepOn::ExpectedResult() const
 {
     Facts changes = ChangesOf(mStep);
     changes.push_back(In(Who::Abe(), {PlaceKind::eLeverStand, mStep.mId}));
     return changes;
 }
 
-Facts StepOn::Leaves(const View& view) const
+Facts StepOn::Leaves(const WorldView& view) const
 {
     Facts left;
     for (const Place& place : view.PlacesApartFrom({PlaceKind::eLeverStand, mStep.mId}))
@@ -54,7 +54,7 @@ Facts StepOn::ComesLater() const
     return mStep.mFollow;
 }
 
-std::vector<Cell> StepOn::Cells(const View& view) const
+std::vector<Cell> StepOn::Cells(const WorldView& view) const
 {
     std::vector<Cell> cells = Lead::CellsByWay(view, {PlaceKind::eLeverStand, mStep.mId});
     cells.resize(std::min(cells.size(), kCellsTried));
@@ -62,7 +62,7 @@ std::vector<Cell> StepOn::Cells(const View& view) const
 }
 
 // The cell a step from it that is not on the plate (-1: there is none)
-Cell StepOn::BesideIt(const View& view, const Lever& step, Cell on)
+Cell StepOn::BesideIt(const WorldView& view, const Lever& step, Cell on)
 {
     const std::vector<Bot::NavEdge>& edges = view.Map().Edges();
     const auto off = std::find_if(edges.begin(), edges.end(), [&](const Bot::NavEdge& edge) {
@@ -73,7 +73,7 @@ Cell StepOn::BesideIt(const View& view, const Lever& step, Cell on)
 }
 
 // By the map's way, or a cell off and back where he stands on it already, and until the switch is turned
-Line StepOn::To(const View& view, Cell cell, Bot::Gait gait) const
+Line StepOn::To(const WorldView& view, Cell cell, Bot::Gait gait) const
 {
     const Cell here = view.CellOf(Who::Abe());
     Line line;
@@ -95,7 +95,7 @@ Line StepOn::To(const View& view, Cell cell, Bot::Gait gait) const
 }
 
 // Each cell by each gait. With one that hunts on his floor each once more at a run that begins as he lands or turns: the stand and the walk before a run are the end of him then
-Lines StepOn::Do(const View& view) const
+Lines StepOn::InputToPerform(const WorldView& view) const
 {
     Lines lines;
     const std::vector<Cell> cells = Cells(view);
@@ -116,7 +116,7 @@ Lines StepOn::Do(const View& view) const
     return lines;
 }
 
-Cell StepOn::EndCell(const View& view, std::size_t variant) const
+Cell StepOn::EndCell(const WorldView& view, std::size_t variant) const
 {
     const std::vector<Cell> cells = Cells(view);
     const std::size_t byGaits = cells.size() * GaitsPerWay();
@@ -124,7 +124,7 @@ Cell StepOn::EndCell(const View& view, std::size_t variant) const
     return way < cells.size() ? cells[way] : -1;
 }
 
-void StepOn::Find(const View& view, Offers& offers)
+void StepOn::Find(const WorldView& view, PossibleActions& offers)
 {
     for (const Lever& step : view.Steps())
     {

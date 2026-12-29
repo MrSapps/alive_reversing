@@ -2,18 +2,18 @@
 
 #include "AirMap.hpp"
 #include "../Moves/FlyerPilot.hpp"
-#include "View.hpp"
+#include "WorldView.hpp"
 
 // The air of a path as it is now for one kind of body: the map of its lines (AirMap) with the gates that are shut, the mines a flying Slig would set off and what
 // held such a body up before. The ways that lead to a point, and the gates that have to be opened for one.
-// May know: View (its map, its switches, what can be blown up). About 130 lines (AirWays.cpp).
+// May know: WorldView (its map, its switches, what can be blown up). About 130 lines (AirWays.cpp).
 namespace BotCore {
 
 class AirWays final
 {
 public:
     // From where it sets out. kept: a thing it flies to and may touch (0: none)
-    AirWays(const View& view, bool fart, bool half, const AirPoint& from, u32 kept = 0);
+    AirWays(const WorldView& view, bool fart, bool half, const AirPoint& from, u32 kept = 0);
     // There is a way to about that point. Facts: none, or the switches that open the gates on the only one there is (public: the offers need them)
     bool Leads(const AirPoint& to, Facts& gates) const;
     // The map a pilot is given for that point: without the places where one was held up before and with some elbow room if a way has that, else with less. Null: there
@@ -34,9 +34,9 @@ private:
         AirMap mMap;
         std::vector<s32> mSteps;
     };
-    static std::vector<Gate> ShutGates(const View& view, bool half);
+    static std::vector<Gate> ShutGates(const WorldView& view, bool half);
     Air With(s32 elbow, bool gates, bool heldUp) const;
-    const View& mView;
+    const WorldView& mView;
     bool mFart;
     bool mHalf;
     AirPoint mFrom;

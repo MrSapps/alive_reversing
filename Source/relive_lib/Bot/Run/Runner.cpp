@@ -14,13 +14,13 @@ namespace BotCore {
 // The starts a try may use: the span is the tail W (he stands unhurt, and no Mudokon dies, that long after the line)
 static const s32 kMaxReplans = 40; // search: replans from one spot before eStuck
 
-Runner::Runner(AskPort& ask, Offers& offers, Finder find) : mAsk(ask), mOffers(offers), mFind(std::move(find))
+Runner::Runner(AskPort& ask, PossibleActions& offers, Finder find) : mAsk(ask), mOffers(offers), mFind(std::move(find))
 {
 }
 
 Runner::~Runner() = default;
 
-void Runner::Begin(const View& view, const Facts& goal)
+void Runner::Begin(const WorldView& view, const Facts& goal)
 {
     mKilledAtBegin = view.KilledCount();
     mGoal = goal;
@@ -47,14 +47,14 @@ void Runner::GoAndStandIn(Cell cell)
     mNearer = {{cell}};
     mGoal = {In(Who::Abe(), {PlaceKind::eNearer, 0})};
     // (nothing hangs on it: no creature is moved out of the way for that)
-    mFind = [find = mFind](const View& view, Offers& offers) {
+    mFind = [find = mFind](const WorldView& view, PossibleActions& offers) {
         find(view, offers);
         offers.DropWhatOnlyMakesRoom();
     };
 }
 
 // What the game says of one fact, each turn of a try: a place is Abe's live cell in its cells; the rest the port reads
-std::function<bool()> Runner::LiveOf(const View& view, const Fact& fact)
+std::function<bool()> Runner::LiveOf(const WorldView& view, const Fact& fact)
 {
     Who who;
     Place place;
@@ -92,7 +92,7 @@ const Bot::Answer* Runner::FailedLink(const Bot::Answer& answer)
     return link;
 }
 
-void Runner::Absorb(const Bot::Answer& answer, const View& view)
+void Runner::Absorb(const Bot::Answer& answer, const WorldView& view)
 {
     mCount.mTries += static_cast<s32>(answer.mTried.size());
     mCount.mAskMicros += answer.mWallUs;
@@ -146,7 +146,7 @@ void Runner::Absorb(const Bot::Answer& answer, const View& view)
 }
 
 // The answer to the question that is out, if there is one: false while there is none, or when it leaves nothing more to do this turn (the turn is in `turn`)
-bool Runner::TakeAnswer(const View& view, Turn& turn)
+bool Runner::TakeAnswer(const WorldView& view, Turn& turn)
 {
     turn = Turn::eAsking;
     if (mTicket != 0)
@@ -169,7 +169,7 @@ bool Runner::TakeAnswer(const View& view, Turn& turn)
     return mStandsFor == 0;
 }
 
-Turn Runner::Step(const View& view)
+Turn Runner::Step(const WorldView& view)
 {
     GiveWhatIsLearned(view);
     if (!ViewIsWhole(view) || mFault)
@@ -211,7 +211,7 @@ Turn Runner::Step(const View& view)
         }
     }
     const Action& action = *mOffers.All()[static_cast<std::size_t>(mPlan.mSteps[mAt])];
-    const Facts changes = Observable(action.Changes()); // (none: it changes a creature, which nothing here can show)
+    const Facts changes = Observable(action.ExpectedResult()); // (none: it changes a creature, which nothing here can show)
     // (what turns a creature away is planned for just that, which nothing here can show: that a piece of meat is about, or that he has none left, does not mean this one eats)
     if (action.TurnsAway() == 0 && !changes.empty() && view.AreTrue(changes))
     {
@@ -245,10 +245,10 @@ void Runner::SkipStep(const Action& action)
 
 // What an earlier step of the plan did to the game that the plan did not reckon (a Go that scared the birds off a portal): its needs are read now, and when one is
 // missing the search is made again from here
-void Runner::AskOrPlanAgain(const View& view, const Action& action)
+void Runner::AskOrPlanAgain(const WorldView& view, const Action& action)
 {
     GiveWhatIsLearned(view); // (what the step before taught of its ways may be over with it)
-    if (!view.AreTrue(Observable(action.Needs())))
+    if (!view.AreTrue(Observable(action.Preconditions())))
     {
         mAsk.Log("[core] " + action.Text() + " needs something the steps before it did not leave: planned again from here");
         mHavePlan = false;
@@ -258,14 +258,14 @@ void Runner::AskOrPlanAgain(const View& view, const Action& action)
 }
 
 // Ask the game for the action's line, if it can be asked and there is one
-void Runner::AskFor(const View& view, const Action& action)
+void Runner::AskFor(const WorldView& view, const Action& action)
 {
     if (!mAsk.CanAsk())
     {
         mCount.mCantAsk++;
         return;
     }
-    const std::size_t ways = action.Do(view).size();
+    const std::size_t ways = action.InputToPerform(view).size();
     if (ways == 0 || AskLineOf(view, action, 0).empty())
     {
         mAtCell = view.CellOf(Who::Abe());

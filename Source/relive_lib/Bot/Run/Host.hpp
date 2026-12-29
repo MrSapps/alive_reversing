@@ -28,7 +28,7 @@ struct AbeState;
 namespace BotCore {
 
 class Owner;
-class View;
+class WorldView;
 class GamePort;
 
 class Host final : public IBotDriver, public Bot::AskDesk
@@ -78,11 +78,11 @@ private:
     bool Saves() const { return mProfile.mEnding == Bot::Ending::eSaveAll; }
     void TakeTurn(BaseMap& map, bool betweenFrames);
     bool PlayPath(BaseMap& map);
-    void EnterPath(BaseMap& map, const View& view, const Route::Stop& stop);
+    void EnterPath(BaseMap& map, const WorldView& view, const Route::Stop& stop);
     void LeavePath(BaseMap& map);
     void PutBack();
     std::string Report(const Owner& owner) const;
-    bool IsOver(BaseMap& map, const View& view);
+    bool IsOver(BaseMap& map, const WorldView& view);
     void End(const std::string& why);
 
     Bot::Profile mProfile;

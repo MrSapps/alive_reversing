@@ -111,7 +111,7 @@ bool Planner::Can(const State& state, const Action& action)
     return state.HasAll(action.mPre) && (action.mSpend.mKey == 0 || state.Get(action.mSpend.mKey) >= action.mSpend.mValue);
 }
 
-void Planner::Do(State& state, const Action& action)
+void Planner::InputToPerform(State& state, const Action& action)
 {
     if (action.mSpend.mKey)
     {
@@ -414,7 +414,7 @@ static void Search(const State& start, const std::vector<Fact>& goal, const std:
             State next = nodes[idx].mState;
             if (counted)
             {
-                Planner::Do(next, actions[a]);
+                Planner::InputToPerform(next, actions[a]);
             }
             else
             {
@@ -458,7 +458,7 @@ static bool Works(State state, const std::vector<s32>& steps, const std::vector<
         {
             return false;
         }
-        Planner::Do(state, actions[step]);
+        Planner::InputToPerform(state, actions[step]);
     }
     return state.HasAll(goal);
 }
@@ -484,7 +484,7 @@ static void Improve(const State& start, const std::vector<Fact>& goal, const std
         State before = start;
         for (std::size_t k = 0; k < i; k++)
         {
-            Planner::Do(before, actions[plan.mSteps[k]]);
+            Planner::InputToPerform(before, actions[plan.mSteps[k]]);
         }
         std::vector<Fact> want = dear.mEffects;
         for (const Fact& p : dear.mPre)
@@ -549,7 +549,7 @@ static void FindAny(const State& start, const std::vector<Fact>& goal, const std
                 stop = i;
                 break;
             }
-            Planner::Do(at, actions[part.mSteps[i]]);
+            Planner::InputToPerform(at, actions[part.mSteps[i]]);
         }
         const auto take = [&](const Plan& from, std::size_t count)
         {
@@ -584,7 +584,7 @@ static void FindAny(const State& start, const std::vector<Fact>& goal, const std
                 state = before[j];
                 for (s32 step : refill.mSteps)
                 {
-                    Planner::Do(state, actions[step]);
+                    Planner::InputToPerform(state, actions[step]);
                 }
                 mended = true;
             }
@@ -626,7 +626,7 @@ static void FindAny(const State& start, const std::vector<Fact>& goal, const std
                     can = Planner::Can(then, actions[setup.mSteps[i]]);
                     if (can)
                     {
-                        Planner::Do(then, actions[setup.mSteps[i]]);
+                        Planner::InputToPerform(then, actions[setup.mSteps[i]]);
                     }
                 }
                 if (!can)
@@ -652,7 +652,7 @@ static void FindAny(const State& start, const std::vector<Fact>& goal, const std
                         stop2 = i;
                         break;
                     }
-                    Planner::Do(at2, actions[again.mSteps[i]]);
+                    Planner::InputToPerform(at2, actions[again.mSteps[i]]);
                 }
                 bool opens = stop2 == again.mSteps.size();
                 for (std::size_t j = stop2 + 1; !opens && j-- > 0 && refillStates < maxExpanded;)
@@ -711,7 +711,7 @@ static void OrderByKey(const State& start, Plan& plan, const std::vector<Action>
             if (a.mOrderKey > 0 && b.mOrderKey > 0 && b.mOrderKey < a.mOrderKey && Planner::Can(state, b))
             {
                 State after = state;
-                Planner::Do(after, b);
+                Planner::InputToPerform(after, b);
                 if (Planner::Can(after, a))
                 {
                     std::swap(plan.mSteps[i], plan.mSteps[i + 1]);
@@ -719,7 +719,7 @@ static void OrderByKey(const State& start, Plan& plan, const std::vector<Action>
                     break;
                 }
             }
-            Planner::Do(state, actions[static_cast<std::size_t>(plan.mSteps[i])]);
+            Planner::InputToPerform(state, actions[static_cast<std::size_t>(plan.mSteps[i])]);
         }
     }
 }

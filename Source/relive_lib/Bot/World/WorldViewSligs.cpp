@@ -1,8 +1,8 @@
-#include "View.hpp"
+#include "WorldView.hpp"
 #include "TalkFacts.hpp"
 #include "../Moves/SligBody.hpp"
 #include "../Moves/Ride.hpp"
-#include "ViewPlaces.hpp"
+#include "WorldViewPlaces.hpp"
 #include "World.hpp"
 #include "../../GameObjects/BaseAliveGameObject.hpp"
 #include "../../ObjectInit/SligInit.hpp"
@@ -48,7 +48,7 @@ static s32 ScreenOf(const Bot::NavGraph& map, const Bot::Entity& e, const Bot::S
 }
 
 // In(Abe, the screen of a Slig, or of a beast he can take over) as it is this turn: he stands in a cell of the screen it is on now
-bool View::OnTheSligsScreen(const Bot::World& world, const Bot::AbeState& abe, const Bot::NavGraph& map, const Fact& fact)
+bool WorldView::OnTheSligsScreen(const Bot::World& world, const Bot::AbeState& abe, const Bot::NavGraph& map, const Fact& fact)
 {
     Who who;
     Place place;
@@ -65,7 +65,7 @@ bool View::OnTheSligsScreen(const Bot::World& world, const Bot::AbeState& abe, c
 }
 
 // On which floor Abe stands: that of a cell (OnFloorOf; ComesUpOn: he may still be pulling himself up), or one under a lever's trap door (Through: a run carries him on to a ledge beside the floor right below it)
-bool View::LiveFloor(const Bot::World& world, const Bot::AbeState& abe, const Bot::NavGraph& map, const Fact& fact)
+bool WorldView::LiveFloor(const Bot::World& world, const Bot::AbeState& abe, const Bot::NavGraph& map, const Fact& fact)
 {
     if (KindOf(fact) == FactKind::eOnFloorOf && IdOf(fact) != 0)
     {
@@ -93,7 +93,7 @@ bool View::LiveFloor(const Bot::World& world, const Bot::AbeState& abe, const Bo
 }
 
 // The facts of a Slig, read from the world as it is (an Until step calls this each turn): the pad is its (Holds), it is gone (Dead), it stands in a cell
-bool View::LiveSlig(const Bot::World& world, const Bot::NavGraph& map, const Fact& fact)
+bool WorldView::LiveSlig(const Bot::World& world, const Bot::NavGraph& map, const Fact& fact)
 {
     switch (KindOf(fact))
     {
@@ -121,7 +121,7 @@ bool View::LiveSlig(const Bot::World& world, const Bot::NavGraph& map, const Fac
             // (a Slig the game has no object of is no Slig that knows of him: dead, or its screen is not loaded)
             for (std::size_t i = 0; i < world.mSligs.size(); i++)
             {
-                if (View::SligNumber(world.mSligs[i], i) == IdOf(fact))
+                if (WorldView::SligNumber(world.mSligs[i], i) == IdOf(fact))
                 {
                     return world.mSligs[i].mKnowsOfAbe == (fact.mValue == 0);
                 }
@@ -149,12 +149,12 @@ bool View::LiveSlig(const Bot::World& world, const Bot::NavGraph& map, const Fac
 // The number a Slig has in facts: its place in the path's data (the same in every run), else (a Slig a spawner made) its place in the list the game
 // keeps in order. Never a number made from the live object's Guid: that is drawn anew in every process and would decide ties between equal plans.
 static const u32 kSpawnedSligs = 0x2000000; // packing: the numbers of Sligs of no TLV start here (inside the 26 bits of an id)
-u32 View::SligNumber(const Bot::SligAt& slig, std::size_t index)
+u32 WorldView::SligNumber(const Bot::SligAt& slig, std::size_t index)
 {
     return slig.mId != 0 ? slig.mId : kSpawnedSligs + static_cast<u32>(index);
 }
 
-u32 View::SligNumberOf(u32 sligId) const
+u32 WorldView::SligNumberOf(u32 sligId) const
 {
     const auto found = mSligNumbers.find(sligId);
     return found == mSligNumbers.end() ? 0 : found->second;
@@ -165,7 +165,7 @@ u32 Sligger::StopperKey() const
     return NumberOfGuid(mGuid);
 }
 
-Guid View::SligObject(u32 id) const
+Guid WorldView::SligObject(u32 id) const
 {
     for (const Sligger& s : mSligs)
     {
@@ -178,7 +178,7 @@ Guid View::SligObject(u32 id) const
 }
 
 // Which Sligs come first on their screens in the game's list, and which the game's chant would take
-void View::NoteTakeOverOrder()
+void WorldView::NoteTakeOverOrder()
 {
     // (the game's own order: Abe::FindObjectToPossess takes the first of the object list that can be taken over, a Slig only on his screen and alive;
     // on any one screen that is the first of its Sligs in the list. The list is read now, as it is.)
@@ -233,7 +233,7 @@ static Cell StartsOn(const Bot::NavGraph& map, const Bot::Entity& slig)
     return cell >= 0 ? cell : CellNear(map, slig.mX1, slig.mY2, slig.mHalf); // (a spawner beyond the last cell of its floor: it comes on to it)
 }
 
-void View::NoteSligs(const Bot::World& world)
+void WorldView::NoteSligs(const Bot::World& world)
 {
     for (const Bot::Entity& e : world.mEntities)
     {
@@ -276,7 +276,7 @@ void View::NoteSligs(const Bot::World& world)
 }
 
 // The things of the path that are gone (a mine that went off: the world gives each as a switch of its own, NavFeature::mSwitch; a door that shut behind him for good)
-void View::NoteWhatIsGone(const Bot::World& world)
+void WorldView::NoteWhatIsGone(const Bot::World& world)
 {
     const std::vector<Bot::NavFeature>& things = mMap.Input().mFeatures;
     for (const Bot::NavEdge& edge : mMap.Edges())

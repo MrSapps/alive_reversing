@@ -1,5 +1,5 @@
-#include "View.hpp"
-#include "ViewPlaces.hpp"
+#include "WorldView.hpp"
+#include "WorldViewPlaces.hpp"
 #include "GameView.hpp"
 #include "World.hpp"
 #include <algorithm>
@@ -7,7 +7,7 @@
 // Where the lifts stand now, as the game has them: the platform of a lift is a floor only at the stop the lift is at. And what hangs on a switch.
 namespace BotCore {
 
-void View::NoteLifts(const Bot::World& world)
+void WorldView::NoteLifts(const Bot::World& world)
 {
     const std::vector<Bot::NavFeature>& things = mMap.Input().mFeatures;
     for (std::size_t i = 0; i < things.size(); i++)
@@ -24,7 +24,7 @@ static const u32 kRopeIds = 0x200000; // packing: the ropes' ids begin above eve
 
 // The rope of each lift that stands where he can get on: a ride on foot to each stop it is away from brings it there.
 // And a lever that sends a lift to a stop takes it back when its switch is turned again (the game's LiftMover): the shaft's other stops hang on it too
-void View::NoteRopes()
+void WorldView::NoteRopes()
 {
     const auto away = [this](s32 stop) { return std::find(mLiftsAway.begin(), mLiftsAway.end(), stop) != mLiftsAway.end(); };
     for (Lever& lever : mLevers)
@@ -77,7 +77,7 @@ void View::NoteRopes()
 static const s32 kSlideCells = 2; // the game: a running jump comes down in a slide of 50 (the map's measure, MapRunJumps.cpp)
 
 // The lift stop an edge needs its lift at (-1: none): the one it leads on to, or the one the slide after a running jump ends on
-s32 View::LiftStopOf(const Bot::NavEdge& edge) const
+s32 WorldView::LiftStopOf(const Bot::NavEdge& edge) const
 {
     const Bot::NavNode& to = mMap.Nodes()[static_cast<std::size_t>(edge.mTo)];
     if (to.mLiftStop >= 0 || edge.mKind != Bot::EdgeKind::eRunJump)
@@ -89,7 +89,7 @@ s32 View::LiftStopOf(const Bot::NavEdge& edge) const
 }
 
 // (from a cell of the same platform he is on it, and a ride ends on it. Down a shaft or over it is the other way round: only while the lift is away from the stop)
-bool View::LiftIsAway(const Bot::NavEdge& edge) const
+bool WorldView::LiftIsAway(const Bot::NavEdge& edge) const
 {
     if (edge.mShaft >= 0 && std::find(mLiftsAway.begin(), mLiftsAway.end(), edge.mShaft) == mLiftsAway.end())
     {
@@ -118,7 +118,7 @@ s32 FallsWhereHeRodeTo(const Bot::NavGraph& map, const std::vector<s32>& edges)
 
 // Two levers can move one thing: one turns its own switch, the other one that a timer hands on to it (the Rupture Farms' path 15: 14, and 12 by the timer). It is
 // told by its own then, which both change; by the other's he would not see what the first one did. (A door of two levers has a switch no lever turns: not this)
-void View::NoteOwnSwitches(const Bot::World& world)
+void WorldView::NoteOwnSwitches(const Bot::World& world)
 {
     const auto note = [this](const Guid& thing, s32 own) {
         if (own > 1 && std::any_of(mLevers.begin(), mLevers.end(), [own](const Lever& lever) { return lever.mSwitch == own; }))
@@ -214,7 +214,7 @@ void KeepToTheSideOfItsKennel(const Bot::World& world, const Bot::NavGraph& map,
     }
 }
 
-bool View::SetsALiftGoing(const Lever& lever) const
+bool WorldView::SetsALiftGoing(const Lever& lever) const
 {
     return std::any_of(mLiftsAway.begin(), mLiftsAway.end(), [this, &lever](s32 stop) {
         const u32 number = NumberOfGuid(mMap.Input().mFeatures[static_cast<std::size_t>(stop)].mGuid);
@@ -222,7 +222,7 @@ bool View::SetsALiftGoing(const Lever& lever) const
     });
 }
 
-s32 View::SendsTheLiftOf(const Lever& lever, Cell cell) const
+s32 WorldView::SendsTheLiftOf(const Lever& lever, Cell cell) const
 {
     const std::vector<Bot::NavFeature>& things = mMap.Input().mFeatures;
     const s32 on = cell < 0 ? -1 : mMap.Nodes()[static_cast<std::size_t>(cell)].mLiftStop;
@@ -246,7 +246,7 @@ static bool LiftsRest(const Bot::World& world, const Bot::NavGraph& map)
 }
 
 // The facts of Abe himself (His), read from the game now
-bool View::LiveOfHim(const Bot::World& world, const Bot::AbeState& abe, const Bot::NavGraph& map, const Fact& fact)
+bool WorldView::LiveOfHim(const Bot::World& world, const Bot::AbeState& abe, const Bot::NavGraph& map, const Fact& fact)
 {
     if (fact.mKey == HasRing().mKey)
     {

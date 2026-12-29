@@ -2,12 +2,12 @@
 
 namespace BotCore {
 
-Lines Bring::Do(const View&) const
+Lines Bring::InputToPerform(const WorldView&) const
 {
     return {{Step::Say(Speak::eHello), Step::Until(Answered(mMud)), Step::SayTo(Speak::eFollowMe, mMud), Step::Until(ComesBy(mMud, mLever)), Step::Say(Speak::eWait), Step::Until(WaitsBy(mMud, mLever))}};
 }
 
-void Bring::Find(const View& view, Offers& offers)
+void Bring::Find(const WorldView& view, PossibleActions& offers)
 {
     for (const Mudokon& mud : view.Mudokons())
     {

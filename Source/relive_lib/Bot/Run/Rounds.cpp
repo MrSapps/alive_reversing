@@ -31,7 +31,7 @@ bool Rounds::Lasts(const Fact& fact)
     }
 }
 
-u64 Rounds::KeyOf(const View& view, const Facts& goal, const std::string& plan)
+u64 Rounds::KeyOf(const WorldView& view, const Facts& goal, const std::string& plan)
 {
     u64 lasting = 0; // (a sum: the order the facts are kept in is no part of it)
     for (const Fact& fact : view.Now().Facts())

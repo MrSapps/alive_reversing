@@ -5,7 +5,7 @@ namespace BotCore {
 static const s32 kForGood = 10; // search: times dearer when it does not come again
 static const s32 kWide = 3;     // search: cells a mine may take up to each side
 
-Facts StepOnMine::Changes() const
+Facts StepOnMine::ExpectedResult() const
 {
     Facts changes = {Dead(mMine.mId), Changed(NumberOfGuid(mMine.mGuid))};
     const Facts spent = Spent();
@@ -19,7 +19,7 @@ s32 StepOnMine::Cost(const Bot::NavGraph&) const
 }
 
 // The nearest cell to each side of it that it does not lie in
-std::vector<Cell> StepOnMine::Beside(const View& view, const FloorMine& mine)
+std::vector<Cell> StepOnMine::Beside(const WorldView& view, const FloorMine& mine)
 {
     std::vector<Cell> cells;
     const std::vector<Bot::NavNode>& nodes = view.Map().Nodes();
@@ -36,7 +36,7 @@ std::vector<Cell> StepOnMine::Beside(const View& view, const FloorMine& mine)
     return cells;
 }
 
-Lines StepOnMine::Do(const View& view) const
+Lines StepOnMine::InputToPerform(const WorldView& view) const
 {
     Lines lines;
     for (const GlukkonWays::Way& way : GlukkonWays(view, mGlukkon.mId, view.CellOf(WhoDoes())).Nearest(Beside(view, mMine), 2))
@@ -51,7 +51,7 @@ Lines StepOnMine::Do(const View& view) const
     return lines;
 }
 
-void StepOnMine::Find(const View& view, Offers& offers)
+void StepOnMine::Find(const WorldView& view, PossibleActions& offers)
 {
     for (const Glukkon& glukkon : view.Glukkons().mAll)
     {

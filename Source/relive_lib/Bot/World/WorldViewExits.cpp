@@ -1,5 +1,5 @@
 #include "../Moves/PortalWay.hpp"
-#include "ViewPlaces.hpp"
+#include "WorldViewPlaces.hpp"
 #include <algorithm>
 
 // Where a way out of the path is taken from, and the doors, gates and wells inside it that their switches keep shut
@@ -52,7 +52,7 @@ std::vector<Cell> CellsOfAnExit(const Bot::NavGraph& map, std::size_t index)
 }
 
 // A well that leads there only with its switch the other way
-bool View::GoesElsewhereNow(const Bot::NavEdge& edge) const
+bool WorldView::GoesElsewhereNow(const Bot::NavEdge& edge) const
 {
     s32 switchId = 0;
     s32 value = 0;
@@ -60,7 +60,7 @@ bool View::GoesElsewhereNow(const Bot::NavEdge& edge) const
 }
 
 // A door inside the path that its switch keeps shut: it kills nobody, so no try names it; the map does. (A mine in its cell is what bars that way, not the door: ThingsBefore)
-bool View::DoorIsShut(const Bot::NavEdge& edge) const
+bool WorldView::DoorIsShut(const Bot::NavEdge& edge) const
 {
     s32 switchId = 0;
     s32 value = 0;
@@ -68,7 +68,7 @@ bool View::DoorIsShut(const Bot::NavEdge& edge) const
 }
 
 // A bird portal that a switch makes (a hand stone's: Path_BirdPortal::mCreatePortalSwitchId) and has not made yet: no chant opens it, so no try names it
-bool View::PortalIsNotThere(const Bot::NavEdge& edge) const
+bool WorldView::PortalIsNotThere(const Bot::NavEdge& edge) const
 {
     // (its own switch: what else the edge waits for, a mine in the cell it lets him out at, says nothing of the portal. Oddysee's have none)
     const s32 makes = edge.mKind == Bot::EdgeKind::ePortal && edge.mFeature >= 0 ? mMap.Input().mFeatures[static_cast<std::size_t>(edge.mFeature)].mSwitch : 0;
@@ -76,7 +76,7 @@ bool View::PortalIsNotThere(const Bot::NavEdge& edge) const
 }
 
 // On the floor he goes along, or in the way of the jump: it stands from the floor up, so nobody jumps over it
-s32 View::WallThatIsOn(const Bot::NavEdge& edge) const
+s32 WorldView::WallThatIsOn(const Bot::NavEdge& edge) const
 {
     const Bot::NavNode& from = mMap.Nodes()[static_cast<std::size_t>(edge.mFrom)];
     const Bot::NavNode& to = mMap.Nodes()[static_cast<std::size_t>(edge.mTo)];
@@ -97,7 +97,7 @@ s32 View::WallThatIsOn(const Bot::NavEdge& edge) const
 }
 
 // A door on the map's way there, from where he is, takes away what he has to throw (the game: Abe's Motion_114_DoorEnter)
-bool View::LosesThrowables(Place place) const
+bool WorldView::LosesThrowables(Place place) const
 {
     const std::vector<Bot::NavFeature>& things = mMap.Input().mFeatures;
     const auto takes = [](const Bot::NavFeature& door) { return door.mTakesThrowables; };
@@ -116,7 +116,7 @@ bool View::LosesThrowables(Place place) const
 
 // A solid barrier (a slam door) that its switch keeps shut: like the door it kills nobody, he only walks into it, so no try names it; the map does
 // (trapDoors: a trap door that is not as the way needs it, open or shut, too)
-bool View::GateIsShut(const Bot::NavEdge& edge, bool trapDoors) const
+bool WorldView::GateIsShut(const Bot::NavEdge& edge, bool trapDoors) const
 {
     s32 switchId = 0;
     s32 value = 0;

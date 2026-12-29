@@ -22,7 +22,7 @@ std::size_t Go::GaitsPerWay() const
 }
 
 // Where he is no more once he is in this place
-Facts Go::Leaves(const View& view) const
+Facts Go::Leaves(const WorldView& view) const
 {
     Facts left;
     for (const Place& place : view.PlacesApartFrom(mPlace))
@@ -35,7 +35,7 @@ Facts Go::Leaves(const View& view) const
 }
 
 // A word reaches the whole screen: he says it from another floor than the Mudokon's only when no cell of its own has a way
-static void KeepToItsFloor(const View& view, u32 mudId, std::vector<std::pair<s32, Cell>>& ways)
+static void KeepToItsFloor(const WorldView& view, u32 mudId, std::vector<std::pair<s32, Cell>>& ways)
 {
     const auto mud = std::find_if(view.Mudokons().begin(), view.Mudokons().end(), [mudId](const Mudokon& m) { return m.mId == mudId; });
     if (mud == view.Mudokons().end() || mud->mCell < 0)
@@ -53,7 +53,7 @@ static void KeepToItsFloor(const View& view, u32 mudId, std::vector<std::pair<s3
 // To throw at a thing: from another floor than its own, where the blast is, before that one, and from its own screen before the ones beside it; a floor behind
 // a mine after every one that is free. For what eats its own screen is not first: meat draws it to where it lies, and the nearest cell by the way is the
 // farthest from it
-static void OrderToThrow(const View& view, u32 targetId, std::vector<std::pair<s32, Cell>>& ways)
+static void OrderToThrow(const WorldView& view, u32 targetId, std::vector<std::pair<s32, Cell>>& ways)
 {
     const auto target = std::find_if(view.Targets().begin(), view.Targets().end(), [targetId](const Target& t) { return t.mId == targetId; });
     if (target == view.Targets().end())
@@ -65,20 +65,20 @@ static void OrderToThrow(const View& view, u32 targetId, std::vector<std::pair<s
     const auto key = [&map, target, its](const std::pair<s32, Cell>& way) {
         const Bot::NavNode& node = map.Nodes()[static_cast<std::size_t>(way.second)];
         const bool itsFloor = its >= 0 && node.mLine == map.Nodes()[static_cast<std::size_t>(its)].mLine;
-        return std::make_tuple(View::GoesThroughAThing(way.first), itsFloor, !target->mEats && map.CameraOf(node.mX, node.mY) != map.CameraOf(target->mX, target->mY));
+        return std::make_tuple(WorldView::GoesThroughAThing(way.first), itsFloor, !target->mEats && map.CameraOf(node.mX, node.mY) != map.CameraOf(target->mX, target->mY));
     };
     std::stable_sort(ways.begin(), ways.end(), [&key](const std::pair<s32, Cell>& a, const std::pair<s32, Cell>& b) { return key(a) < key(b); });
 }
 
 // Out of a path on the beast where there is a way for it, however much shorter it is on foot: what comes after may be only for the beast, and from there it can not be fetched
-static void TakeTheBeastAlong(const View& view, std::vector<std::pair<s32, Cell>>& ways)
+static void TakeTheBeastAlong(const WorldView& view, std::vector<std::pair<s32, Cell>>& ways)
 {
     const std::vector<Bot::NavNode>& nodes = view.Map().Nodes();
-    std::stable_partition(ways.begin(), ways.end(), [&nodes](const std::pair<s32, Cell>& way) { return nodes[static_cast<std::size_t>(way.second)].mRide && !View::GoesThroughAThing(way.first); });
+    std::stable_partition(ways.begin(), ways.end(), [&nodes](const std::pair<s32, Cell>& way) { return nodes[static_cast<std::size_t>(way.second)].mRide && !WorldView::GoesThroughAThing(way.first); });
 }
 
 // What each kind of place has its cells in another order for than the nearest first
-void Go::OrderByTheKind(const View& view, std::vector<std::pair<s32, Cell>>& ways) const
+void Go::OrderByTheKind(const WorldView& view, std::vector<std::pair<s32, Cell>>& ways) const
 {
     if (mPlace.mKind == PlaceKind::eExit)
     {
@@ -94,7 +94,7 @@ void Go::OrderByTheKind(const View& view, std::vector<std::pair<s32, Cell>>& way
     }
 }
 
-std::vector<std::pair<s32, Cell>> Go::WaysFrom(const View& view) const
+std::vector<std::pair<s32, Cell>> Go::WaysFrom(const WorldView& view) const
 {
     const Cell from = view.CellOf(mWho);
     std::vector<std::pair<s32, Cell>> ways;
@@ -102,7 +102,7 @@ std::vector<std::pair<s32, Cell>> Go::WaysFrom(const View& view) const
     {
         const bool slig = mWho.mKind == Who::Kind::eSlig;
         const s32 frames = cell == from ? 0 : slig && view.SligsWay(from, cell).empty() ? -1 : view.WalkFrames(from, cell);
-        if (frames >= 0 && !(View::GoesThroughAThing(frames) && OpenPortal::HasToBeFirst(view, view.WayEdges(from, cell))))
+        if (frames >= 0 && !(WorldView::GoesThroughAThing(frames) && OpenPortal::HasToBeFirst(view, view.WayEdges(from, cell))))
         {
             ways.push_back({frames, cell});
         }
@@ -151,7 +151,7 @@ std::vector<std::pair<s32, Cell>> Go::WaysFrom(const View& view) const
     return chosen;
 }
 
-Cell Go::EndCell(const View& view, std::size_t variant) const
+Cell Go::EndCell(const WorldView& view, std::size_t variant) const
 {
     const std::vector<std::pair<s32, Cell>> ways = WaysFrom(view);
     const std::size_t way = variant / GaitsPerWay();
@@ -161,7 +161,7 @@ Cell Go::EndCell(const View& view, std::size_t variant) const
 static const s32 kStepsToGetOff = 12; // search: turns of the map's way the beast may walk before he gets off it
 
 // On foot from where he rides, by the nearest cell he can get off in: where he came in to the path there may be none (empty: there is none near)
-static std::vector<s32> OffAndOnFoot(const View& view, Cell from, Cell to)
+static std::vector<s32> OffAndOnFoot(const WorldView& view, Cell from, Cell to)
 {
     const std::vector<Bot::NavEdge>& edges = view.Map().Edges();
     std::vector<s32> best;
@@ -182,7 +182,7 @@ static std::vector<s32> OffAndOnFoot(const View& view, Cell from, Cell to)
 }
 
 // A sneak and a roll are his own: by those the way is on foot where there is one (off the beast first, unless he stays on it), and the ridden way else
-static std::vector<s32> WayBy(const View& view, Cell from, Cell to, Bot::Gait gait, bool staysOn)
+static std::vector<s32> WayBy(const WorldView& view, Cell from, Cell to, Bot::Gait gait, bool staysOn)
 {
     const bool own = !staysOn && (gait == Bot::Gait::eSneak || gait == Bot::Gait::eRoll);
     std::vector<s32> onFoot = own ? view.WayEdges(from, to, false, true) : std::vector<s32>();
@@ -190,7 +190,7 @@ static std::vector<s32> WayBy(const View& view, Cell from, Cell to, Bot::Gait ga
     return onFoot.empty() ? view.WayEdges(from, to, gait == Bot::Gait::eRun) : onFoot;
 }
 
-Lines Go::Do(const View& view) const
+Lines Go::InputToPerform(const WorldView& view) const
 {
     const Cell from = view.CellOf(mWho);
     const std::vector<std::pair<s32, Cell>> ways = WaysFrom(view);
@@ -221,9 +221,9 @@ std::string Go::Text() const
     return std::string(mWho.mKind == Who::Kind::eSlig ? "Slig goes to place " : "Go to place ") + std::to_string(static_cast<s32>(mPlace.mKind)) + "#" + std::to_string(mPlace.mId) + (mPortal != 0 ? " by portal#" + std::to_string(mPortal) + " opened first" : "");
 }
 
-void Go::Find(const View& view, Offers& offers)
+void Go::Find(const WorldView& view, PossibleActions& offers)
 {
-    Offers portals;
+    PossibleActions portals;
     OpenPortal::Find(view, portals);
     const bool anyPortal = !portals.All().empty(); // (else no way needs one)
     const Cell here = view.CellOf(Who::Abe());

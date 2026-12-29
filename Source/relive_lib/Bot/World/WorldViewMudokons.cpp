@@ -1,5 +1,5 @@
-#include "View.hpp"
-#include "ViewPlaces.hpp"
+#include "WorldView.hpp"
+#include "WorldViewPlaces.hpp"
 #include "World.hpp"
 #include "GameSide.hpp"
 #include <algorithm>
@@ -34,7 +34,7 @@ static bool StandsByLever(const Bot::World& world, const Bot::Entity& mud, u32 l
     return lever && lever->mHalf == mud.mHalf && std::abs(mud.mLiveX - lever->CentreX()) <= reach && std::abs(mud.mLiveY - lever->mY2) <= reach;
 }
 
-bool View::LiveMudokon(const Bot::World& world, const Bot::NavGraph& map, const Fact& fact)
+bool WorldView::LiveMudokon(const Bot::World& world, const Bot::NavGraph& map, const Fact& fact)
 {
     if (fact.mKey == NobodyListens().mKey)
     {
@@ -80,7 +80,7 @@ bool View::LiveMudokon(const Bot::World& world, const Bot::NavGraph& map, const 
     }
 }
 
-void View::NoteMudokon(const Bot::World& world, const Bot::NavGraph& map, const Bot::Entity& e)
+void WorldView::NoteMudokon(const Bot::World& world, const Bot::NavGraph& map, const Bot::Entity& e)
 {
     Mudokon mud;
     mud.mId = e.mId;
@@ -213,7 +213,7 @@ static void NoteKindAndStands(const Bot::World& world, const Bot::NavGraph& map,
     }
 }
 
-void View::NoteLever(const Bot::World& world, const Bot::NavGraph& map, const Bot::Entity& e)
+void WorldView::NoteLever(const Bot::World& world, const Bot::NavGraph& map, const Bot::Entity& e)
 {
     Lever lever;
     lever.mId = e.mId;
@@ -249,7 +249,7 @@ void View::NoteLever(const Bot::World& world, const Bot::NavGraph& map, const Bo
 }
 
 // (the fact has the Mudokon in its key and the portal as its value: a Mudokon by two portals at once is by the first of them here, which it can not say)
-void View::NoteWhoIsByAPortal(const Bot::World& world)
+void WorldView::NoteWhoIsByAPortal(const Bot::World& world)
 {
     for (const Mudokon& mud : mMuds)
     {

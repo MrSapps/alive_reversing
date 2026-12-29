@@ -20,7 +20,7 @@ TEST(BotCoreWarnedShot, TheDeadAreNotAlive)
         mud.mLiveY = 160;
         mud.mAct = dead ? MudDoing::eDead : MudDoing::eOther;
         world.mEntities.push_back(mud);
-        const BotCore::View view(world, AbeState(), map);
+        const BotCore::WorldView view(world, AbeState(), map);
         ASSERT_EQ(view.Mudokons().size(), 1u);
         EXPECT_EQ(view.Mudokons()[0].mAlive, !dead);
     }
@@ -34,7 +34,7 @@ TEST(BotCoreWarnedShot, TheKeyIsHeldWhileThoseInTheWayAreDown)
     in.mLines.push_back(Line(250, 160, 610, 160, 0));
     NavGraph map;
     map.Build(in);
-    BotCore::View view(map);
+    BotCore::WorldView view(map);
     BotCore::Sligger held;
     held.mId = 2000;
     held.mAlive = held.mHeld = held.mAwake = true;
@@ -49,7 +49,7 @@ TEST(BotCoreWarnedShot, TheKeyIsHeldWhileThoseInTheWayAreDown)
     view.NoteDrops();
     view.SetTrue(BotCore::At(BotCore::Who::Slig(2000), held.mCell));
     view.Refresh();
-    const BotCore::Lines lines = BotCore::Shoot(2000, 1005, 0).Do(view);
+    const BotCore::Lines lines = BotCore::Shoot(2000, 1005, 0).InputToPerform(view);
     ASSERT_EQ(lines.size(), 3u);
     const auto holds = [](const BotCore::Line& line) { return std::find_if(line.begin(), line.end(), [](const BotCore::Step& step) { return step.mKind == BotCore::Step::Kind::eHoldUntil; }); };
     EXPECT_EQ(holds(lines[0]), lines[0].end()); // (first the one shot, as before, then the one without a word)

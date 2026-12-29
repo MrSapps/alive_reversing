@@ -8,7 +8,7 @@ namespace BotCore {
 class NakedButton final
 {
 public:
-    static void Find(const View& view, Offers& offers);
+    static void Find(const WorldView& view, PossibleActions& offers);
 };
 
 } // namespace BotCore

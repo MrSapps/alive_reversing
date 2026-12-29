@@ -5,7 +5,7 @@ namespace BotCore {
 
 static const s32 kFilm = 3000; // search: turns a boss's film may take until he is dead
 
-Facts TakeGlukkon::Keeps(const View&) const
+Facts TakeGlukkon::Keeps(const WorldView&) const
 {
     Facts keeps;
     std::transform(mOthers.begin(), mOthers.end(), std::back_inserter(keeps), [](u32 other) { return Fact{Holds(other).mKey, 0}; });
@@ -13,13 +13,13 @@ Facts TakeGlukkon::Keeps(const View&) const
 }
 
 // (called, it is there only a while after its switch: a chant begun before that would take a Slig)
-Lines TakeGlukkon::Do(const View&) const
+Lines TakeGlukkon::InputToPerform(const WorldView&) const
 {
     const Step chant = Step::HoldUntil(Bot::Btn::eChant, Holds(mGlukkon.mId));
     return mGlukkon.mSeen ? Lines{{chant}} : Lines{{Step::Until(SligOnFloorOf(mGlukkon.mId, mGlukkon.mCell)), chant}};
 }
 
-void TakeGlukkon::Find(const View& view, Offers& offers)
+void TakeGlukkon::Find(const WorldView& view, PossibleActions& offers)
 {
     const std::vector<Glukkon>& all = view.Glukkons().mAll;
     for (const Glukkon& glukkon : all)
@@ -36,15 +36,15 @@ void TakeGlukkon::Find(const View& view, Offers& offers)
     }
 }
 
-Facts LeaveGlukkon::Needs() const
+Facts LeaveGlukkon::Preconditions() const
 {
-    Facts needs = GlukkonErrand::Needs();
+    Facts needs = GlukkonErrand::Preconditions();
     needs.insert(needs.end(), mGlukkon.mFilm > 1 ? 1 : 0, SwitchIs(mGlukkon.mFilm, 1));
     return needs;
 }
 
 // (it is dead some 40 frames before the pad is Abe's)
-Lines LeaveGlukkon::Do(const View&) const
+Lines LeaveGlukkon::InputToPerform(const WorldView&) const
 {
     if (mGlukkon.mFilm > 1)
     {
@@ -53,7 +53,7 @@ Lines LeaveGlukkon::Do(const View&) const
     return {{Step::HoldUntil(Bot::Btn::eChant, Fact{Holds(mGlukkon.mId).mKey, 0}), Step::Until(HoldsNobody())}};
 }
 
-void LeaveGlukkon::Find(const View& view, Offers& offers)
+void LeaveGlukkon::Find(const WorldView& view, PossibleActions& offers)
 {
     for (const Glukkon& glukkon : view.Glukkons().mAll)
     {

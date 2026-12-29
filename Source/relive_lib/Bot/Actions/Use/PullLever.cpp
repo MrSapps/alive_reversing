@@ -5,7 +5,7 @@
 
 namespace BotCore {
 
-Facts PullLever::Changes() const
+Facts PullLever::ExpectedResult() const
 {
     Facts changes = mLever.mHidesHim ? Facts{CanVanish()} : Facts();
     if (mLever.mBroken)
@@ -31,7 +31,7 @@ Facts PullLever::Changes() const
     }
     std::transform(mLever.mLetsOut.begin(), mLever.mLetsOut.end(), std::back_inserter(changes), [](u32 hunter) { return Changed(hunter); });
     std::transform(mLever.mShutsIn.begin(), mLever.mShutsIn.end(), std::back_inserter(changes), [](u32 hunter) { return Changed(hunter); }); // (as the gate shuts, not later)
-    const Facts blown = mBlast ? RingBlast(0, mSetsGoing).Changes() : Facts();
+    const Facts blown = mBlast ? RingBlast(0, mSetsGoing).ExpectedResult() : Facts();
     changes.insert(changes.end(), blown.begin(), blown.end());
     return changes;
 }
@@ -46,7 +46,7 @@ Facts PullLever::ComesLater() const
 static const s32 kKennelAtMost = 1500; // search: turns a kennel may take to let out all it has
 
 // It lets Slogs out at the Slig that pulls it, one after the other: it fires at where they come from until no more come
-Line PullLever::ThenFire(Line pull, const View& view) const
+Line PullLever::ThenFire(Line pull, const WorldView& view) const
 {
     const Cell here = view.CellOf(mWho);
     pull.push_back(Step::Face(here >= 0 && mLever.mKennelX < view.Map().Nodes()[static_cast<std::size_t>(here)].mX));
@@ -58,10 +58,10 @@ Line PullLever::ThenFire(Line pull, const View& view) const
 static const s32 kWaitsForThem = 20; // search: how long after the switch he chants, each a way of its own
 static const s32 kWaitStep = 16;         // search: turns between those
 
-Lines PullLever::ThenBlast(const Line& pull, const View& view) const
+Lines PullLever::ThenBlast(const Line& pull, const WorldView& view) const
 {
     Lines lines;
-    const Line blast = RingBlast(0, mSetsGoing).Do(view)[0];
+    const Line blast = RingBlast(0, mSetsGoing).InputToPerform(view)[0];
     for (s32 i = 0; i < kWaitsForThem; i++)
     {
         lines.push_back(pull);
@@ -72,7 +72,7 @@ Lines PullLever::ThenBlast(const Line& pull, const View& view) const
 }
 
 // The pull opens the trap door he stands on or hangs over: it has done its work when he stands on the floor under it, and what is asked next is asked from there
-bool PullLever::DropsHim(const View& view) const
+bool PullLever::DropsHim(const WorldView& view) const
 {
     const Cell here = view.CellOf(mWho);
     const s32 at = here < 0 ? -1 : view.Map().Nodes()[static_cast<std::size_t>(here)].mTrapDoor;
@@ -85,7 +85,7 @@ bool PullLever::DropsHim(const View& view) const
 }
 
 // Face it from where he stands (the side the game lets him pull from), press the action key, and the switch has the value the lever sets
-Lines PullLever::Do(const View& view) const
+Lines PullLever::InputToPerform(const WorldView& view) const
 {
     Lines lines = Pull(view);
     // (a bell rung for the beast: it has done its work when the beast is there)
@@ -120,7 +120,7 @@ Lines PullLever::Do(const View& view) const
     return mBlast && !lines.empty() ? ThenBlast(lines[0], view) : lines;
 }
 
-Lines PullLever::Pull(const View& view) const
+Lines PullLever::Pull(const WorldView& view) const
 {
     const Fact pulled = SwitchIs(mLever.mSwitch, mLever.mValueAfterPull);
     const Cell here = view.CellOf(mWho);
@@ -183,7 +183,7 @@ Lines PullLever::ReadStone(const Fact& pulled, Cell here)
 // A hello face to face, its code said back, and it has done its part: the ring is his, its lever is pulled, or it has brought its lift and is gone.
 // One that asks for nothing does it as he comes. While it says its code he need not stand where he said hello: the other ways go to another cell of
 // its place on his floor meanwhile, at a run or by a roll (under what flies over the floor), and say the code back from there
-Lines PullLever::Sing(const View& view, Cell here, bool faceLeft) const
+Lines PullLever::Sing(const WorldView& view, Cell here, bool faceLeft) const
 {
     const Fact done = mLever.mGivesRing ? HasRing() : mLever.mSwitch > 1 ? SwitchIs(mLever.mSwitch, mLever.mValueAfterPull) : Talk(mLever.mId, Talking::eGone);
     if (mLever.mNotes.empty())
@@ -244,7 +244,7 @@ std::string PullLever::Text() const
     return kNames[static_cast<std::size_t>(mLever.mKind)] + std::to_string(mLever.mId) + (mBlast ? " and blow up what goes" : mLeaves ? " and be off" : "");
 }
 
-void PullLever::Find(const View& view, Offers& offers)
+void PullLever::Find(const WorldView& view, PossibleActions& offers)
 {
     for (const Lever& lever : view.Levers())
     {

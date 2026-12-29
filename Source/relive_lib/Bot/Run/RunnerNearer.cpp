@@ -52,7 +52,7 @@ void Runner::NoteAlike(const Bot::Answer& answer)
 
 // He is hit within a step or two of where he comes in: the cells of that floor from there on, short of the nearest spot he was hit in (a run into the screen
 // ends a cell or two further than the first)
-static std::vector<Cell> CellsWhereHeComesIn(const View& view, Cell first, const std::vector<Bot::Answer::Stop>& hits)
+static std::vector<Cell> CellsWhereHeComesIn(const WorldView& view, Cell first, const std::vector<Bot::Answer::Stop>& hits)
 {
     const std::vector<Bot::NavNode>& nodes = view.Map().Nodes();
     const Bot::NavNode& in = nodes[static_cast<std::size_t>(first)];
@@ -76,7 +76,7 @@ static std::vector<Cell> CellsWhereHeComesIn(const View& view, Cell first, const
 
 // The cells of the action's nearest way from where he (or the Slig that goes) stands, that one first (none: it is no way, or it ends where he waits:
 // such a stop, which is not cut in two again, or what comes after him is meant to)
-std::vector<Cell> Runner::WayOf(const Action& action, const View& view)
+std::vector<Cell> Runner::WayOf(const Action& action, const WorldView& view)
 {
     const Cell from = view.CellOf(action.WhoDoes());
     const Cell to = action.EndCell(view, 0);
@@ -93,7 +93,7 @@ std::vector<Cell> Runner::WayOf(const Action& action, const View& view)
 }
 
 // How far along the way the farthest try came (a gait that is heard may end before the thing that matters)
-std::size_t Runner::FarthestHit(const View& view, const std::vector<Cell>& way, const std::vector<Bot::Answer::Stop>& hits)
+std::size_t Runner::FarthestHit(const WorldView& view, const std::vector<Cell>& way, const std::vector<Bot::Answer::Stop>& hits)
 {
     std::size_t hit = 0;
     for (const Bot::Answer::Stop& stop : hits)
@@ -126,7 +126,7 @@ bool Runner::NoStopIsOfUse(const Action& action, const std::vector<Cell>& way, s
 }
 
 // From now on the action needs him to stand in one of the cells first (in the place of an older stop of it, which he has passed)
-void Runner::NeedStop(const Action& action, const View& view, const Bot::Answer& answer, const std::vector<Cell>& cells, const std::string& why)
+void Runner::NeedStop(const Action& action, const WorldView& view, const Bot::Answer& answer, const std::vector<Cell>& cells, const std::string& why)
 {
     mNevers.erase(std::remove_if(mNevers.begin(), mNevers.end(), [&action](const Never& never) { return never.mNearer >= 0 && never.mAction == action.Text(); }), mNevers.end());
     Never need = MakeNever(action, answer);
@@ -148,7 +148,7 @@ void Runner::NeedStop(const Action& action, const View& view, const Bot::Answer&
 }
 
 // The clock begins as he comes: the cells of the way that are on the screen he was hit on, short of that spot
-bool Runner::ComeNearer(const Action& action, const View& view, const Bot::Answer& answer)
+bool Runner::ComeNearer(const Action& action, const WorldView& view, const Bot::Answer& answer)
 {
     const std::vector<Cell> way = WayOf(action, view);
     if (way.empty() || !mAlike || mAlikeHits.empty() || AnotherScaresTheDoves(action))
@@ -196,7 +196,7 @@ static const std::size_t kLedgesFirst = 2;  // search: the ledges to hang from t
 static const std::size_t kShadowsFirst = 2; // search: the shadows tried before the plain cells
 
 // The shadows on the way as far as a little past the farthest try, the farthest first: of each the cell in its middle. Whether he is seen there the game says
-static std::vector<Cell> ShadowsOnTheWay(const View& view, const std::vector<Cell>& way, std::size_t hit)
+static std::vector<Cell> ShadowsOnTheWay(const WorldView& view, const std::vector<Cell>& way, std::size_t hit)
 {
     std::vector<std::pair<std::size_t, Cell>> found; // how far along the way, the cell
     for (const Bot::NavFeature& zone : view.Map().Input().mFeatures)
@@ -223,7 +223,7 @@ static std::vector<Cell> ShadowsOnTheWay(const View& view, const std::vector<Cel
 }
 
 // Where the portals and wells of the way that the farthest try had behind it let him out, the farthest first: what was after him does not come through
-static std::vector<Cell> LandingsOnTheWay(const View& view, const std::vector<Cell>& way, std::size_t hit)
+static std::vector<Cell> LandingsOnTheWay(const WorldView& view, const std::vector<Cell>& way, std::size_t hit)
 {
     std::vector<Cell> cells;
     const std::vector<s32> edges = view.WayEdges(way.front(), way.back());
@@ -239,7 +239,7 @@ static std::vector<Cell> LandingsOnTheWay(const View& view, const std::vector<Ce
 }
 
 // No start gets past: where a portal on the way let him out first, then the shadows on it, then the ledges to hang from, then the cells short of where the farthest try ended, the farthest first
-bool Runner::StopOnTheWay(const Action& action, const View& view, const Bot::Answer& answer)
+bool Runner::StopOnTheWay(const Action& action, const WorldView& view, const Bot::Answer& answer)
 {
     const std::vector<Cell> way = WayOf(action, view);
     if (way.empty() || mHits.empty() || mStopsMade[action.Text()] >= kStopsOnAWay || AnotherScaresTheDoves(action))

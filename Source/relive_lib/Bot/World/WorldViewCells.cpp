@@ -1,5 +1,5 @@
-#include "View.hpp"
-#include "ViewPlaces.hpp"
+#include "WorldView.hpp"
+#include "WorldViewPlaces.hpp"
 #include "NavGraph.hpp"
 #include <algorithm>
 #include <cstdlib>
@@ -123,7 +123,7 @@ std::vector<Cell> OffCellsOnASide(const Bot::NavGraph& map, const Portal& portal
     return cells;
 }
 
-std::vector<Cell> View::CellsOf(Place place) const
+std::vector<Cell> WorldView::CellsOf(Place place) const
 {
     std::vector<Cell> cells = place.mKind == PlaceKind::eMount ? mBeast.Stands() : CellsOfAll(place);
     for (const auto& bar : mBarred)
@@ -136,7 +136,7 @@ std::vector<Cell> View::CellsOf(Place place) const
     return cells;
 }
 
-void View::SetBars(const std::vector<std::pair<Place, Cell>>& bars) const
+void WorldView::SetBars(const std::vector<std::pair<Place, Cell>>& bars) const
 {
     std::vector<std::pair<Place, Cell>> changed = mBarred; // (a cell that is free again is in its place again)
     changed.insert(changed.end(), bars.begin(), bars.end());
@@ -149,7 +149,7 @@ void View::SetBars(const std::vector<std::pair<Place, Cell>>& bars) const
     }
 }
 
-void View::SetNearer(const std::vector<std::vector<Cell>>& cells) const
+void WorldView::SetNearer(const std::vector<std::vector<Cell>>& cells) const
 {
     mNearer = cells;
     mPlaces.erase(std::remove_if(mPlaces.begin(), mPlaces.end(), [](const Place& p) { return p.mKind == PlaceKind::eNearer; }), mPlaces.end());
@@ -163,7 +163,7 @@ void View::SetNearer(const std::vector<std::vector<Cell>>& cells) const
     }
 }
 
-std::vector<Cell> View::BarredIn(Place place) const
+std::vector<Cell> WorldView::BarredIn(Place place) const
 {
     std::vector<Cell> cells;
     for (const auto& bar : mBarred)
@@ -177,7 +177,7 @@ std::vector<Cell> View::BarredIn(Place place) const
 }
 
 // On which stretch of floor each Mudokon is, and the drops that bring one of them nearer to a portal
-void View::NoteDrops()
+void WorldView::NoteDrops()
 {
     mStretches = Drops::Stretches(mMap);
     mFloors = Drops::Stretches(mMap, true);
@@ -206,14 +206,14 @@ void View::NoteDrops()
     mDrops = Drops::OnTheWay(Drops::Find(mMap), from, to);
 }
 
-bool View::Shares(const Place& one, const Place& other) const
+bool WorldView::Shares(const Place& one, const Place& other) const
 {
     const std::vector<Cell> cells = CellsOf(one);
     const std::vector<Cell> others = CellsOf(other);
     return std::any_of(cells.begin(), cells.end(), [&others](Cell cell) { return std::find(others.begin(), others.end(), cell) != others.end(); });
 }
 
-std::vector<Place> View::PlacesApartFrom(const Place& place) const
+std::vector<Place> WorldView::PlacesApartFrom(const Place& place) const
 {
     std::vector<bool> in(mMap.Nodes().size(), false);
     for (const Cell cell : CellsOf(place))
@@ -235,7 +235,7 @@ std::vector<Place> View::PlacesApartFrom(const Place& place) const
     return apart;
 }
 
-std::vector<Cell> View::CellsOfAll(Place place) const
+std::vector<Cell> WorldView::CellsOfAll(Place place) const
 {
     const auto portalOf = [this](u32 id) -> const Portal* {
         const auto is = [id](const Portal& p) { return p.mId == id; };

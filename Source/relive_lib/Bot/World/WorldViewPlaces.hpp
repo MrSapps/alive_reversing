@@ -1,11 +1,11 @@
 #pragma once
 
-#include "View.hpp"
+#include "WorldView.hpp"
 #include "../../FixedPoint.hpp"
 #include "../../ObjectInit/BirdPortalInit.hpp"
 
 // How the view finds the cells of a place from the game's data; each is a test the game itself uses (Abe::LeverUseAt, MudokonListens,
-// BirdPortal::MudokonRunsIn and ScaresDoves). May know: Bot::World's entities, Bot::NavGraph. About 140 lines (ViewPlaces.cpp).
+// BirdPortal::MudokonRunsIn and ScaresDoves). May know: Bot::World's entities, Bot::NavGraph. About 140 lines (WorldViewPlaces.cpp).
 namespace Bot {
 struct Entity;
 struct World;
@@ -34,16 +34,16 @@ std::vector<Lever::Stand> LeverStands(const Bot::NavGraph& map, const Bot::Entit
 std::vector<Lever::Stand> SpiritLockStands(const Bot::NavGraph& map, const Bot::Entity& lock);
 std::vector<Lever::Stand> OnTheScreenOf(const Bot::NavGraph& map, const Bot::Entity& thing); // every cell of its screen
 // (with where that kennel is: Lever::mKennelX)
-Cell HunterAt(const Bot::World& world, const Bot::NavGraph& map, u32 id); // (ViewHunters.cpp)
+Cell HunterAt(const Bot::World& world, const Bot::NavGraph& map, u32 id); // (WorldViewHunters.cpp)
 void KeepToTheSideOfItsKennel(const Bot::World& world, const Bot::NavGraph& map, Lever& lever);
 std::vector<u32> HangingOn(const Bot::World& world, const Bot::NavGraph& map, s32 switchId);
-Cell CellNear(const Bot::NavGraph& map, s32 x, s32 y, bool half); // the cell a creature is in, else the nearest of its level on its screen (ViewHunters.cpp)
-Facts FollowsBy(const Bot::World& world, s32 input); // (ViewSingers.cpp)
-void AddWhatItTurnsToo(const Bot::World& world, const Bot::NavGraph& map, s32 switchId, Lever& lever); // (ViewSingers.cpp)
+Cell CellNear(const Bot::NavGraph& map, s32 x, s32 y, bool half); // the cell a creature is in, else the nearest of its level on its screen (WorldViewHunters.cpp)
+Facts FollowsBy(const Bot::World& world, s32 input); // (WorldViewSingers.cpp)
+void AddWhatItTurnsToo(const Bot::World& world, const Bot::NavGraph& map, s32 switchId, Lever& lever); // (WorldViewSingers.cpp)
 std::vector<Cell> HelloCells(const Bot::NavGraph& map, const Bot::World& world, const Bot::Entity& mud);
 std::vector<Cell> ChantCells(const Bot::NavGraph& map, const Bot::Entity& portal, bool far);
 std::vector<Cell> OffScreenCells(const Bot::NavGraph& map, const Bot::Entity& portal);
-std::vector<Cell> CellsOfAnExit(const Bot::NavGraph& map, std::size_t index); // (ViewExits.cpp)
+std::vector<Cell> CellsOfAnExit(const Bot::NavGraph& map, std::size_t index); // (WorldViewExits.cpp)
 std::vector<Cell> OffCellsOnASide(const Bot::NavGraph& map, const Portal& portal, bool left);
 
 // What a blast does away with for good, besides a Slig: a mine, a UXB, the claw that watches for a chant (the game deletes its TLV:

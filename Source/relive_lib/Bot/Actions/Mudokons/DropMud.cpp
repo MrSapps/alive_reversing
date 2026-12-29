@@ -9,20 +9,20 @@ namespace BotCore {
 
 static const s32 kFallsWithin = 150; // search: turns from the pull to the end of the fall; it was not on the door when they are over
 
-Facts DropMud::Changes() const
+Facts DropMud::ExpectedResult() const
 {
     Facts changes = {StandsOn(mMud, mTo)};
     if (!mBy.empty())
     {
-        changes.push_back(StandsBy(mMud, mBy.front())); // (the fact names one portal: View::NoteWhoIsByAPortal)
+        changes.push_back(StandsBy(mMud, mBy.front())); // (the fact names one portal: WorldView::NoteWhoIsByAPortal)
     }
     return changes;
 }
 
 // The lever as it is pulled, and then until the Mudokon is on the floor below (the switch's value is no part of it: the door may shut by itself)
-Lines DropMud::Do(const View& view) const
+Lines DropMud::InputToPerform(const WorldView& view) const
 {
-    Lines lines = PullLever(Who::Abe(), mLever).Do(view);
+    Lines lines = PullLever(Who::Abe(), mLever).InputToPerform(view);
     for (Line& line : lines)
     {
         line.pop_back();
@@ -35,7 +35,7 @@ Lines DropMud::Do(const View& view) const
     return lines;
 }
 
-void DropMud::Find(const View& view, Offers& offers)
+void DropMud::Find(const WorldView& view, PossibleActions& offers)
 {
     const Bot::NavGraph& map = view.Map();
     for (const Lever& lever : view.Levers())

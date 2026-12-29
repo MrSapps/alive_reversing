@@ -7,14 +7,14 @@ namespace BotCore {
 
 static const s32 kTimesOver = 12; // search: dearer than to do something about who has him there
 
-Facts OverThePlate::Changes() const
+Facts OverThePlate::ExpectedResult() const
 {
     Facts changes = StepOn::ChangesOf(mStep);
     changes.push_back(In(Who::Abe(), mPlace));
     return changes;
 }
 
-Facts OverThePlate::Leaves(const View& view) const
+Facts OverThePlate::Leaves(const WorldView& view) const
 {
     Facts left;
     for (const Place& place : view.PlacesApartFrom(mPlace))
@@ -25,16 +25,16 @@ Facts OverThePlate::Leaves(const View& view) const
 }
 
 // The nearest cell of the plate (-1: he has no way to it)
-static Cell On(const View& view, const Lever& step)
+static Cell On(const WorldView& view, const Lever& step)
 {
     const std::vector<Cell> cells = Lead::CellsByWay(view, {PlaceKind::eLeverStand, step.mId});
     return cells.empty() ? -1 : cells[0];
 }
 
 // The world as it is once he has stepped on it: he is there and the switch is turned
-static View After(const View& view, const Lever& step, Cell on)
+static WorldView After(const WorldView& view, const Lever& step, Cell on)
 {
-    View after = view;
+    WorldView after = view;
     after.PretendAt(Who::Abe(), on);
     after.SetTrue(SwitchIs(step.mSwitch, step.mValueAfterPull));
     std::for_each(step.mFollow.begin(), step.mFollow.end(), [&after](const Fact& other) { after.SetTrue(other); });
@@ -42,14 +42,14 @@ static View After(const View& view, const Lever& step, Cell on)
 }
 
 // Where he steps off to when he stands on it: the side he comes back from in the very run he goes on by, else the other
-static Cell Off(const View& view, const Lever& step, Cell on, bool goesLeft)
+static Cell Off(const WorldView& view, const Lever& step, Cell on, bool goesLeft)
 {
     const Bot::NavNode& at = view.Map().Nodes()[static_cast<std::size_t>(on)];
     const Cell off = view.Map().NodeAt(at.mX + (goesLeft ? 1 : -1) * Bot::NavGraph::GridStep(at.mHalf), at.mY, at.mHalf);
     return off >= 0 && off != on && !view.WayEdges(off, on, true).empty() ? off : StepOn::BesideIt(view, step, on);
 }
 
-Lines OverThePlate::Do(const View& view) const
+Lines OverThePlate::InputToPerform(const WorldView& view) const
 {
     const Cell here = view.CellOf(Who::Abe());
     const Cell on = On(view, mStep);
@@ -74,7 +74,7 @@ Lines OverThePlate::Do(const View& view) const
     return lines;
 }
 
-Cell OverThePlate::EndCell(const View& view, std::size_t) const
+Cell OverThePlate::EndCell(const WorldView& view, std::size_t) const
 {
     const Cell on = On(view, mStep);
     const std::vector<Cell> cells = on < 0 ? std::vector<Cell>() : Lead::CellsByWay(After(view, mStep, on), mPlace);
@@ -86,7 +86,7 @@ s32 OverThePlate::Cost(const Bot::NavGraph&) const
     return kTimesOver * kRoughCost;
 }
 
-void OverThePlate::Find(const View& view, Offers& offers)
+void OverThePlate::Find(const WorldView& view, PossibleActions& offers)
 {
     const Cell here = view.CellOf(Who::Abe());
     if (here < 0 || view.Hunters().empty() || view.Steps().empty())
@@ -101,10 +101,10 @@ void OverThePlate::Find(const View& view, Offers& offers)
         {
             continue;
         }
-        const View after = After(view, step, on);
+        const WorldView after = After(view, step, on);
         const std::vector<s32> then = after.FramesFrom(on);
         const auto free = [](const std::vector<s32>& frames, const std::vector<Cell>& cells) {
-            return std::any_of(cells.begin(), cells.end(), [&frames](Cell cell) { return frames[static_cast<std::size_t>(cell)] >= 0 && !View::GoesThroughAThing(frames[static_cast<std::size_t>(cell)]); });
+            return std::any_of(cells.begin(), cells.end(), [&frames](Cell cell) { return frames[static_cast<std::size_t>(cell)] >= 0 && !WorldView::GoesThroughAThing(frames[static_cast<std::size_t>(cell)]); });
         };
         for (const Place& place : view.Places())
         {

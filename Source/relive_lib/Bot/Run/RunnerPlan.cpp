@@ -11,25 +11,25 @@ bool Runner::IsGone(const Never::Stopper& s) const
     return !s.IsNobody() && mAsk.StopperKey(s.mType, s.mGuid, s.mTlv) == AskPort::kGoneForGood;
 }
 
-bool Runner::HasChanged(const Never::Stopper& stopper, const View& view) const
+bool Runner::HasChanged(const Never::Stopper& stopper, const WorldView& view) const
 {
     return stopper.mScreen >= 0 ? view.ScreenOfCreature(stopper.mTlv) != stopper.mScreen : KeyOf(stopper) != stopper.mKey;
 }
 
-bool Runner::NeverIsOver(const Never& never, const View& view) const
+bool Runner::NeverIsOver(const Never& never, const WorldView& view) const
 {
     return (never.mWaited.mKey != 0 && view.IsTrue(never.mWaited)) || std::any_of(never.mStoppers.begin(), never.mStoppers.end(), [&](const Never::Stopper& stopper) { return stopper.mScreen >= 0 ? OwedIsDone(never, stopper, view) : HasChanged(stopper, view); });
 }
 
 // A step of the plan from this one on takes the last he has: he has set out for that because nothing else got there. What he could do instead from where he has come to
 // may only lead him back to where he could do nothing else
-static bool HasSetOutForTheLast(const Bot::Goap::Plan& plan, const Offers& offers, std::size_t from)
+static bool HasSetOutForTheLast(const Bot::Goap::Plan& plan, const PossibleActions& offers, std::size_t from)
 {
     return std::any_of(plan.mSteps.begin() + static_cast<std::ptrdiff_t>(std::min(from, plan.mSteps.size())), plan.mSteps.end(), [&offers](s32 step) { return offers.All()[static_cast<std::size_t>(step)]->SpendsTheLast(); });
 }
 
 // The goal, from the game as it is: the search; a never whose stopper has changed is let go first
-void Runner::Replan(const View& view)
+void Runner::Replan(const WorldView& view)
 {
     const bool spends = HasSetOutForTheLast(mPlan, mOffers, mAt);
     std::vector<Never> kept;
@@ -120,7 +120,7 @@ bool Runner::LiftEarlyNevers()
 }
 
 // The nevers that hold from where he stands: a way that was said no to from another screen is another way from here
-std::vector<Never> Runner::HoldingFrom(const View& view, const std::vector<Never>& all)
+std::vector<Never> Runner::HoldingFrom(const WorldView& view, const std::vector<Never>& all)
 {
     const std::vector<Bot::NavNode>& nodes = view.Map().Nodes();
     const Cell here = view.CellOf(Who::Abe());
@@ -155,16 +155,16 @@ Facts Runner::StillToCome() const
     Facts toCome;
     for (std::size_t i = mAt + 1; i < mPlan.mSteps.size(); i++)
     {
-        const Facts changes = mOffers.All()[static_cast<std::size_t>(mPlan.mSteps[i])]->Changes();
+        const Facts changes = mOffers.All()[static_cast<std::size_t>(mPlan.mSteps[i])]->ExpectedResult();
         toCome.insert(toCome.end(), changes.begin(), changes.end());
     }
     return toCome;
 }
 
-void Runner::MakePlan(const View& view, bool spendsTheLast)
+void Runner::MakePlan(const WorldView& view, bool spendsTheLast)
 {
     const auto t0 = std::chrono::steady_clock::now();
-    mOffers = Offers();
+    mOffers = PossibleActions();
     mFind(view, mOffers);
     if (!spendsTheLast)
     {

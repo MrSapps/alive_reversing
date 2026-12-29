@@ -11,9 +11,9 @@ class Call final : public Action
 public:
     explicit Call(u32 mudId) : mMud(mudId) {}
     Who WhoDoes() const override { return Who::Abe(); }
-    Facts Needs() const override { return {In(Who::Abe(), {PlaceKind::eHello, mMud}), NobodyListens(), AtEase(mMud)}; }
-    Facts Changes() const override { return {Following(mMud), Fact{NobodyListens().mKey, 0}}; }
-    Lines Do(const View&) const override
+    Facts Preconditions() const override { return {In(Who::Abe(), {PlaceKind::eHello, mMud}), NobodyListens(), AtEase(mMud)}; }
+    Facts ExpectedResult() const override { return {Following(mMud), Fact{NobodyListens().mKey, 0}}; }
+    Lines InputToPerform(const WorldView&) const override
     {
         return {{Step::Say(Speak::eHello), Step::Until(Answered(mMud)), Step::SayTo(Speak::eFollowMe, mMud), Step::Until(Following(mMud))}};
     }

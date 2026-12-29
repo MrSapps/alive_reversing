@@ -1,6 +1,6 @@
-#include "View.hpp"
+#include "WorldView.hpp"
 #include "ThrowFacts.hpp"
-#include "ViewPlaces.hpp"
+#include "WorldViewPlaces.hpp"
 #include "World.hpp"
 #include <algorithm>
 #include <map>
@@ -60,7 +60,7 @@ Cell CellNear(const Bot::NavGraph& map, s32 x, s32 y, bool half)
     return best;
 }
 
-bool View::LiveHunter(const Bot::World& world, const Fact& fact)
+bool WorldView::LiveHunter(const Bot::World& world, const Fact& fact)
 {
     if (fact == Eats(IdOf(fact)))
     {
@@ -77,7 +77,7 @@ bool View::LiveHunter(const Bot::World& world, const Fact& fact)
 }
 
 // Where the game has it now is a cell of the platform of the lift at that stop
-bool View::HunterOnALift(const Bot::World& world, const Bot::NavGraph& map, const Fact& fact)
+bool WorldView::HunterOnALift(const Bot::World& world, const Bot::NavGraph& map, const Fact& fact)
 {
     const Bot::ScrabAt* scrab = ScrabNow(world, IdOf(fact));
     const Bot::Entity* slog = EntityOf(world, Bot::EntityKind::eSlog, IdOf(fact));
@@ -85,7 +85,7 @@ bool View::HunterOnALift(const Bot::World& world, const Bot::NavGraph& map, cons
     return cell >= 0 && map.Nodes()[static_cast<std::size_t>(cell)].mLiftStop == fact.mValue - kOnALift;
 }
 
-s32 View::ScreenOfCreature(const Guid& creature) const
+s32 WorldView::ScreenOfCreature(const Guid& creature) const
 {
     const auto slig = std::find_if(mSligs.begin(), mSligs.end(), [&creature](const Sligger& s) { return s.mAlive && s.mGuid == creature; });
     const auto hunter = std::find_if(mHunters.begin(), mHunters.end(), [&creature](const Hunter& h) { return h.mCell >= 0 && h.mGuid == creature; });
@@ -97,14 +97,14 @@ s32 View::ScreenOfCreature(const Guid& creature) const
 }
 
 // A ball rolls no more: it lies in its hole (the game's state of it while there is an object of it), else its own switch is on
-bool View::BallLies(const Bot::World& world, const Bot::Entity& ball)
+bool WorldView::BallLies(const Bot::World& world, const Bot::Entity& ball)
 {
     return ball.mLive ? ball.mState == 1 : world.Switch(ball.mSwitch, true) != 0;
 }
 
 // A foot switch with rocks that fall to one side of it, or with a ball on one side that it lets go (in one game the path's things hold them, in the other a
 // list of their own)
-void View::NotePlates(const Bot::World& world)
+void WorldView::NotePlates(const Bot::World& world)
 {
     std::vector<Bot::Entity> plates = world.mAoPlates;
     std::copy_if(world.mEntities.begin(), world.mEntities.end(), std::back_inserter(plates), [](const Bot::Entity& e) { return e.mKind == Bot::EntityKind::eFootSwitch; });
@@ -155,7 +155,7 @@ void View::NotePlates(const Bot::World& world)
 
 // The nearest cell of each floor on another level than a creature's own (what lies beyond a hole in its own is a jump away for it), the nearest floor first
 // (a Slig is drawn off its screen: on it a Go has him already)
-std::vector<Cell> View::Rests(Cell its, Cell in, bool offItsScreen, std::size_t most) const
+std::vector<Cell> WorldView::Rests(Cell its, Cell in, bool offItsScreen, std::size_t most) const
 {
     std::map<std::pair<s32, s32>, std::pair<s32, Cell>> nearest; // the stretch of floor and the row of screens (a lift joins the floors it goes to) -> the frames there, the cell
     const std::vector<s32> framesTo = FramesFrom(in);
@@ -194,7 +194,7 @@ Cell HunterAt(const Bot::World& world, const Bot::NavGraph& map, u32 id)
     return e == world.mEntities.end() ? -1 : e->mLive ? map.NodeAt(e->mLiveX, e->mLiveY, e->mHalf) : map.NodeAt(e->CentreX(), e->mY2, e->mHalf);
 }
 
-void View::NoteHunters(const Bot::World& world)
+void WorldView::NoteHunters(const Bot::World& world)
 {
     NoteSleepers(world);
     for (const Bot::Entity& e : world.mEntities)
@@ -238,7 +238,7 @@ void View::NoteHunters(const Bot::World& world)
 }
 
 // The map's way to a lever or a way out passes, or ends on, the screen and the floor of a kennel (to where he chants or throws from he need not go by it)
-bool View::GoesByAKennel(Place place) const
+bool WorldView::GoesByAKennel(Place place) const
 {
     const bool goesBy = place.mKind == PlaceKind::eLeverStand || place.mKind == PlaceKind::eExit;
     std::vector<Cell> cells = mKennels.empty() || !goesBy ? std::vector<Cell>() : CellsOf(place);
@@ -252,7 +252,7 @@ bool View::GoesByAKennel(Place place) const
     });
 }
 
-bool View::ByWalksAlone(Cell from, Cell to) const
+bool WorldView::ByWalksAlone(Cell from, Cell to) const
 {
     const std::vector<s32> way = SligsWay(from, to);
     return from == to || (!way.empty() && std::all_of(way.begin(), way.end(), [this](s32 at) { return mMap.Edges()[static_cast<std::size_t>(at)].mKind == Bot::EdgeKind::eWalk; }));
@@ -276,7 +276,7 @@ static std::vector<Cell> NearOnItsFloor(const Bot::NavGraph& map, Cell cell)
 }
 
 // One he can pick up, while one is out and he has none on him: no sack and no machine gives another
-void View::NoteWhatIsOut(const Bot::World& world)
+void WorldView::NoteWhatIsOut(const Bot::World& world)
 {
     if (ThrowFacts::Now(Throwing::eGiven) && mCarried == 0)
     {

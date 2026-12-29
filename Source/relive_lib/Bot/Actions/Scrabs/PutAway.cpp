@@ -5,22 +5,22 @@ namespace BotCore {
 
 static const s32 kTimesAPull = 3; // search: dearer than the pull alone, which may find a moment when the beast is on the right side by itself
 
-Facts PutAway::Needs() const
+Facts PutAway::Preconditions() const
 {
-    Facts needs = mPull.Needs();
+    Facts needs = mPull.Preconditions();
     needs.push_back(In(Who::Abe(), {PlaceKind::eSligScreen, mBeast}));
     return needs;
 }
 
-Facts PutAway::Changes() const
+Facts PutAway::ExpectedResult() const
 {
-    Facts changes = mPull.Changes();
+    Facts changes = mPull.ExpectedResult();
     changes.push_back(Fact{CanVanish().mKey, 0});
     return changes;
 }
 
 // The way to the shorter side of the gate first: a pocket keeps it out of more of the floor. Only the order, whether it is out of his way there the game says
-bool PutAway::LeftIsShorter(const View& view) const
+bool PutAway::LeftIsShorter(const WorldView& view) const
 {
     const auto beast = std::find_if(view.Hunters().begin(), view.Hunters().end(), [this](const Hunter& hunter) { return hunter.mId == mBeast; });
     const std::vector<Bot::NavFeature>& things = view.Map().Input().mFeatures;
@@ -41,11 +41,11 @@ bool PutAway::LeftIsShorter(const View& view) const
     return gate->mX1 - left <= right - gate->mX2;
 }
 
-Lines PutAway::Do(const View& view) const
+Lines PutAway::InputToPerform(const WorldView& view) const
 {
     Lines lines;
     const bool left = LeftIsShorter(view);
-    for (const Line& pull : mPull.Do(view))
+    for (const Line& pull : mPull.InputToPerform(view))
     {
         for (const u32 way : {left ? Bot::Btn::eLeft : Bot::Btn::eRight, left ? Bot::Btn::eRight : Bot::Btn::eLeft})
         {
@@ -65,7 +65,7 @@ s32 PutAway::Cost(const Bot::NavGraph& map) const
     return kTimesAPull * mPull.Cost(map);
 }
 
-void PutAway::Find(const View& view, Offers& offers)
+void PutAway::Find(const WorldView& view, PossibleActions& offers)
 {
     for (const Lever& lever : view.Levers())
     {

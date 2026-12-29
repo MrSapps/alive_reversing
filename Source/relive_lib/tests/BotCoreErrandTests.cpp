@@ -11,7 +11,7 @@
 #include "Bot/Actions/Use/StepOn.hpp"
 #include "Bot/Actions/Mudokons/TurnWith.hpp"
 #include "Bot/Planner/Plan.hpp"
-#include "Bot/World/View.hpp"
+#include "Bot/World/WorldView.hpp"
 #include "Bot/World/AbeState.hpp"
 #include "Bot/World/World.hpp"
 #include "Bot/World/Ae/AeSide.hpp"
@@ -61,7 +61,7 @@ static bool Has(const BotCore::Facts& facts, const BotCore::Fact& fact)
 }
 
 // The way the search takes to a fact, by the texts of its actions
-static std::string WayTo(const BotCore::View& view, const BotCore::Fact& goal, const BotCore::Offers& offers)
+static std::string WayTo(const BotCore::WorldView& view, const BotCore::Fact& goal, const BotCore::PossibleActions& offers)
 {
     std::string text;
     for (const s32 step : BotCore::Plan().Make(view, {goal}, offers, {}).mSteps)
@@ -113,21 +113,21 @@ TEST(BotCoreErrands, ASlogIsFedWhereTheSacksGiveBones)
     world.mTlvs = {&bagTlv, &bagTlv};
     world.mRealRocks = true;
     const AbeState abe = AbeStandsAt(325, 160);
-    EXPECT_TRUE(BotCore::View(world, abe, map).Targets().empty()); // (a rock is nothing to it)
+    EXPECT_TRUE(BotCore::WorldView(world, abe, map).Targets().empty()); // (a rock is nothing to it)
     world.mGivesBones = true;
-    const BotCore::View view(world, abe, map);
+    const BotCore::WorldView view(world, abe, map);
     ASSERT_EQ(view.Targets().size(), 1u);
     EXPECT_TRUE(view.Targets()[0].mEats);
     EXPECT_TRUE(view.Targets()[0].mAnyEats);
     EXPECT_FALSE(view.Hunters()[0].mEatsMeat); // (it is no Paramite: it is shot, drawn off and fried as ever)
     const BotCore::Throw feed(view.Targets()[0], false);
     EXPECT_EQ(feed.Text(), "Feed Slog#8000");
-    for (const BotCore::Line& line : feed.Do(view))
+    for (const BotCore::Line& line : feed.InputToPerform(view))
     {
         EXPECT_TRUE(std::any_of(line.begin(), line.end(), [](const BotCore::Step& step) { return step.mFact == BotCore::Eats(BotCore::kAnyHunter); }));
     }
     world.mEntities[0].mAsleep = true;
-    EXPECT_TRUE(BotCore::View(world, abe, map).Targets().empty());
+    EXPECT_TRUE(BotCore::WorldView(world, abe, map).Targets().empty());
 }
 
 TEST(BotCoreErrands, WhicheverSlogEatsIsSeenAtItsMeal)
@@ -136,12 +136,12 @@ TEST(BotCoreErrands, WhicheverSlogEatsIsSeenAtItsMeal)
     World world;
     world.mEntities = {MakeEntity(EntityKind::eSlog, 8000, 0, 0, 10, 10), MakeEntity(EntityKind::eSlog, 8001, 0, 0, 10, 10)};
     const AbeState abe;
-    EXPECT_FALSE(BotCore::View::Live(world, abe, map, BotCore::Eats(BotCore::kAnyHunter)));
+    EXPECT_FALSE(BotCore::WorldView::Live(world, abe, map, BotCore::Eats(BotCore::kAnyHunter)));
     world.mEntities[1].mLive = true;
     world.mEntities[1].mEats = true;
-    EXPECT_TRUE(BotCore::View::Live(world, abe, map, BotCore::Eats(BotCore::kAnyHunter)));
-    EXPECT_TRUE(BotCore::View::Live(world, abe, map, BotCore::Eats(8001)));
-    EXPECT_FALSE(BotCore::View::Live(world, abe, map, BotCore::Eats(8000)));
+    EXPECT_TRUE(BotCore::WorldView::Live(world, abe, map, BotCore::Eats(BotCore::kAnyHunter)));
+    EXPECT_TRUE(BotCore::WorldView::Live(world, abe, map, BotCore::Eats(8001)));
+    EXPECT_FALSE(BotCore::WorldView::Live(world, abe, map, BotCore::Eats(8000)));
 }
 
 // A door that takes away what he carries: a Go whose way leads through it leaves him with nothing to throw, one that does not leaves him what he has
@@ -155,7 +155,7 @@ TEST(BotCoreErrands, ADoorThatTakesWhatHeCarriesIsReckonedWith)
     in.mFeatures = {up, down};
     NavGraph map;
     map.Build(in);
-    BotCore::View view(map);
+    BotCore::WorldView view(map);
     for (const s32 x : {600, 300})
     {
         BotCore::Lever lever;
@@ -174,7 +174,7 @@ TEST(BotCoreErrands, ADoorThatTakesWhatHeCarriesIsReckonedWith)
 }
 
 // He on the ledge with bones, a Slog and a lever on the floor under it
-static void SlogAtALever(const NavGraph& map, BotCore::View& view, u32 bones)
+static void SlogAtALever(const NavGraph& map, BotCore::WorldView& view, u32 bones)
 {
     BotCore::Hunter slog;
     slog.mId = 8000;
@@ -209,16 +209,16 @@ TEST(BotCoreErrands, ALeverAmongSlogsIsPulledWhileOneOfThemEats)
 {
     NavGraph map;
     map.Build(LedgeWithAHoist());
-    BotCore::View view(map);
+    BotCore::WorldView view(map);
     SlogAtALever(map, view, 2);
-    BotCore::Offers offers;
+    BotCore::PossibleActions offers;
     BotCore::FedDash::Find(view, offers);
     ASSERT_EQ(offers.All().size(), 1u);
     const BotCore::Action& dash = *offers.All()[0];
     EXPECT_EQ(dash.Text(), "Feed Slog#8000 and pull lever#15004 and back");
-    EXPECT_TRUE(Has(dash.Changes(), BotCore::SwitchIs(181, 1)));
-    EXPECT_TRUE(Has(dash.Needs(), BotCore::CarriesSoMany(1)));
-    const BotCore::Lines lines = dash.Do(view);
+    EXPECT_TRUE(Has(dash.ExpectedResult(), BotCore::SwitchIs(181, 1)));
+    EXPECT_TRUE(Has(dash.Preconditions(), BotCore::CarriesSoMany(1)));
+    const BotCore::Lines lines = dash.InputToPerform(view);
     // (one bone or two with each of three aims, and after one another one at the lever or not)
     ASSERT_EQ(lines.size(), 9u);
     for (const BotCore::Line& line : lines)
@@ -248,9 +248,9 @@ TEST(BotCoreErrands, WhileOneOfThemEatsHeRunsThroughTheTrapDoorOrOut)
     NavGraph map;
     map.Build(in);
     ASSERT_EQ(map.Exits().size(), 1u);
-    BotCore::View view(map);
+    BotCore::WorldView view(map);
     SlogAtALever(map, view, 2);
-    BotCore::Offers offers;
+    BotCore::PossibleActions offers;
     BotCore::FedDash::Find(view, offers);
     std::vector<std::string> texts;
     s32 through = 0;
@@ -271,26 +271,26 @@ TEST(BotCoreErrands, WithNoWayBackTheLeverIsNoDash)
 {
     NavGraph map;
     map.Build(LedgeOverAFloor());
-    BotCore::View view(map);
+    BotCore::WorldView view(map);
     SlogAtALever(map, view, 1);
-    BotCore::Offers offers;
+    BotCore::PossibleActions offers;
     BotCore::FedDash::Find(view, offers);
     ASSERT_EQ(offers.All().size(), 1u);
-    for (const BotCore::Line& line : offers.All()[0]->Do(view))
+    for (const BotCore::Line& line : offers.All()[0]->InputToPerform(view))
     {
         EXPECT_TRUE(line.empty());
     }
-    BotCore::View without(map);
+    BotCore::WorldView without(map);
     SlogAtALever(map, without, 0);
     BotCore::Giver bag{2004, {map.NodeAt(300, 160, false)}, true};
     bag.mGives = 3;
     without.Add(bag);
     without.Refresh();
-    BotCore::Offers all;
+    BotCore::PossibleActions all;
     BotCore::FindAll(without, all);
     EXPECT_NE(WayTo(without, BotCore::SwitchIs(181, 1), all), "");
     const BotCore::FedDash dash(without.Targets()[0], BotCore::FedDash::End::eBack, without.Levers()[0], {});
-    EXPECT_TRUE(dash.Do(without).empty());
+    EXPECT_TRUE(dash.InputToPerform(without).empty());
 }
 
 // The keys of two throws: the second only as the first has come down, and he waits for the meal after the last
@@ -373,23 +373,23 @@ TEST(BotCoreErrands, AZoneIsSomethingToStepInto)
     timer.mInputs[0] = 124;
     timer.mSwitch = 125;
     world.mEntities = {zone, timer};
-    const BotCore::View view(world, AbeStandsAt(300, 260), map);
+    const BotCore::WorldView view(world, AbeStandsAt(300, 260), map);
     ASSERT_EQ(view.Steps().size(), 1u);
     EXPECT_TRUE(view.Levers().empty()); // (nobody pulls it)
-    BotCore::Offers offers;
+    BotCore::PossibleActions offers;
     BotCore::StepOn::Find(view, offers);
     ASSERT_EQ(offers.All().size(), 1u);
     const BotCore::Action& step = *offers.All()[0];
-    EXPECT_TRUE(Has(step.Changes(), BotCore::SwitchIs(124, 1)));
-    EXPECT_TRUE(Has(step.Changes(), BotCore::SwitchIs(125, 1)));
-    const BotCore::Lines lines = step.Do(view);
+    EXPECT_TRUE(Has(step.ExpectedResult(), BotCore::SwitchIs(124, 1)));
+    EXPECT_TRUE(Has(step.ExpectedResult(), BotCore::SwitchIs(125, 1)));
+    const BotCore::Lines lines = step.InputToPerform(view);
     ASSERT_GE(lines.size(), step.GaitsPerWay());
     EXPECT_EQ(lines[0].back().mFact, BotCore::SwitchIs(125, 1));
     EXPECT_EQ((lines[0].end() - 2)->mFact, BotCore::SwitchIs(124, 1));
     EXPECT_GE(step.EndCell(view, 0), 0);
     world.mSwitches[124] = 1;
-    BotCore::Offers done;
-    BotCore::StepOn::Find(BotCore::View(world, AbeStandsAt(300, 260), map), done);
+    BotCore::PossibleActions done;
+    BotCore::StepOn::Find(BotCore::WorldView(world, AbeStandsAt(300, 260), map), done);
     EXPECT_TRUE(done.All().empty());
 }
 
@@ -398,7 +398,7 @@ TEST(BotCoreErrands, WhoStandsOnThePlateStepsOffAndBack)
 {
     NavGraph map;
     map.Build(LedgeOverAFloor());
-    BotCore::View view(map);
+    BotCore::WorldView view(map);
     BotCore::Lever plate;
     plate.mId = 14006;
     plate.mKind = BotCore::Lever::Kind::eStep;
@@ -409,7 +409,7 @@ TEST(BotCoreErrands, WhoStandsOnThePlateStepsOffAndBack)
     view.AddStep(plate);
     view.SetTrue(BotCore::At(BotCore::Who::Abe(), on));
     view.Refresh();
-    const BotCore::Line line = BotCore::StepOn(plate).Do(view)[0];
+    const BotCore::Line line = BotCore::StepOn(plate).InputToPerform(view)[0];
     ASSERT_EQ(line.size(), 3u);
     EXPECT_NE(line[0].mCell, on);
     EXPECT_EQ(line[1].mCell, on);
@@ -423,7 +423,7 @@ TEST(BotCoreErrands, ASlogIsDrawnOverAPlateThatAnyoneSets)
     map.Build(LedgeOverAFloor());
     for (const bool anyone : {true, false})
     {
-        BotCore::View view(map);
+        BotCore::WorldView view(map);
         SlogAtALever(map, view, 1);
         BotCore::Lever plate;
         plate.mId = 12012;
@@ -436,14 +436,14 @@ TEST(BotCoreErrands, ASlogIsDrawnOverAPlateThatAnyoneSets)
         plate.mStands.push_back({map.NodeAt(600, 260, false), false});
         view.AddStep(plate);
         view.Refresh();
-        BotCore::Offers offers;
+        BotCore::PossibleActions offers;
         BotCore::DrawOnPlate::Find(view, offers);
         ASSERT_EQ(offers.All().size(), anyone ? 1u : 0u);
         if (anyone)
         {
             const BotCore::Action& draw = *offers.All()[0];
-            EXPECT_TRUE(Has(draw.Changes(), BotCore::Changed(99))); // (the wall that hangs on the plate)
-            for (const BotCore::Line& line : draw.Do(view))
+            EXPECT_TRUE(Has(draw.ExpectedResult(), BotCore::Changed(99))); // (the wall that hangs on the plate)
+            for (const BotCore::Line& line : draw.InputToPerform(view))
             {
                 EXPECT_EQ(line.back().mFact, BotCore::SwitchIs(7, 1));
             }
@@ -475,7 +475,7 @@ static BotCore::Lever WheelAt(const NavGraph& map, u32 id, s32 switchId, s32 x, 
 }
 
 // Three wheels on the floor, a calm Mudokon by the first, a sad one by the second and a calm one far off; he at the ledge's hoist
-static void ThreeWheels(const NavGraph& map, BotCore::View& view)
+static void ThreeWheels(const NavGraph& map, BotCore::WorldView& view)
 {
     view.Add(CrewMud(5, map.NodeAt(300, 260, false)));
     view.Add(CrewMud(6, map.NodeAt(400, 260, false), false));
@@ -495,7 +495,7 @@ TEST(BotCoreErrands, EachTakesTheWheelItIsNearestTo)
     const ErrandGame game(GameType::eAe);
     NavGraph map;
     map.Build(LedgeWithAHoist());
-    BotCore::View view(map);
+    BotCore::WorldView view(map);
     ThreeWheels(map, view);
     const BotCore::Lever* own = nullptr;
     std::vector<BotCore::Post> posts = BotCore::Crew::PostsOf(view, view.AllWorks()[0], own);
@@ -519,14 +519,14 @@ TEST(BotCoreErrands, ACrewIsSetToItsWheelsOneAfterTheOther)
     const ErrandGame game(GameType::eAe);
     NavGraph map;
     map.Build(LedgeWithAHoist());
-    BotCore::View view(map);
+    BotCore::WorldView view(map);
     ThreeWheels(map, view);
     for (const u32 mud : {5u, 6u, 7u})
     {
         view.SetTrue(BotCore::AtEase(mud));
         view.SetTrue(BotCore::In(BotCore::Who::Abe(), {BotCore::PlaceKind::eHello, mud}));
     }
-    BotCore::Offers offers;
+    BotCore::PossibleActions offers;
     BotCore::SetToWork::Find(view, offers);
     BotCore::Go::Find(view, offers);
     const std::string way = WayTo(view, BotCore::SwitchIs(43, 1), offers);
@@ -548,14 +548,14 @@ TEST(BotCoreErrands, WorkIsSaidToOneThatStandsAtTheWheel)
     const ErrandGame game(GameType::eAe);
     NavGraph map;
     map.Build(LedgeWithAHoist());
-    BotCore::View view(map);
+    BotCore::WorldView view(map);
     ThreeWheels(map, view);
     const BotCore::Post post{view.Mudokons()[0], view.Levers()[0]};
     for (const bool leads : {false, true})
     {
         const BotCore::SetToWork set(post, leads, 0, false);
-        EXPECT_TRUE(Has(set.Needs(), leads ? BotCore::Following(5) : BotCore::AtEase(5)));
-        const BotCore::Lines lines = set.Do(view);
+        EXPECT_TRUE(Has(set.Preconditions(), leads ? BotCore::Following(5) : BotCore::AtEase(5)));
+        const BotCore::Lines lines = set.InputToPerform(view);
         ASSERT_FALSE(lines.empty());
         for (const BotCore::Line& line : lines)
         {
@@ -564,7 +564,7 @@ TEST(BotCoreErrands, WorkIsSaidToOneThatStandsAtTheWheel)
             EXPECT_EQ((line.end() - 2)->mSpeak, BotCore::Speak::eWork);
             EXPECT_EQ(line.back().mFact, BotCore::Turned(20));
         }
-        EXPECT_FALSE(Has(set.Changes(), BotCore::SwitchIs(40, 1))); // (its switch is put back until all are on)
+        EXPECT_FALSE(Has(set.ExpectedResult(), BotCore::SwitchIs(40, 1))); // (its switch is put back until all are on)
     }
 }
 
@@ -576,7 +576,7 @@ TEST(BotCoreErrands, AWheelHeHasNoWayToIsTurnedByWhoIsInThere)
     in.mLines.push_back(Line(1290, 160, 1500, 160, 0)); // (a floor on the next screen, which nothing leads to)
     NavGraph map;
     map.Build(in);
-    BotCore::View view(map);
+    BotCore::WorldView view(map);
     view.Add(CrewMud(3002, map.NodeAt(1339, 160, false)));
     view.Add(WheelAt(map, 3000, 151, 1389, 160));
     view.Add(WheelAt(map, 2000, 150, 500, 260));
@@ -586,7 +586,7 @@ TEST(BotCoreErrands, AWheelHeHasNoWayToIsTurnedByWhoIsInThere)
     const std::vector<BotCore::Post> posts = BotCore::Crew::BeyondHim(view);
     ASSERT_EQ(posts.size(), 1u);
     EXPECT_EQ(posts[0].mThing.mId, 3000u);
-    EXPECT_TRUE(Has(BotCore::SetToWork(posts[0], false, 0, true).Changes(), BotCore::SwitchIs(151, 1)));
+    EXPECT_TRUE(Has(BotCore::SetToWork(posts[0], false, 0, true).ExpectedResult(), BotCore::SwitchIs(151, 1)));
 }
 
 // Read from the game: who stands in a wheel's box and turns it; and that wheels which have to come on within so many frames are none to turn one by one
@@ -612,10 +612,10 @@ TEST(BotCoreErrands, WhoTurnsAWheelIsSeen)
     all.mWithin = 60;
     world.mEntities = {mud, wheel, second, all};
     const AbeState abe = AbeStandsAt(300, 160);
-    const BotCore::View view(world, abe, map);
+    const BotCore::WorldView view(world, abe, map);
     EXPECT_TRUE(view.IsTrue(BotCore::Turned(20)));
     EXPECT_FALSE(view.IsTrue(BotCore::Turned(21)));
-    EXPECT_TRUE(BotCore::View::Live(world, abe, map, BotCore::Turned(20)));
+    EXPECT_TRUE(BotCore::WorldView::Live(world, abe, map, BotCore::Turned(20)));
     EXPECT_EQ(view.Mudokons()[0].mTurns, 20u);
     ASSERT_EQ(view.AllWorks().size(), 1u);
     EXPECT_TRUE(view.AllWorks()[0].mAtOnce);
@@ -623,8 +623,8 @@ TEST(BotCoreErrands, WhoTurnsAWheelIsSeen)
     EXPECT_EQ(BotCore::FactText(BotCore::Turned(20)), "Turned(20)=1");
     EXPECT_EQ(BotCore::FactText(BotCore::AtEase(5)), "AtEase(5)=1");
     world.mEntities[0].mWaitsForAWord = true;
-    EXPECT_TRUE(BotCore::View::Live(world, abe, map, BotCore::ComesBy(5, 20)));
-    EXPECT_FALSE(BotCore::View::Live(world, abe, map, BotCore::ComesBy(5, 21)));
+    EXPECT_TRUE(BotCore::WorldView::Live(world, abe, map, BotCore::ComesBy(5, 20)));
+    EXPECT_FALSE(BotCore::WorldView::Live(world, abe, map, BotCore::ComesBy(5, 21)));
 }
 
 TEST(BotCoreErrands, TheTimeOfAControllerIsRead)
@@ -666,11 +666,11 @@ TEST(BotCoreErrands, TheCodeOfALockIsSaidByTheSligHeHolds)
     lock.mSwitch = 124;
     lock.mSay = {Btn::eSpeak5, Btn::eSpeak6, Btn::eSpeak8};
     world.mEntities = {lock};
-    const BotCore::View view(world, AbeStandsAt(300, 160), map);
+    const BotCore::WorldView view(world, AbeStandsAt(300, 160), map);
     ASSERT_EQ(view.Levers().size(), 1u);
     const BotCore::PullLever open(BotCore::Who::Slig(5), view.Levers()[0]);
     EXPECT_EQ(open.Text(), "Open lock#11000");
-    const BotCore::Line line = open.Do(view)[0];
+    const BotCore::Line line = open.InputToPerform(view)[0];
     ASSERT_EQ(line.size(), 7u);
     EXPECT_EQ(line[0].mFact, BotCore::Talk(11000, BotCore::Talking::eWantsHello));
     EXPECT_EQ(line[1].mBits, static_cast<u32>(Btn::eSpeak1));
@@ -690,7 +690,7 @@ TEST(BotCoreErrands, TheSickOfAScreenAreHealedByOneChant)
     in.mCamH = 480;
     NavGraph map;
     map.Build(in);
-    BotCore::View view(map);
+    BotCore::WorldView view(map);
     BotCore::Mudokon mud;
     mud.mTakesOrders = false;
     mud.mSick = true;
@@ -700,13 +700,13 @@ TEST(BotCoreErrands, TheSickOfAScreenAreHealedByOneChant)
         mud.mCell = map.NodeAt(x, 260, false);
         view.Add(mud);
     }
-    BotCore::Offers offers;
+    BotCore::PossibleActions offers;
     BotCore::Heal::Find(view, offers);
     ASSERT_EQ(offers.All().size(), 2u); // (300 is on the screen before)
     const BotCore::Action& heal = *offers.All()[1];
-    EXPECT_EQ(heal.Changes(), (BotCore::Facts{BotCore::AtEase(17001), BotCore::AtEase(17002)}));
-    EXPECT_TRUE(Has(heal.Needs(), BotCore::Heals()));
-    const BotCore::Line line = heal.Do(view)[0];
+    EXPECT_EQ(heal.ExpectedResult(), (BotCore::Facts{BotCore::AtEase(17001), BotCore::AtEase(17002)}));
+    EXPECT_TRUE(Has(heal.Preconditions(), BotCore::Heals()));
+    const BotCore::Line line = heal.InputToPerform(view)[0];
     ASSERT_EQ(line.size(), 3u);
     EXPECT_EQ(line[0].mBits, static_cast<u32>(Btn::eChant));
     EXPECT_EQ(line[2].mFact, BotCore::AtEase(17002));
@@ -722,10 +722,10 @@ TEST(BotCoreErrands, TheMoodOfAMudokonAndThePowerToHealAreFacts)
     for (const MudMood mood : {MudMood::eNormal, MudMood::eSad, MudMood::eAngry, MudMood::eSick, MudMood::eWired})
     {
         world.mEntities[0].mMood = mood;
-        EXPECT_EQ(BotCore::View::Live(world, abe, map, BotCore::AtEase(5)), mood == MudMood::eNormal);
-        EXPECT_EQ(BotCore::View::Live(world, abe, map, BotCore::AtEase(5, false)), mood != MudMood::eNormal);
+        EXPECT_EQ(BotCore::WorldView::Live(world, abe, map, BotCore::AtEase(5)), mood == MudMood::eNormal);
+        EXPECT_EQ(BotCore::WorldView::Live(world, abe, map, BotCore::AtEase(5, false)), mood != MudMood::eNormal);
     }
-    EXPECT_FALSE(BotCore::View::Live(world, abe, map, BotCore::Heals()));
+    EXPECT_FALSE(BotCore::WorldView::Live(world, abe, map, BotCore::Heals()));
     world.mHeals = true;
-    EXPECT_TRUE(BotCore::View::Live(world, abe, map, BotCore::Heals()));
+    EXPECT_TRUE(BotCore::WorldView::Live(world, abe, map, BotCore::Heals()));
 }

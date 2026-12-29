@@ -5,7 +5,7 @@
 #include <algorithm>
 #include <vector>
 
-// What the View holds of brew machines, of flying Sligs and of what can be blown up from the air (View::Air).
+// What the WorldView holds of brew machines, of flying Sligs and of what can be blown up from the air (WorldView::Air).
 namespace BotCore {
 
 // A machine that gives a brew: he stands in its rectangle and holds up

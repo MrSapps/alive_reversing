@@ -5,9 +5,9 @@
 #include "Drops.hpp"
 #include "Things.hpp"
 #include "ThrowThings.hpp"
-#include "ViewBeast.hpp"
+#include "WorldViewBeast.hpp"
 #include "AirThings.hpp"
-#include "ViewGlukkons.hpp"
+#include "WorldViewGlukkons.hpp"
 #include "../../data_conversion/guid.hpp"
 #include <algorithm>
 #include <map>
@@ -16,7 +16,7 @@
 
 // What an action may ask about the game NOW: Abe (or the Slig he holds), the map, the things. It answers; it decides nothing, and it
 // has no opinion on danger (nothing in it says "a Slig is near, so wait"). Built from the world as ReadGame reads it, one object a frame.
-// May know: Bot::World (in View.cpp only: View.hpp forward-declares it, and no action gets the whole world), Bot::NavGraph. About 260 lines (View.cpp).
+// May know: Bot::World (in WorldView.cpp only: WorldView.hpp forward-declares it, and no action gets the whole world), Bot::NavGraph. About 260 lines (WorldView.cpp).
 // No margin in a list: every candidate is offered and the game refuses the rest (the ask).
 namespace Bot {
 struct World;
@@ -27,18 +27,18 @@ struct AbeState;
 
 namespace BotCore {
 
-class View final
+class WorldView final
 {
 public:
     // An empty picture over a map (the unit tests fill it with Add and SetTrue)
-    explicit View(const Bot::NavGraph& map);
+    explicit WorldView(const Bot::NavGraph& map);
     // The picture of the game now: the lists from the world's things, the facts that are true now
-    View(const Bot::World& world, const Bot::AbeState& abe, const Bot::NavGraph& map);
+    WorldView(const Bot::World& world, const Bot::AbeState& abe, const Bot::NavGraph& map);
 
     // Whether one fact is true in the game as it is, read straight from the world (no picture is made: this is what an Until step calls each turn)
     static bool Live(const Bot::World& world, const Bot::AbeState& abe, const Bot::NavGraph& map, const Fact& fact);
     static bool ReadLive(const Bot::World& world, const Bot::AbeState& abe, const Bot::NavGraph& map, const Fact& fact); // whether it is so; Live answers that it is not
-    // The same for the facts of a Slig: Holds, Dead, and where a Slig of the map stands (ViewSligs.cpp)
+    // The same for the facts of a Slig: Holds, Dead, and where a Slig of the map stands (WorldViewSligs.cpp)
     static bool LiveSlig(const Bot::World& world, const Bot::NavGraph& map, const Fact& fact);
     static bool LiveMudokon(const Bot::World& world, const Bot::NavGraph& map, const Fact& fact);
     static bool BallLies(const Bot::World& world, const Bot::Entity& ball);
@@ -77,7 +77,7 @@ public:
     void AddStep(const Lever& step) { mSteps.push_back(step); } // (for the unit tests)
     const std::vector<Works>& AllWorks() const { return mWorks; }
     std::vector<std::vector<u32>> Crews() const; // the Mudokons that can be called together: those of one screen that take orders, two at least
-    bool NeedsEveryMudokon() const; // some wheels want all that are left (ViewSingers.cpp)
+    bool NeedsEveryMudokon() const; // some wheels want all that are left (WorldViewSingers.cpp)
     const std::vector<Sligger>& Sligs() const { return mSligs; }
     bool OnScreenOf(const Sligger& slig) const;
     const std::vector<Hunter>& Hunters() const { return mHunters; }
@@ -125,7 +125,7 @@ public:
     bool GoesElsewhereNow(const Bot::NavEdge& edge) const;
     bool DoorIsShut(const Bot::NavEdge& edge) const;
     bool LosesThrowables(Place place) const; // a door on his way there takes them
-    // On to the platform of a lift that stands at another stop now (ViewLifts.cpp): no way until it is brought
+    // On to the platform of a lift that stands at another stop now (WorldViewLifts.cpp): no way until it is brought
     bool LiftIsAway(const Bot::NavEdge& edge) const;
     s32 LiftStopOf(const Bot::NavEdge& edge) const;
     bool PortalIsNotThere(const Bot::NavEdge& edge) const; // a bird portal its switch has not made yet
@@ -209,7 +209,7 @@ public:
     std::vector<Place> PlacesApartFrom(const Place& place) const;
     // The places eNearer, by their number: cells the Runner wants to time something from
     void SetNearer(const std::vector<std::vector<Cell>>& cells) const;
-    // Keys the build set twice with different values (empty when the View is whole): the Runner is stuck with a FAULT on it
+    // Keys the build set twice with different values (empty when the WorldView is whole): the Runner is stuck with a FAULT on it
     const std::string& Conflict() const { return mConflict; }
     const std::vector<u32>& CalmSligs() const
     {
@@ -224,7 +224,7 @@ private:
     bool mHangs = false, mDucks = false;
     Beast mBeast;
     AirThings mAir;
-    void NoteAir(const Bot::World& world, const Bot::AbeState& abe); // (Exoddus/ViewAir.cpp)
+    void NoteAir(const Bot::World& world, const Bot::AbeState& abe); // (Exoddus/WorldViewAir.cpp)
     void NoteAirPlaces();
     GlukkonsHere mGlukkons;
     std::vector<Cell> CellsOfAll(Place place) const;
@@ -246,7 +246,7 @@ private:
     std::vector<s32> mFloors; // the same, low ceilings and all (FloorOf)
     bool FindWay(Cell from, const std::function<bool(s32)>& there, const Bot::NavGraph::EdgeCost& cost, std::vector<s32>& edges, s32& total) const; Bot::NavGraph::EdgeCost LineCost(bool byRun = false, bool overThings = false, Beast::Way beast = Beast::Way::eAsItIs) const;
     std::vector<bool> mDovesMind; // by cell: in it he scares the doves of a portal that is not used up
-    std::vector<s32> mGoneFeatures; // the map's things that are gone now (ViewWays.cpp)
+    std::vector<s32> mGoneFeatures; // the map's things that are gone now (WorldViewWays.cpp)
     void NoteThrowing(const Bot::World& world, const Bot::AbeState& abe);
     void NoteWhatIsOut(const Bot::World& world);
     void NoteThrowPlaces();
@@ -255,14 +255,14 @@ private:
     void NoteSwitches(const Bot::World& world);
     void NoteOwnSwitches(const Bot::World& world);
     void NoteLever(const Bot::World& world, const Bot::NavGraph& map, const Bot::Entity& e);
-    void NoteSteps(const Bot::World& world); // (ViewSingers.cpp)
+    void NoteSteps(const Bot::World& world); // (WorldViewSingers.cpp)
     void NoteRingTargets(const Bot::World& world);
     void NoteWorks(const Bot::World& world);
     void NoteWhoTurns(const Bot::World& world);
     std::vector<Works> mWorks;
     std::vector<Cell> ScreenCells(u32 thing) const;
     std::vector<RingTarget> mRingTargets;
-    void NoteSinger(const Bot::World& world, const Bot::NavGraph& map, const Bot::Entity& e); // (ViewSingers.cpp)
+    void NoteSinger(const Bot::World& world, const Bot::NavGraph& map, const Bot::Entity& e); // (WorldViewSingers.cpp)
     void NoteWhoIsByAPortal(const Bot::World& world);
     std::map<u32, s32> mHangSwitch;
     std::map<u32, s32> mPut;

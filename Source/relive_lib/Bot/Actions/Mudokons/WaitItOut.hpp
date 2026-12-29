@@ -16,21 +16,21 @@ public:
         return Who::Abe();
     }
     // (a fact that is false: some Mudokon is alerted)
-    Facts Needs() const override
+    Facts Preconditions() const override
     {
         return {Fact{NobodyListens().mKey, 0}};
     }
-    Facts Changes() const override
+    Facts ExpectedResult() const override
     {
         return {NobodyListens()};
     }
-    Lines Do(const View& view) const override;
+    Lines InputToPerform(const WorldView& view) const override;
     s32 Cost(const Bot::NavGraph&) const override;
     std::string Text() const override
     {
         return "Wait until no Mudokon listens";
     }
-    static void Find(const View& view, Offers& offers);
+    static void Find(const WorldView& view, PossibleActions& offers);
 };
 
 } // namespace BotCore

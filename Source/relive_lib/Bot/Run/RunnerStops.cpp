@@ -21,7 +21,7 @@ const Never* Runner::NeedOf(const Action& stop) const
     return need == mNevers.end() ? nullptr : &*need;
 }
 
-s32 Runner::CellsLeft(const Action& action, const View& view, const std::vector<Bot::Answer::Stop>& hits)
+s32 Runner::CellsLeft(const Action& action, const WorldView& view, const std::vector<Bot::Answer::Stop>& hits)
 {
     const std::vector<Cell> way = WayOf(action, view);
     return way.empty() || hits.empty() ? -1 : static_cast<s32>(way.size() - 1 - FarthestHit(view, way, hits));
@@ -29,7 +29,7 @@ s32 Runner::CellsLeft(const Action& action, const View& view, const std::vector<
 
 // Every try from the stop came as far as only the best did before, and none of what had ended the others sooner (a saw) ended one: that lies behind him. But not where
 // what ends them now hangs on a switch (an electric wall): it stays shut for him until that is turned, and that is done from here
-bool Runner::IsPast(const Never& need, const Action& action, const View& view, const std::vector<Bot::Answer::Stop>& hits)
+bool Runner::IsPast(const Never& need, const Action& action, const WorldView& view, const std::vector<Bot::Answer::Stop>& hits)
 {
     const std::vector<Guid>& before = need.mComesAndGoes;
     return !before.empty() && !hits.empty() && std::all_of(hits.begin(), hits.end(), [&](const Bot::Answer::Stop& hit) {
@@ -71,7 +71,7 @@ std::function<std::shared_ptr<Bot::Ask>(const Bot::Answer*)> Runner::OnFromTheSt
     mFromStop.mAction = wanted;
     mFromStop.mCellsLeft = cellsLeft;
     return [this](const Bot::Answer* answer) -> std::shared_ptr<Bot::Ask> {
-        const std::unique_ptr<View> there = mAsk.Look();
+        const std::unique_ptr<WorldView> there = mAsk.Look();
         if (!there)
         {
             return nullptr;
@@ -85,7 +85,7 @@ std::function<std::shared_ptr<Bot::Ask>(const Bot::Answer*)> Runner::OnFromTheSt
             NoteNearestFromTheStop(answer->mStops);
             mFromStop.mVariant++;
         }
-        const Lines lines = mFromStop.mAction->Do(*there);
+        const Lines lines = mFromStop.mAction->InputToPerform(*there);
         // (before the last word every start around the try that got furthest: a gap between two mines may be open for less than the turns between the starts)
         const bool closer = !mFromStop.mFarther && !mFromStop.mLooksClose && mFromStop.mVariant >= lines.size() && mFromStop.mNearest.mLived > 0;
         mFromStop.mVariant = closer ? mFromStop.mNearest.mVariant : mFromStop.mVariant;
@@ -109,7 +109,7 @@ std::function<std::shared_ptr<Bot::Ask>(const Bot::Answer*)> Runner::OnFromTheSt
 
 // The last of all: no way there at any start, and the stops on it were given up because a Slig that did not know of him saw him on the way to each. Seen he may still get to one, and be out
 // of its sight there: they are asked once more without that wish
-bool Runner::StopWhereHeIsSeen(const Action& action, const View& view, const Bot::Answer& answer)
+bool Runner::StopWhereHeIsSeen(const Action& action, const WorldView& view, const Bot::Answer& answer)
 {
     const auto stops = mSeenAtStops.find(action.Text());
     if (stops == mSeenAtStops.end() || stops->second)
@@ -123,7 +123,7 @@ bool Runner::StopWhereHeIsSeen(const Action& action, const View& view, const Bot
 }
 
 // Nothing from the stop got through: he goes there all the same when one got farther, else the cell is no use
-void Runner::StopLedNowhere(const Action& stop, const View& view, const Bot::Answer& then)
+void Runner::StopLedNowhere(const Action& stop, const WorldView& view, const Bot::Answer& then)
 {
     const std::string what = mFromStop.mAction->Text();
     if (mFromStop.mFarther)
@@ -149,7 +149,7 @@ void Runner::StopLedNowhere(const Action& stop, const View& view, const Bot::Ans
 static const s32 kOfARow = 2; // search: cells: with no more than one between them he has nowhere to take off from the second
 
 // The mines of a row stop him together: a jump over it is another one when any of them is gone, so those that lie beside one that stopped him are named too
-void Runner::NoteTheRow(const View& view)
+void Runner::NoteTheRow(const WorldView& view)
 {
     const std::vector<Bot::NavNode>& nodes = view.Map().Nodes();
     for (std::size_t i = 0; i < mStoppers.size(); i++)

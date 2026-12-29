@@ -5,7 +5,7 @@
 
 namespace BotCore {
 
-Facts Sting::Changes() const
+Facts Sting::ExpectedResult() const
 {
     Facts changes;
     std::transform(mHoneys.begin(), mHoneys.end(), std::back_inserter(changes), [](const Beast::Honey& honey) { return Changed(honey.mId); });
@@ -13,7 +13,7 @@ Facts Sting::Changes() const
 }
 
 // With bees by him who stands only struggles (Oddysee's Abe::Motion_140_BeesStruggling): a hop, which is from a stand to a stand, is what he does when there is no other way
-static Line WithoutAStop(const View& view, Cell here, Cell to)
+static Line WithoutAStop(const WorldView& view, Cell here, Cell to)
 {
     const std::vector<s32> known = view.DearEdges();
     std::vector<s32> dear = known;
@@ -28,7 +28,7 @@ static Line WithoutAStop(const View& view, Cell here, Cell to)
 }
 
 // To the beast, and past it to either end of the floor it stands on: the bees take who is in their way
-Lines Sting::Do(const View& view) const
+Lines Sting::InputToPerform(const WorldView& view) const
 {
     const Cell here = view.CellOf(Who::Abe());
     const Cell beast = view.TheBeast().mCell;
@@ -51,7 +51,7 @@ Lines Sting::Do(const View& view) const
     for (const Cell cell : to)
     {
         const Line way = WithoutAStop(view, here, cell);
-        for (Line line : way.empty() ? Lines() : PullLever(Who::Abe(), mLever).Do(view))
+        for (Line line : way.empty() ? Lines() : PullLever(Who::Abe(), mLever).InputToPerform(view))
         {
             line.insert(line.end(), way.begin(), way.end());
             line.insert(line.end(), {Step::Until(BeastFreed()), Step::Until(NoBees())});
@@ -62,7 +62,7 @@ Lines Sting::Do(const View& view) const
 }
 
 // The ridden way to the honey, up to where it comes onto its screen: from there on the beast goes by itself. Up a lift it comes with him, and he does not get on again
-Lines Bait::Do(const View& view) const
+Lines Bait::InputToPerform(const WorldView& view) const
 {
     const Bot::NavGraph& map = view.Map();
     const Cell here = view.CellOf(Who::Abe());
@@ -82,7 +82,7 @@ Lines Bait::Do(const View& view) const
     return {line};
 }
 
-void Sting::Find(const View& view, Offers& offers)
+void Sting::Find(const WorldView& view, PossibleActions& offers)
 {
     const std::vector<Beast::Honey>& honeys = view.TheBeast().mHoneys;
     bool bees = std::any_of(view.Targets().begin(), view.Targets().end(), [](const Target& target) { return target.mFalls; });

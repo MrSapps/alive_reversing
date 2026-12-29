@@ -1,9 +1,9 @@
-#include "View.hpp"
-#include "ViewPlaces.hpp"
+#include "WorldView.hpp"
+#include "WorldViewPlaces.hpp"
 #include "World.hpp"
 #include <algorithm>
 
-// What the View says of brews and of what flies, read from the world.
+// What the WorldView says of brews and of what flies, read from the world.
 namespace BotCore {
 
 // He drinks where the game finds the machine under him (Abe::Motion_0_Idle asks for the TLV at his place), on the scale a machine is drawn in
@@ -35,7 +35,7 @@ static Flier FlierOf(const Bot::World& world, const Bot::NavGraph& map, const Bo
     return flier;
 }
 
-void View::NoteAir(const Bot::World& world, const Bot::AbeState& abe)
+void WorldView::NoteAir(const Bot::World& world, const Bot::AbeState& abe)
 {
     Put(FliesNothing().mKey, !world.mFlown.mLive ? 0 : Flies(world.mFlown.mFart ? kHisFart : world.mFlown.mId).mValue);
     for (const Bot::Entity& e : world.mEntities)
@@ -89,7 +89,7 @@ void View::NoteAir(const Bot::World& world, const Bot::AbeState& abe)
 }
 
 // The places of brews and of what flies: where a machine is drunk from, and the screen a chant takes a flying Slig on
-void View::NoteAirPlaces()
+void WorldView::NoteAirPlaces()
 {
     std::vector<Place> places;
     for (const Brewer& brewer : mAir.mBrewers)

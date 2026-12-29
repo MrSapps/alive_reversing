@@ -124,6 +124,6 @@ Bot/World/AirMap.hpp
 Bot/World/AirThings.hpp
 Bot/World/AirWays.cpp
 Bot/World/AirWays.hpp
-Bot/World/ViewAir.cpp
-Bot/World/ViewGlukkons.cpp
-Bot/World/ViewGlukkons.hpp
+Bot/World/WorldViewAir.cpp
+Bot/World/WorldViewGlukkons.cpp
+Bot/World/WorldViewGlukkons.hpp

@@ -58,7 +58,7 @@ std::vector<Bot::LineStep> Hang::LetGoSteps(const Bot::NavEdge& edge, const Live
     return out;
 }
 
-Line Hang::PullUp(const View& view, Who who)
+Line Hang::PullUp(const WorldView& view, Who who)
 {
     const Cell cell = view.CellOf(who);
     // (or he waits ducked where he could stand: up first. Under a low ceiling the crouch is no choice of his)
@@ -73,7 +73,7 @@ Line Hang::PullUp(const View& view, Who who)
     return {Step::HoldUntil(Bot::Btn::eUp, ComesUpOn(cell)), Step::Until(OnFloorOf(cell))};
 }
 
-std::vector<s32> Hang::WayTo(const View& view, Cell from, Cell to, bool byRun)
+std::vector<s32> Hang::WayTo(const WorldView& view, Cell from, Cell to, bool byRun)
 {
     s32 best = -1;
     s32 frames = 0;
@@ -102,7 +102,7 @@ std::vector<s32> Hang::WayTo(const View& view, Cell from, Cell to, bool byRun)
     return way;
 }
 
-std::vector<Cell> Hang::LedgesOf(const View& view, const std::vector<Cell>& way, std::size_t upTo)
+std::vector<Cell> Hang::LedgesOf(const WorldView& view, const std::vector<Cell>& way, std::size_t upTo)
 {
     std::vector<Cell> cells;
     for (std::size_t i = std::min(way.size(), upTo + 1); i-- > 1;)

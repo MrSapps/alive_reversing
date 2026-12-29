@@ -6,14 +6,14 @@
 
 namespace BotCore {
 
-Facts RunIn::Changes() const
+Facts RunIn::ExpectedResult() const
 {
     Facts changes = {Through(mLever.mId)};
     std::transform(mLever.mHangs.begin(), mLever.mHangs.end(), std::back_inserter(changes), [](u32 thing) { return Changed(thing); });
     return changes;
 }
 
-Lines RunIn::Do(const View& view) const
+Lines RunIn::InputToPerform(const WorldView& view) const
 {
     const Cell here = view.CellOf(Who::Abe());
     const Cell door = Drops::DoorOf(view.Map(), mLever.mSwitch);
@@ -24,7 +24,7 @@ Lines RunIn::Do(const View& view) const
     const auto& nodes = view.Map().Nodes();
     const u32 to = nodes[static_cast<std::size_t>(door)].mX < nodes[static_cast<std::size_t>(here)].mX ? Bot::Btn::eLeft : Bot::Btn::eRight;
     Lines lines;
-    for (Line line : PullLever(Who::Abe(), mLever).Do(view))
+    for (Line line : PullLever(Who::Abe(), mLever).InputToPerform(view))
     {
         const Step run = Step::HoldUntil(to | Bot::Btn::eRun, Through(mLever.mId));
         if (mLever.mKind == Lever::Kind::eRing)
@@ -46,7 +46,7 @@ std::string RunIn::Text() const
     return (mLever.mKind == Lever::Kind::eRing ? "Pull ring#" : "Pull lever#") + std::to_string(mLever.mId) + " and run in";
 }
 
-void RunIn::Find(const View& view, Offers& offers)
+void RunIn::Find(const WorldView& view, PossibleActions& offers)
 {
     for (const Lever& lever : view.Levers())
     {

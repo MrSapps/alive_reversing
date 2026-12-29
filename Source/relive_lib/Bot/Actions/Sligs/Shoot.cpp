@@ -5,7 +5,7 @@
 namespace BotCore {
 
 // The living Mudokons on the floor between the two cells
-std::vector<u32> Shoot::Between(const View& view, Cell from, Cell to) const
+std::vector<u32> Shoot::Between(const WorldView& view, Cell from, Cell to) const
 {
     const Bot::NavNode& a = view.Map().Nodes()[static_cast<std::size_t>(from)];
     const Bot::NavNode& b = view.Map().Nodes()[static_cast<std::size_t>(to)];
@@ -25,7 +25,7 @@ std::vector<u32> Shoot::Between(const View& view, Cell from, Cell to) const
 }
 
 // Face where it is from where he stands, shoot, and the proof is its death
-Lines Shoot::Do(const View& view) const
+Lines Shoot::InputToPerform(const WorldView& view) const
 {
     const Cell here = view.CellOf(Who::Slig(mSligId));
     std::vector<std::pair<u32, Cell>> targets; // (the cell it stands in, or while it walks or its screen is not loaded the one of its floor)
@@ -90,7 +90,7 @@ std::string Shoot::Text() const
     return (mHunter ? "Shoot hunter#" : "Shoot Slig#") + std::to_string(mTarget) + " with Slig#" + std::to_string(mSligId);
 }
 
-void Shoot::Find(const View& view, Offers& offers)
+void Shoot::Find(const WorldView& view, PossibleActions& offers)
 {
     for (const Sligger& held : view.Sligs())
     {

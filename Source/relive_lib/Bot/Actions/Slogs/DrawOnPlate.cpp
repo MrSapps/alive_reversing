@@ -7,14 +7,14 @@ namespace BotCore {
 
 static const std::size_t kCellsTried = 5; // search: the cells of his floor he throws from, his own first
 
-Facts DrawOnPlate::Changes() const
+Facts DrawOnPlate::ExpectedResult() const
 {
     Facts changes = StepOn::ChangesOf(mPlate);
     changes.push_back(Changed(mEater.mStopKey));
     return changes;
 }
 
-Lines DrawOnPlate::Do(const View& view) const
+Lines DrawOnPlate::InputToPerform(const WorldView& view) const
 {
     Lines lines;
     const Cell here = view.CellOf(Who::Abe());
@@ -32,7 +32,7 @@ Lines DrawOnPlate::Do(const View& view) const
     return lines;
 }
 
-void DrawOnPlate::Find(const View& view, Offers& offers)
+void DrawOnPlate::Find(const WorldView& view, PossibleActions& offers)
 {
     for (const Lever& plate : view.Steps())
     {

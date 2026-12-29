@@ -6,7 +6,7 @@ namespace BotCore {
 
 static const std::size_t kTurnsTried = 8; // search: the turns of the way at which he chants, the last ones first
 
-Facts GoUnseen::Leaves(const View& view) const
+Facts GoUnseen::Leaves(const WorldView& view) const
 {
     Facts left;
     for (const Place& place : view.PlacesApartFrom(mPlace))
@@ -17,7 +17,7 @@ Facts GoUnseen::Leaves(const View& view) const
 }
 
 // A turn of the way: what comes after it is taken another way than what was before (a floor walked along, a jump, a well)
-Lines GoUnseen::Do(const View& view) const
+Lines GoUnseen::InputToPerform(const WorldView& view) const
 {
     Lines lines;
     const Bot::NavGraph& map = view.Map();
@@ -44,7 +44,7 @@ Lines GoUnseen::Do(const View& view) const
     return lines;
 }
 
-void GoUnseen::Find(const View& view, Offers& offers)
+void GoUnseen::Find(const WorldView& view, PossibleActions& offers)
 {
     // (the lock that gives the power is a step of the same plan: a plan that knew of the chant on the spot only would use the power up before he is there)
     if (!Vanish::CanHaveThePower(view))
@@ -60,7 +60,7 @@ void GoUnseen::Find(const View& view, Offers& offers)
     for (const Place& place : view.Places())
     {
         const std::vector<Cell> cells = place.mKind == PlaceKind::eLeverStand || place.mKind == PlaceKind::eExit ? view.CellsOf(place) : std::vector<Cell>();
-        const bool reaches = !frames.empty() && std::any_of(cells.begin(), cells.end(), [&](Cell cell) { return frames[static_cast<std::size_t>(cell)] > 0 && !View::GoesThroughAThing(frames[static_cast<std::size_t>(cell)]); }); // (what shuts the way is changed first)
+        const bool reaches = !frames.empty() && std::any_of(cells.begin(), cells.end(), [&](Cell cell) { return frames[static_cast<std::size_t>(cell)] > 0 && !WorldView::GoesThroughAThing(frames[static_cast<std::size_t>(cell)]); }); // (what shuts the way is changed first)
         if (reaches && !view.IsTrue(In(Who::Abe(), place)))
         {
             offers.Add<GoUnseen>(place);

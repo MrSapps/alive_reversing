@@ -11,7 +11,7 @@ static const s32 kBurns[] = {0, 24, 48, 59, 66, 72, 78}; // search: turns a gren
 
 // (rolled: not those, but the cells he can stand in that a roll along his floor takes him to from a cell too low to stand in: there he can only throw
 // crouched, and where he can aim is a roll away)
-std::vector<Cell> Throw::CellsOfFloor(const View& view, Cell here, std::size_t most, bool rolled)
+std::vector<Cell> Throw::CellsOfFloor(const WorldView& view, Cell here, std::size_t most, bool rolled)
 {
     std::vector<std::pair<s32, Cell>> found;
     if (here < 0)
@@ -44,7 +44,7 @@ std::vector<Cell> Throw::CellsOfFloor(const View& view, Cell here, std::size_t m
 
 // The cells too low to stand in that he rolls to along such a floor, on the thing's side of him, the nearest first: what he throws crouched comes down a
 // few cells ahead of him, so in a tunnel he has to be that near, and how near is the game's answer
-std::vector<Cell> Throw::CrawledTo(const View& view, Cell here, s32 towardsX, std::size_t most)
+std::vector<Cell> Throw::CrawledTo(const WorldView& view, Cell here, s32 towardsX, std::size_t most)
 {
     std::vector<std::pair<s32, Cell>> found;
     const std::vector<Bot::NavNode>& nodes = view.Map().Nodes();
@@ -72,14 +72,14 @@ std::vector<Cell> Throw::CrawledTo(const View& view, Cell here, s32 towardsX, st
     return cells;
 }
 
-Facts Throw::Needs() const
+Facts Throw::Preconditions() const
 {
     Facts needs = {In(Who::Abe(), {PlaceKind::eThrowFrom, mTarget.mId}), Thrown(Throwing::eCarries)};
     mTarget.mFalls && mTarget.mForBeast ? needs.push_back(BeastEats()) : void();
     return needs;
 }
 
-Facts Throw::Changes() const
+Facts Throw::ExpectedResult() const
 {
     // (that it eats is the end of the line: it is at the meat then, wherever that lies, and he is nothing to it for a while)
     Facts changes = mTarget.mEats ? Facts{Changed(mTarget.mStopKey)} : Facts{Dead(mTarget.mId), Changed(mTarget.mStopKey)};
@@ -110,7 +110,7 @@ static std::vector<std::pair<Cell, bool>> ThrownFrom(const std::vector<Cell>& ce
 }
 
 // Out of the way of the bees of a sack: the nearest and the furthest cell on foot to each side that is on another screen than it
-static std::vector<Cell> AwayFrom(const View& view, Cell from, const Target& target)
+static std::vector<Cell> AwayFrom(const WorldView& view, Cell from, const Target& target)
 {
     const std::vector<Bot::NavNode>& nodes = view.Map().Nodes();
     std::vector<bool> comes(nodes.size(), false);
@@ -140,7 +140,7 @@ static std::vector<Cell> AwayFrom(const View& view, Cell from, const Target& tar
     return away;
 }
 
-Lines Throw::Do(const View& view) const
+Lines Throw::InputToPerform(const WorldView& view) const
 {
     Lines lines;
     // (the cells a roll away after all the others: what is asked from those he walks to stays as it was)
@@ -150,7 +150,7 @@ Lines Throw::Do(const View& view) const
     return lines;
 }
 
-void Throw::AddFrom(const View& view, const std::vector<Cell>& cells, Lines& lines) const
+void Throw::AddFrom(const WorldView& view, const std::vector<Cell>& cells, Lines& lines) const
 {
     const Cell here = view.CellOf(Who::Abe());
     for (const s32 burn : kBurns)
@@ -217,13 +217,13 @@ std::string Throw::Text() const
 }
 
 // A Slog that is awake obeys the Slig he takes over, and may be all that reaches the next one: it is blown up after the plans that use it. One asleep obeys nobody
-static bool IsOfUse(const View& view, const Target& target)
+static bool IsOfUse(const WorldView& view, const Target& target)
 {
     const bool slog = std::any_of(view.Hunters().begin(), view.Hunters().end(), [&target](const Hunter& hunter) { return hunter.mId == target.mId && !hunter.mAsleep && !hunter.mEatsMeat; });
     return slog && std::any_of(view.Sligs().begin(), view.Sligs().end(), [](const Sligger& slig) { return slig.mAlive && !slig.mHeld; });
 }
 
-void Throw::Find(const View& view, Offers& offers)
+void Throw::Find(const WorldView& view, PossibleActions& offers)
 {
     // (of a row of mines the nearest first: it is what he comes to, and over the others he may get when it is gone)
     std::vector<Target> targets = view.Targets();
@@ -242,7 +242,7 @@ void Throw::Find(const View& view, Offers& offers)
 }
 
 // One after the other, each when the last has blown up: to the one side, or to the other
-Lines ThrowAway::Do(const View& view) const
+Lines ThrowAway::InputToPerform(const WorldView& view) const
 {
     Lines lines;
     for (const Cell cell : Throw::CellsOfHisFloor(view, kCellsTried))
@@ -260,7 +260,7 @@ Lines ThrowAway::Do(const View& view) const
     return lines;
 }
 
-void ThrowAway::Find(const View& view, Offers& offers)
+void ThrowAway::Find(const WorldView& view, PossibleActions& offers)
 {
     for (const Giver& giver : view.Givers())
     {

@@ -9,7 +9,7 @@ namespace BotCore {
 static const s32 kAsleepLast = 100000; // search: a sleeping Slig comes after every awake one (a rank, not a cost)
 
 // The Slig Abe holds now (0: none)
-static u32 HeldId(const View& view)
+static u32 HeldId(const WorldView& view)
 {
     for (const Sligger& slig : view.Sligs())
     {
@@ -29,7 +29,7 @@ void Owner::AddWorth(const Fact& fact)
     }
 }
 
-void Owner::NoteWorth(const View& view)
+void Owner::NoteWorth(const WorldView& view)
 {
     // (a lock opens to a Slig's voice only: the one he holds may be the last)
     for (const Lever& lever : view.Levers())
@@ -90,7 +90,7 @@ void Owner::NoteWorth(const View& view)
 }
 
 // The Slig he holds gets to where it can shoot that one only by a lift: the lift stays where the Slig got off it, and his own way may want it
-static bool OnlyByALift(const View& view, u32 target)
+static bool OnlyByALift(const WorldView& view, u32 target)
 {
     bool byALift = false;
     for (const Sligger& held : view.Sligs())
@@ -111,7 +111,7 @@ static bool OnlyByALift(const View& view, u32 target)
 
 // Who stands alive on the screens that the map's way from his cell (or another) to a place passes (to the first cell of it that he has a way to): Dead(id) of each, but not
 // one that would cost him a lift
-Facts Owner::OnTheWayTo(const View& view, Place place, Cell from)
+Facts Owner::OnTheWayTo(const WorldView& view, Place place, Cell from)
 {
     Facts found;
     const Cell here = from >= 0 ? from : view.CellOf(Who::Abe());
@@ -152,7 +152,7 @@ Facts Owner::OnTheWayTo(const View& view, Place place, Cell from)
 
 // With only the way out wanted nothing is worth a shot that stopped nothing yet, but who stands on the way to the goal in hand will: the plan for it from here
 // says where he is to go, and they are shot before the Slig is let go (once it is, they are his to pass unarmed)
-void Owner::NoteWorthOnTheWay(const View& view)
+void Owner::NoteWorthOnTheWay(const WorldView& view)
 {
     // (the Mudokons wanted too: every living Slig is on the list already. What hunts and the kennels on the way to each of those left and from it to its portal are not)
     for (const Fact& open : Wanted(view))
@@ -170,13 +170,13 @@ void Owner::NoteWorthOnTheWay(const View& view)
     {
         return;
     }
-    Offers all;
+    PossibleActions all;
     mFind(view, all);
     const Bot::Goap::Plan plan = Plan().Make(view, {mExitGoal ? Left(mExit) : mCurrent->mFact}, all, {});
     for (const s32 step : plan.mSteps)
     {
         // (and the switches it turns: a Slig he holds may be able to pull that lever, on a floor he would be shot on)
-        for (const Fact& change : all.All()[static_cast<std::size_t>(step)]->Changes())
+        for (const Fact& change : all.All()[static_cast<std::size_t>(step)]->ExpectedResult())
         {
             if (KindOf(change) == FactKind::eSwitch)
             {
@@ -196,13 +196,13 @@ void Owner::NoteWorthOnTheWay(const View& view)
 }
 
 // The Runner is at a boundary with a Slig held and the list not looked at: it waits one turn (no next action begins) for the owner to look
-bool Owner::PauseForWorth(const View& view) const
+bool Owner::PauseForWorth(const WorldView& view) const
 {
     return mCheckWorth && !mSubGoal && !OnTheWayOut() && HeldId(view) != 0;
 }
 
 // At each turn: a Slig newly held (or a goal of the list done with it still held) is the time to look at the list, where nothing is asked or played
-void Owner::LookAtHeld(const View& view)
+void Owner::LookAtHeld(const WorldView& view)
 {
     if (HeldId(view) != mHeld)
     {
@@ -219,18 +219,18 @@ void Owner::LookAtHeld(const View& view)
 }
 
 // A goal of mWorth with a plan that keeps the held Slig: the cheapest is taken (false when there is none)
-bool Owner::TakeWorth(const View& view)
+bool Owner::TakeWorth(const WorldView& view)
 {
     if (HeldId(view) == 0)
     {
         return false;
     }
     mPort.Log("[core] Slig#" + std::to_string(HeldId(view)) + " is held: " + std::to_string(mWorth.size()) + " goals on the list");
-    const Runner::Finder keepsIt = [this](const View& v, Offers& offers) {
+    const Runner::Finder keepsIt = [this](const WorldView& v, PossibleActions& offers) {
         mFind(v, offers);
         offers.DropEndsOfPossession();
     };
-    Offers probe;
+    PossibleActions probe;
     keepsIt(view, probe);
     // (what he took it over for comes first, where only the way out is wanted: shooting may take it where it can not come back from. But for a kennel of the list:
     // its Slogs come as he goes by. Not one that only that goal's own switch sets going)

@@ -1,5 +1,5 @@
 #include "BotTestsShared.hpp"
-#include "Bot/World/View.hpp"
+#include "Bot/World/WorldView.hpp"
 #include "Bot/World/World.hpp"
 #include <set>
 
@@ -59,7 +59,7 @@ struct LiveScene final
         mAbe.mCamera = 0;
         mAbe.mChanting = !so;
     }
-    bool Is(const BotCore::Fact& fact) const { return BotCore::View::Live(mWorld, mAbe, mMap, fact); }
+    bool Is(const BotCore::Fact& fact) const { return BotCore::WorldView::Live(mWorld, mAbe, mMap, fact); }
 };
 
 static BotCore::Fact Not(const BotCore::Fact& fact)

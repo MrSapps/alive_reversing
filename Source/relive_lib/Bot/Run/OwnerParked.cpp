@@ -9,7 +9,7 @@ static const s32 kNearerBy = 4; // search: a quarter of the way less is nearer
 static const s32 kParkedAgain = 3; // search: a goal put off that often since the last one that was reached waits for the next that is
 
 // What the world is now, apart from where Abe stands: a Slig's calm, a switch, who listens or follows, who is dead or rescued
-Facts Owner::WorldOf(const View& view)
+Facts Owner::WorldOf(const WorldView& view)
 {
     Facts world;
     for (const Fact& fact : view.Now().Facts())
@@ -23,7 +23,7 @@ Facts Owner::WorldOf(const View& view)
 }
 
 // How far off the Mudokon of a goal is by the map's way to where it hears him (-1: no way, or it is no Mudokon's goal)
-s32 Owner::FramesTo(const View& view, const Fact& goal)
+s32 Owner::FramesTo(const WorldView& view, const Fact& goal)
 {
     const Cell here = view.CellOf(Who::Abe());
     for (const Mudokon& mud : view.Mudokons())
@@ -47,7 +47,7 @@ static const s32 kNoWayYet = 100000; // search: a Mudokon the map has no way to 
 
 // Of the goals of one line the nearest comes first, whatever its plan costs: a way through the whole path does not get past what lies on it. Whoever sets off a rain of
 // rocks when it is through comes after all the others, those with no way yet too: from then on the way to them may be the end of him
-s32 Owner::FarOff(const View& view, const Goal& goal)
+s32 Owner::FarOff(const WorldView& view, const Goal& goal)
 {
     const s32 frames = FramesTo(view, goal.mFact);
     const auto mud = std::find_if(view.Mudokons().begin(), view.Mudokons().end(), [&goal](const Mudokon& m) { return Rescued(m.mId) == goal.mFact; });
@@ -55,7 +55,7 @@ s32 Owner::FarOff(const View& view, const Goal& goal)
     return KindOf(goal.mFact) != FactKind::eRescued ? 0 : last + (frames < 0 ? kNoWayYet : frames);
 }
 
-const Owner::Parked* Owner::NearerNow(const View& view) const
+const Owner::Parked* Owner::NearerNow(const WorldView& view) const
 {
     for (const Parked& parked : mParked)
     {
@@ -82,7 +82,7 @@ void Owner::TurnBackFor(const Parked& parked)
 }
 
 // A goal not parked, or parked in another world than this: the facts it was parked on are other than they were (no timer)
-bool Owner::Eligible(const Goal& goal, const View& view) const
+bool Owner::Eligible(const Goal& goal, const WorldView& view) const
 {
     const auto times = mTimesParked.find(goal);
     if (times != mTimesParked.end() && times->second >= kParkedAgain)
@@ -98,7 +98,7 @@ void Owner::Unpark(const std::function<bool(const Goal&)>& done)
     mParked.erase(std::remove_if(mParked.begin(), mParked.end(), [&done](const Parked& p) { return done(p.mGoal); }), mParked.end());
 }
 
-void Owner::Park(const Goal& goal, const std::string& reason, const View& view)
+void Owner::Park(const Goal& goal, const std::string& reason, const WorldView& view)
 {
     Unpark([&goal](const Goal& g) { return g == goal; });
     mParked.push_back({goal, reason, WorldOf(view)});

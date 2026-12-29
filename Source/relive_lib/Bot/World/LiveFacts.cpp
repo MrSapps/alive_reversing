@@ -1,4 +1,4 @@
-#include "View.hpp"
+#include "WorldView.hpp"
 #include <iterator>
 #include <functional>
 #include <algorithm>
@@ -57,7 +57,7 @@ Reading ReadingOf(const Fact& fact)
 }
 
 // Whether the game has the fact at the value asked for. The one place that knows of a "not": the reads below say whether it is so
-bool View::Live(const Bot::World& world, const Bot::AbeState& abe, const Bot::NavGraph& map, const Fact& fact)
+bool WorldView::Live(const Bot::World& world, const Bot::AbeState& abe, const Bot::NavGraph& map, const Fact& fact)
 {
     if (GlukkonsHere::IsAbout(world, fact))
     {

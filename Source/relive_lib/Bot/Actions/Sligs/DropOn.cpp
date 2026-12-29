@@ -7,9 +7,9 @@ namespace BotCore {
 static const s32 kFallsWithin = 150; // search: turns from the pull to the end of the fall; it was not on the door when they are over
 
 // The lever as it is pulled, and then until the Slig is dead (the switch's value is no part of it: the door may shut by itself and put it back)
-Lines DropOn::Do(const View& view) const
+Lines DropOn::InputToPerform(const WorldView& view) const
 {
-    Lines lines = PullLever(Who::Abe(), mLever).Do(view);
+    Lines lines = PullLever(Who::Abe(), mLever).InputToPerform(view);
     for (Line& line : lines)
     {
         if (mLever.mKind == Lever::Kind::eLever)
@@ -27,7 +27,7 @@ std::string DropOn::Text() const
 }
 
 // Whether a trap door of the lever's switch, or a saw it sets going, is in the stretch of floor the cell is on (-1: in any)
-static bool InItsFloor(const View& view, const Lever& lever, Cell cell)
+static bool InItsFloor(const WorldView& view, const Lever& lever, Cell cell)
 {
     const auto& nodes = view.Map().Nodes();
     const s32 switchId = lever.mSwitch;
@@ -46,7 +46,7 @@ static bool InItsFloor(const View& view, const Lever& lever, Cell cell)
     return false;
 }
 
-void DropOn::Find(const View& view, Offers& offers)
+void DropOn::Find(const WorldView& view, PossibleActions& offers)
 {
     for (const Lever& lever : view.Levers())
     {

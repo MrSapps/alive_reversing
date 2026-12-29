@@ -9,7 +9,7 @@ namespace BotCore {
 static const std::size_t kFloorsTried = 4; // search: the floors that hear him, the one he is soonest on first
 static const s32 kTimesALead = 3;          // search: to lead it with him, and to chant from its own floor, comes first
 
-Facts LeadApart::Leaves(const View& view) const
+Facts LeadApart::Leaves(const WorldView& view) const
 {
     Facts left;
     for (const Place& place : view.PlacesApartFrom({PlaceKind::eChantFar, mPortal}))
@@ -20,7 +20,7 @@ Facts LeadApart::Leaves(const View& view) const
 }
 
 // One cell of each floor, the nearest: which of the floors he can stay on the game says
-static std::vector<Cell> NearestOfEachFloor(const View& view, Place place)
+static std::vector<Cell> NearestOfEachFloor(const WorldView& view, Place place)
 {
     std::set<s32> floors;
     std::vector<Cell> cells;
@@ -34,7 +34,7 @@ static std::vector<Cell> NearestOfEachFloor(const View& view, Place place)
     return cells;
 }
 
-Lines LeadApart::Do(const View& view) const
+Lines LeadApart::InputToPerform(const WorldView& view) const
 {
     const Line call = {Step::Say(Speak::eHello), Step::Until(Answered(mMud)), Step::SayTo(Speak::eFollowMe, mMud), Step::Until(Following(mMud))};
     Lines lines;
@@ -56,7 +56,7 @@ std::string LeadApart::Text() const
     return "Lead Mudokon#" + std::to_string(mMud) + " to portal#" + std::to_string(mPortal) + " from another floor";
 }
 
-void LeadApart::Find(const View& view, Offers& offers)
+void LeadApart::Find(const WorldView& view, PossibleActions& offers)
 {
     const Cell here = view.CellOf(Who::Abe());
     for (const Mudokon& mud : view.Mudokons())

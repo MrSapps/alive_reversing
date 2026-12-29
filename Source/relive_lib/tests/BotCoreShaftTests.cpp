@@ -1,5 +1,5 @@
 #include "BotTestsShared.hpp"
-#include "Bot/World/View.hpp"
+#include "Bot/World/WorldView.hpp"
 #include "Bot/World/World.hpp"
 
 // A lift's shaft is a hole while the lift stands at another stop: for the slide a running jump ends in, and for the way back over a drop.
@@ -18,14 +18,14 @@ static NavInput FloorsWithALift()
     return in;
 }
 
-static BotCore::View ViewOf(const NavGraph& map, const World& world)
+static BotCore::WorldView ViewOf(const NavGraph& map, const World& world)
 {
     AbeState abe;
     abe.mValid = true;
     abe.mOnGround = true;
     abe.mX = 562;
     abe.mY = 220;
-    return BotCore::View(world, abe, map);
+    return BotCore::WorldView(world, abe, map);
 }
 
 static World WorldWithTheLiftAt(s32 y)
@@ -72,8 +72,8 @@ TEST(BotCoreShaft, ARunningJumpWhoseSlideEndsOnALiftThatIsAwayIsNoWay)
     ASSERT_GE(jump.mFrom, 0);
     const World away = WorldWithTheLiftAt(100);
     const World there = WorldWithTheLiftAt(220);
-    const BotCore::View viewAway = ViewOf(map, away);
-    const BotCore::View viewThere = ViewOf(map, there);
+    const BotCore::WorldView viewAway = ViewOf(map, away);
+    const BotCore::WorldView viewThere = ViewOf(map, there);
     EXPECT_TRUE(viewAway.LiftIsAway(jump));
     EXPECT_EQ(viewAway.LiftStopOf(jump), map.Nodes()[static_cast<std::size_t>(platform)].mLiftStop);
     EXPECT_FALSE(viewThere.LiftIsAway(jump));

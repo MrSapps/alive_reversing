@@ -8,13 +8,13 @@ namespace BotCore {
 
 static const std::size_t kCellsTried = 3; // search: to how many cells of that screen he leads it, the nearest to the end of the floor first
 
-Facts LeadOn::Needs() const
+Facts LeadOn::Preconditions() const
 {
     return {In(Who::Abe(), {PlaceKind::eHello, mMud}), NobodyListens(), StandsOn(mMud, mDrop.mFrom)};
 }
 
 // Where he is no more: every place that has none of the cells beyond the edge (he is on their screen)
-Facts LeadOn::Leaves(const View& view) const
+Facts LeadOn::Leaves(const WorldView& view) const
 {
     Facts left;
     for (const Place& place : view.PlacesApartFrom({PlaceKind::eBeyond, mNumber}))
@@ -24,7 +24,7 @@ Facts LeadOn::Leaves(const View& view) const
     return left;
 }
 
-Lines LeadOn::Do(const View& view) const
+Lines LeadOn::InputToPerform(const WorldView& view) const
 {
     const std::vector<Bot::NavNode>& nodes = view.Map().Nodes();
     const s32 edge = nodes[static_cast<std::size_t>(mDrop.mEdge)].mX;
@@ -57,7 +57,7 @@ std::string LeadOn::Text() const
     return "Lead Mudokon#" + std::to_string(mMud) + " on to edge#" + std::to_string(mNumber);
 }
 
-void LeadOn::Find(const View& view, Offers& offers)
+void LeadOn::Find(const WorldView& view, PossibleActions& offers)
 {
     for (const Mudokon& mud : view.Mudokons())
     {
@@ -76,7 +76,7 @@ void LeadOn::Find(const View& view, Offers& offers)
     }
 }
 
-bool Halt::HasTo(const View& view, u32 number)
+bool Halt::HasTo(const WorldView& view, u32 number)
 {
     const Cell edge = view.DropsOfPath()[number].mEdge;
     std::vector<s32> way;
@@ -87,12 +87,12 @@ bool Halt::HasTo(const View& view, u32 number)
     return std::any_of(way.begin(), way.end(), [&](s32 at) { return view.ScreenOfCell(view.Map().Edges()[static_cast<std::size_t>(at)].mTo) != view.ScreenOfCell(edge); });
 }
 
-Lines Halt::Do(const View&) const
+Lines Halt::InputToPerform(const WorldView&) const
 {
     return {{Step::SayTo(Speak::eWait, mMud), Step::Until(Fact{Following(mMud).mKey, 0}), Step::Until(NobodyListens())}};
 }
 
-void Halt::Find(const View& view, Offers& offers)
+void Halt::Find(const WorldView& view, PossibleActions& offers)
 {
     std::set<s32> screens;
     for (std::size_t i = 0; i < view.DropsOfPath().size(); i++)

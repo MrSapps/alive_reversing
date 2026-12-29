@@ -1,5 +1,5 @@
-#include "View.hpp"
-#include "ViewPlaces.hpp"
+#include "WorldView.hpp"
+#include "WorldViewPlaces.hpp"
 #include "World.hpp"
 #include "GameSide.hpp"
 #include <algorithm>
@@ -24,7 +24,7 @@ static const Bot::Entity* LeverBy(const Bot::World& world, const Bot::Entity& mu
 }
 
 // (Entity::mInputs[0] of it: 0 it pulls the lever by it, 1 it gives the ring, 2 it brings down the lift whose number is mInputs[1])
-void View::NoteSinger(const Bot::World& world, const Bot::NavGraph& map, const Bot::Entity& e)
+void WorldView::NoteSinger(const Bot::World& world, const Bot::NavGraph& map, const Bot::Entity& e)
 {
     Lever singer;
     singer.mId = e.mId;
@@ -58,7 +58,7 @@ void View::NoteSinger(const Bot::World& world, const Bot::NavGraph& map, const B
     mLevers.push_back(singer);
 }
 
-// What is set by stepping on it and by no key: the plates and the invisible zones of the path (Exoddus: Oddysee's plates are kept apart, View::NotePlates)
+// What is set by stepping on it and by no key: the plates and the invisible zones of the path (Exoddus: Oddysee's plates are kept apart, WorldView::NotePlates)
 static Lever StepOf(const Bot::World& world, const Bot::NavGraph& map, const Bot::Entity& e)
 {
     Lever step;
@@ -83,7 +83,7 @@ static Lever StepOf(const Bot::World& world, const Bot::NavGraph& map, const Bot
     return step;
 }
 
-void View::NoteSteps(const Bot::World& world)
+void WorldView::NoteSteps(const Bot::World& world)
 {
     for (const Bot::Entity& e : world.mEntities)
     {
@@ -94,7 +94,7 @@ void View::NoteSteps(const Bot::World& world)
 }
 
 // Those that are there still, by the screen each is on (in the order of the screens)
-void View::NoteRingTargets(const Bot::World& world)
+void WorldView::NoteRingTargets(const Bot::World& world)
 {
     for (const Bot::Entity& e : world.mEntities)
     {
@@ -114,7 +114,7 @@ void View::NoteRingTargets(const Bot::World& world)
 }
 
 // The cells of the screen of a thing the ring blows up (none: it is no such thing)
-std::vector<Cell> View::ScreenCells(u32 thing) const
+std::vector<Cell> WorldView::ScreenCells(u32 thing) const
 {
     std::vector<Cell> cells;
     const auto of = std::find_if(mRingTargets.begin(), mRingTargets.end(), [thing](const RingTarget& t) { return t.mId == thing; });
@@ -174,7 +174,7 @@ static std::vector<u32> ByTheGateOf(const Bot::World& world, const Bot::NavGraph
 }
 
 // (there may be several: in Mudanchee's vault, path 4, a Scrab stands between the gates of two levers)
-std::vector<std::pair<s32, bool>> View::GatesOfHunter(u32 hunter) const
+std::vector<std::pair<s32, bool>> WorldView::GatesOfHunter(u32 hunter) const
 {
     std::vector<std::pair<s32, bool>> gates;
     for (const Lever& lever : mLevers)
@@ -208,7 +208,7 @@ void AddWhatItTurnsToo(const Bot::World& world, const Bot::NavGraph& map, s32 sw
 }
 
 // What sets a switch once all of its inputs are on
-void View::NoteWorks(const Bot::World& world)
+void WorldView::NoteWorks(const Bot::World& world)
 {
     for (const Bot::Entity& logic : world.mEntities)
     {
@@ -236,7 +236,7 @@ void View::NoteWorks(const Bot::World& world)
 }
 
 // A wheel sets its switch in each frame that somebody turns it (the game: WorkWheel::VUpdate), so who has been set to one holds it for as long as it takes the others
-void View::NoteWhoTurns(const Bot::World& world)
+void WorldView::NoteWhoTurns(const Bot::World& world)
 {
     for (const Lever& wheel : mLevers)
     {
@@ -245,13 +245,13 @@ void View::NoteWhoTurns(const Bot::World& world)
 }
 
 // Some wheels that are not done yet want every Mudokon that is left: when one of them dies there is no way on
-bool View::NeedsEveryMudokon() const
+bool WorldView::NeedsEveryMudokon() const
 {
     const std::size_t left = static_cast<std::size_t>(std::count_if(mMuds.begin(), mMuds.end(), [](const Mudokon& mud) { return mud.mAlive && !mud.mRescuedNow; }));
     return left > 0 && std::any_of(mWorks.begin(), mWorks.end(), [&](const Works& works) { return works.mAtOnce && !IsTrue(SwitchIs(works.mSwitch, 1)) && works.mWheels.size() == left + 1; });
 }
 
-std::vector<std::vector<u32>> View::Crews() const
+std::vector<std::vector<u32>> WorldView::Crews() const
 {
     std::map<s32, std::vector<u32>> byScreen;
     for (const Mudokon& mud : mMuds)

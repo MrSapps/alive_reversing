@@ -20,7 +20,7 @@
 #include "Bot/Actions/Mudokons/WalkIn.hpp"
 #include "Bot/Actions/Sligs/TakeOver.hpp"
 #include "Bot/Actions/Items/Throw.hpp"
-#include "Bot/World/View.hpp"
+#include "Bot/World/WorldView.hpp"
 #include "PsxDisplay.hpp"
 #include <map>
 
@@ -36,15 +36,15 @@ public:
     {
         return BotCore::Who::Abe();
     }
-    BotCore::Facts Needs() const override
+    BotCore::Facts Preconditions() const override
     {
         return {};
     }
-    BotCore::Facts Changes() const override
+    BotCore::Facts ExpectedResult() const override
     {
         return {BotCore::Rescued(7)};
     }
-    BotCore::Lines Do(const BotCore::View&) const override
+    BotCore::Lines InputToPerform(const BotCore::WorldView&) const override
     {
         return {{BotCore::Step::Press(Bot::Btn::eChant)}};
     }
@@ -82,7 +82,7 @@ public:
         }
         return ++mTicket;
     }
-    std::unique_ptr<BotCore::View> Look() override
+    std::unique_ptr<BotCore::WorldView> Look() override
     {
         return mLook ? mLook() : nullptr;
     }
@@ -96,7 +96,7 @@ public:
     }
     u32 mFrame = 1;
     bool mOnlyLooks = false;
-    std::function<std::unique_ptr<BotCore::View>()> mLook; // (the look-ahead's world, for the tests that need one)
+    std::function<std::unique_ptr<BotCore::WorldView>()> mLook; // (the look-ahead's world, for the tests that need one)
     std::function<void(const Bot::Ask&, Bot::Answer&)> mRespond; // (the answer to an ask made from the ask itself)
     const Bot::Answer* Get(u32) override
     {
@@ -194,15 +194,15 @@ public:
     {
         return BotCore::Who::Abe();
     }
-    BotCore::Facts Needs() const override
+    BotCore::Facts Preconditions() const override
     {
         return {};
     }
-    BotCore::Facts Changes() const override
+    BotCore::Facts ExpectedResult() const override
     {
         return {BotCore::Rescued(7)};
     }
-    BotCore::Lines Do(const BotCore::View&) const override
+    BotCore::Lines InputToPerform(const BotCore::WorldView&) const override
     {
         return {{BotCore::Step::Press(Bot::Btn::eChant)}, {BotCore::Step::Press(Bot::Btn::eChant), BotCore::Step::Press(Bot::Btn::eChant)}};
     }
@@ -224,15 +224,15 @@ public:
     {
         return BotCore::Who::Abe();
     }
-    BotCore::Facts Needs() const override
+    BotCore::Facts Preconditions() const override
     {
         return {};
     }
-    BotCore::Facts Changes() const override
+    BotCore::Facts ExpectedResult() const override
     {
         return {BotCore::Changed(BotCore::NumberOfGuid(mStopper))};
     }
-    BotCore::Lines Do(const BotCore::View&) const override
+    BotCore::Lines InputToPerform(const BotCore::WorldView&) const override
     {
         return {{BotCore::Step::Press(Bot::Btn::eChant)}};
     }
@@ -254,9 +254,9 @@ class TurnsAndWaits final : public BotCore::Action
 {
 public:
     BotCore::Who WhoDoes() const override { return BotCore::Who::Abe(); }
-    BotCore::Facts Needs() const override { return {}; }
-    BotCore::Facts Changes() const override { return {BotCore::SwitchIs(30, 1)}; }
-    BotCore::Lines Do(const BotCore::View&) const override
+    BotCore::Facts Preconditions() const override { return {}; }
+    BotCore::Facts ExpectedResult() const override { return {BotCore::SwitchIs(30, 1)}; }
+    BotCore::Lines InputToPerform(const BotCore::WorldView&) const override
     {
         return {{BotCore::Step::Press(Bot::Btn::eAction), BotCore::Step::Until(BotCore::SwitchIs(30, 1)), BotCore::Step::Until(BotCore::Rescued(9))}};
     }
@@ -268,12 +268,12 @@ struct Scene final
 {
     Bot::NavGraph mMap;
     TablePort mPort;
-    BotCore::Offers mOffers;
-    BotCore::Runner mRunner{mPort, mOffers, [](const BotCore::View&, BotCore::Offers& offers) { offers.Add<DoIt>(); }};
+    BotCore::PossibleActions mOffers;
+    BotCore::Runner mRunner{mPort, mOffers, [](const BotCore::WorldView&, BotCore::PossibleActions& offers) { offers.Add<DoIt>(); }};
     BotCore::Facts mGoal{BotCore::Rescued(7)};
     Scene()
     {
-        const BotCore::View view(mMap);
+        const BotCore::WorldView view(mMap);
         mRunner.Begin(view, mGoal);
     }
 };
@@ -283,7 +283,7 @@ TEST(BotCoreRunner, WhenTheGameCanNotBeAskedHeStandsAndAsksAgainNextTurn)
 {
     Scene scene;
     scene.mPort.mCanAsk = false;
-    const BotCore::View view(scene.mMap);
+    const BotCore::WorldView view(scene.mMap);
     EXPECT_EQ(scene.mRunner.Step(view), BotCore::Turn::eAsking);
     EXPECT_EQ(scene.mRunner.Step(view), BotCore::Turn::eAsking);
     EXPECT_EQ(scene.mPort.mPuts, 0);
@@ -298,9 +298,9 @@ class HasNoLine final : public BotCore::Action
 {
 public:
     BotCore::Who WhoDoes() const override { return BotCore::Who::Abe(); }
-    BotCore::Facts Needs() const override { return {}; }
-    BotCore::Facts Changes() const override { return {BotCore::Rescued(7)}; }
-    BotCore::Lines Do(const BotCore::View&) const override { return {}; }
+    BotCore::Facts Preconditions() const override { return {}; }
+    BotCore::Facts ExpectedResult() const override { return {BotCore::Rescued(7)}; }
+    BotCore::Lines InputToPerform(const BotCore::WorldView&) const override { return {}; }
     s32 Cost(const Bot::NavGraph&) const override { return 1; }
     std::string Text() const override { return "Has no line"; }
 };
@@ -324,8 +324,8 @@ TEST(BotCoreRunner, LandingBesideAHunterHePlansAgainInTheSameTurn)
     {
         TablePort port;
         port.mLands = lands;
-        BotCore::Offers offers;
-        BotCore::Runner runner{port, offers, [](const BotCore::View&, BotCore::Offers& all) { all.Add<HasNoLine>(), all.Add<DoIt>(); }};
+        BotCore::PossibleActions offers;
+        BotCore::Runner runner{port, offers, [](const BotCore::WorldView&, BotCore::PossibleActions& all) { all.Add<HasNoLine>(), all.Add<DoIt>(); }};
         Bot::AbeState abe;
         abe.mValid = true;
         abe.mOnGround = true;
@@ -333,7 +333,7 @@ TEST(BotCoreRunner, LandingBesideAHunterHePlansAgainInTheSameTurn)
         abe.mPath = in.mPath;
         abe.mX = 300;
         abe.mY = 260;
-        BotCore::View view(Bot::World(), abe, map);
+        BotCore::WorldView view(Bot::World(), abe, map);
         BotCore::Hunter slog;
         slog.mId = 4;
         slog.mAsleep = true;
@@ -362,7 +362,7 @@ TEST(BotCoreRunner, TheFirstTryOfEachKindOfStopIsTracedOnce)
     died.mStart = 8;
     answer.mTrace = {waited};
     answer.mKindTraces = {{Bot::StopKind::eFactNotTrue, ReliveTypes::eNone, {waited}}, {Bot::StopKind::eAbeDead, ReliveTypes::eNone, {died}}, {Bot::StopKind::eAbeDead, ReliveTypes::eFlyingSlig, {died}}};
-    const BotCore::View view(scene.mMap);
+    const BotCore::WorldView view(scene.mMap);
     scene.mRunner.Step(view); // put
     scene.mRunner.Step(view); // the answer
     scene.mRunner.Step(view); // put
@@ -381,9 +381,9 @@ TEST(BotCoreRunner, ASwitchWhoseLastWaitIsTheEndOfHimIsAskedWithoutItAndTheWayOn
 {
     Bot::NavGraph map;
     TablePort port;
-    BotCore::Offers offers;
-    BotCore::Runner runner(port, offers, [](const BotCore::View&, BotCore::Offers& o) { o.Add<TurnsAndWaits>(); });
-    const BotCore::View view(map);
+    BotCore::PossibleActions offers;
+    BotCore::Runner runner(port, offers, [](const BotCore::WorldView&, BotCore::PossibleActions& o) { o.Add<TurnsAndWaits>(); });
+    const BotCore::WorldView view(map);
     runner.Begin(view, {BotCore::SwitchIs(30, 1)});
     std::vector<Bot::Ask> asks;
     port.mRespond = [&asks](const Bot::Ask& ask, Bot::Answer& answer) {
@@ -412,10 +412,10 @@ TEST(BotCoreRunner, ASwitchWhoseLastWaitIsTheEndOfHimIsNotTurnedWhenNothingHasAW
 {
     Bot::NavGraph map;
     TablePort port;
-    port.mLook = [&map]() { return std::make_unique<BotCore::View>(map); };
-    BotCore::Offers offers;
-    BotCore::Runner runner(port, offers, [](const BotCore::View&, BotCore::Offers& o) { o.Add<TurnsAndWaits>(); });
-    const BotCore::View view(map);
+    port.mLook = [&map]() { return std::make_unique<BotCore::WorldView>(map); };
+    BotCore::PossibleActions offers;
+    BotCore::Runner runner(port, offers, [](const BotCore::WorldView&, BotCore::PossibleActions& o) { o.Add<TurnsAndWaits>(); });
+    const BotCore::WorldView view(map);
     runner.Begin(view, {BotCore::SwitchIs(30, 1)});
     s32 played = 0;
     port.mRespond = [&played](const Bot::Ask& ask, Bot::Answer& answer) {
@@ -456,9 +456,9 @@ class TurnsAtOnce final : public BotCore::Action
 {
 public:
     BotCore::Who WhoDoes() const override { return BotCore::Who::Abe(); }
-    BotCore::Facts Needs() const override { return {}; }
-    BotCore::Facts Changes() const override { return {BotCore::SwitchIs(30, 1)}; }
-    BotCore::Lines Do(const BotCore::View&) const override { return {{BotCore::Step::HoldUntil(Bot::Btn::eUp, BotCore::SwitchIs(30, 1))}}; }
+    BotCore::Facts Preconditions() const override { return {}; }
+    BotCore::Facts ExpectedResult() const override { return {BotCore::SwitchIs(30, 1)}; }
+    BotCore::Lines InputToPerform(const BotCore::WorldView&) const override { return {{BotCore::Step::HoldUntil(Bot::Btn::eUp, BotCore::SwitchIs(30, 1))}}; }
     s32 Cost(const Bot::NavGraph&) const override { return 10; }
     std::string Text() const override { return "Turn at once"; }
 };
@@ -468,9 +468,9 @@ TEST(BotCoreRunner, ASwitchWithNoWaitWhoseStayIsTheEndOfHimIsAskedWithoutTheStay
 {
     Bot::NavGraph map;
     TablePort port;
-    BotCore::Offers offers;
-    BotCore::Runner runner(port, offers, [](const BotCore::View&, BotCore::Offers& o) { o.Add<TurnsAtOnce>(); });
-    const BotCore::View view(map);
+    BotCore::PossibleActions offers;
+    BotCore::Runner runner(port, offers, [](const BotCore::WorldView&, BotCore::PossibleActions& o) { o.Add<TurnsAtOnce>(); });
+    const BotCore::WorldView view(map);
     runner.Begin(view, {BotCore::SwitchIs(30, 1)});
     std::vector<Bot::Ask> asks;
     port.mRespond = [&asks](const Bot::Ask& ask, Bot::Answer& answer) {
@@ -504,7 +504,7 @@ TEST(BotCoreRunner, OnlyADeathInTheLastWaitOfASwitchCutsTheWait)
         answer.mVerdict = Bot::Verdict::eNoWay;
         answer.mStops = {died};
     };
-    const BotCore::View view(scene.mMap);
+    const BotCore::WorldView view(scene.mMap);
     scene.mRunner.Step(view);
     scene.mRunner.Step(view);
     ASSERT_GE(lens.size(), 2u);
@@ -515,7 +515,7 @@ TEST(BotCoreRunner, APassedLineIsDoneOnceTheGameShowsItsChanges)
 {
     Scene scene;
     scene.mPort.mAnswer.mVerdict = Bot::Verdict::ePass;
-    BotCore::View view(scene.mMap);
+    BotCore::WorldView view(scene.mMap);
     scene.mRunner.Step(view); // put
     scene.mRunner.Step(view); // the answer
     view.SetTrue(BotCore::Rescued(7));
@@ -525,7 +525,7 @@ TEST(BotCoreRunner, APassedLineIsDoneOnceTheGameShowsItsChanges)
 TEST(BotCoreRunner, AWayThatDoesNotLeaveThePathMayNotLeaveIt)
 {
     Scene scene;
-    BotCore::View view(scene.mMap);
+    BotCore::WorldView view(scene.mMap);
     scene.mRunner.Step(view);
     ASSERT_EQ(scene.mPort.mMayLeave.size(), 1u);
     EXPECT_FALSE(scene.mPort.mMayLeave[0]);
@@ -534,7 +534,7 @@ TEST(BotCoreRunner, AWayThatDoesNotLeaveThePathMayNotLeaveIt)
 TEST(BotCoreRunner, ChangesAlreadyTrueAreSkippedWithoutAsking)
 {
     Scene scene;
-    BotCore::View view(scene.mMap);
+    BotCore::WorldView view(scene.mMap);
     view.SetTrue(BotCore::Rescued(7));
     EXPECT_EQ(scene.mRunner.Step(view), BotCore::Turn::eDone);
     EXPECT_EQ(scene.mPort.mPuts, 0);
@@ -546,7 +546,7 @@ TEST(BotCoreRunner, ANeverBecomesANeedNothingMakesAndTheEndIsStuckNamingTheActio
     scene.mPort.mAnswer.mVerdict = Bot::Verdict::eNoWay;
     scene.mPort.mAnswer.mNever.mType = ReliveTypes::eSlig;
     scene.mPort.mAnswer.mNever.mKey = 5;
-    const BotCore::View view(scene.mMap);
+    const BotCore::WorldView view(scene.mMap);
     for (int i = 0; i < 20 && scene.mRunner.Count().mNevers == 0; i++)
     {
         scene.mRunner.Step(view); // a put, then its answer, in each stage
@@ -563,7 +563,7 @@ TEST(BotCoreRunner, ANeverIsOverWhenTheStoppersKeyHasChanged)
     scene.mPort.mAnswer.mVerdict = Bot::Verdict::eNoWay;
     scene.mPort.mAnswer.mNever.mType = ReliveTypes::eSlig;
     scene.mPort.mAnswer.mNever.mKey = 5;
-    const BotCore::View view(scene.mMap);
+    const BotCore::WorldView view(scene.mMap);
     for (int i = 0; i < 20 && scene.mRunner.Count().mNevers == 0; i++)
     {
         scene.mRunner.Step(view);
@@ -583,7 +583,7 @@ TEST(BotCoreRunner, AStoppersObjectComingIntoBeingDoesNotEndTheNever)
     scene.mPort.mAnswer.mNever.mKey = 0;
     scene.mPort.mAnswer.mNever.mFirstTried = 0; // (its own starts were tried)
     scene.mPort.mKey = 0;
-    const BotCore::View view(scene.mMap);
+    const BotCore::WorldView view(scene.mMap);
     for (int i = 0; i < 20 && scene.mRunner.Count().mNevers == 0; i++)
     {
         scene.mRunner.Step(view);
@@ -605,7 +605,7 @@ TEST(BotCoreRunner, ANeverSaidFromFarOffEndsWhenItsStopperComesInSight)
     scene.mPort.mAnswer.mNever.mType = ReliveTypes::eSlig;
     scene.mPort.mAnswer.mNever.mKey = 0;
     scene.mPort.mKey = 0;
-    const BotCore::View view(scene.mMap);
+    const BotCore::WorldView view(scene.mMap);
     for (int i = 0; i < 20 && scene.mRunner.Count().mNevers == 0; i++)
     {
         scene.mRunner.Step(view);
@@ -625,7 +625,7 @@ TEST(BotCoreRunner, AStoppersKeyIsAskedWithItsTlv)
     stop.mByTlv = Guid::NewGuid();
     scene.mPort.mAnswer.mVerdict = Bot::Verdict::eNoWay;
     scene.mPort.mAnswer.mStops = {stop};
-    const BotCore::View view(scene.mMap);
+    const BotCore::WorldView view(scene.mMap);
     for (int i = 0; i < 20 && scene.mRunner.Count().mNevers == 0; i++)
     {
         scene.mRunner.Step(view);
@@ -640,9 +640,9 @@ class FeedsIt final : public BotCore::Action
 public:
     explicit FeedsIt(const Guid& it) : mIt(it) {}
     BotCore::Who WhoDoes() const override { return BotCore::Who::Abe(); }
-    BotCore::Facts Needs() const override { return {}; }
-    BotCore::Facts Changes() const override { return {BotCore::Changed(BotCore::NumberOfGuid(mIt))}; }
-    BotCore::Lines Do(const BotCore::View&) const override { return {{BotCore::Step::Press(Bot::Btn::eChant)}}; }
+    BotCore::Facts Preconditions() const override { return {}; }
+    BotCore::Facts ExpectedResult() const override { return {BotCore::Changed(BotCore::NumberOfGuid(mIt))}; }
+    BotCore::Lines InputToPerform(const BotCore::WorldView&) const override { return {{BotCore::Step::Press(Bot::Btn::eChant)}}; }
     s32 Cost(const Bot::NavGraph&) const override { return 100; }
     std::string Text() const override { return "Feed it"; }
     u32 TurnsAway() const override { return BotCore::NumberOfGuid(mIt); }
@@ -655,9 +655,9 @@ class EndsAnother final : public BotCore::Action
 {
 public:
     BotCore::Who WhoDoes() const override { return BotCore::Who::Abe(); }
-    BotCore::Facts Needs() const override { return {}; }
-    BotCore::Facts Changes() const override { return {BotCore::Dead(9), BotCore::Rescued(8)}; }
-    BotCore::Lines Do(const BotCore::View&) const override { return {{BotCore::Step::Press(Bot::Btn::eChant)}}; }
+    BotCore::Facts Preconditions() const override { return {}; }
+    BotCore::Facts ExpectedResult() const override { return {BotCore::Dead(9), BotCore::Rescued(8)}; }
+    BotCore::Lines InputToPerform(const BotCore::WorldView&) const override { return {{BotCore::Step::Press(Bot::Btn::eChant)}}; }
     s32 Cost(const Bot::NavGraph&) const override { return 100; }
     std::string Text() const override { return "End another"; }
 };
@@ -703,9 +703,9 @@ TEST(BotCorePlan, WhatOnlyUndoesAFactIsNotLookedAt)
 TEST(BotCorePlan, ACreatureTurnedAwayInVainIsTurnedAwayAgainOnlyForWhatEndsSomething)
 {
     Bot::NavGraph map;
-    const BotCore::View view(map);
+    const BotCore::WorldView view(map);
     const Guid it = Guid::NewGuid();
-    BotCore::Offers offers;
+    BotCore::PossibleActions offers;
     offers.Add<DoIt>();
     offers.Add<EndsAnother>();
     offers.Add<FeedsIt>(it);
@@ -740,9 +740,9 @@ class WaitsForNoneOut final : public BotCore::Action
 {
 public:
     BotCore::Who WhoDoes() const override { return BotCore::Who::Abe(); }
-    BotCore::Facts Needs() const override { return {}; }
-    BotCore::Facts Changes() const override { return {BotCore::Rescued(7)}; }
-    BotCore::Lines Do(const BotCore::View&) const override { return {{BotCore::Step::Until(BotCore::Thrown(BotCore::Throwing::eGiven, false), 5), BotCore::Step::Press(Bot::Btn::eChant)}}; }
+    BotCore::Facts Preconditions() const override { return {}; }
+    BotCore::Facts ExpectedResult() const override { return {BotCore::Rescued(7)}; }
+    BotCore::Lines InputToPerform(const BotCore::WorldView&) const override { return {{BotCore::Step::Until(BotCore::Thrown(BotCore::Throwing::eGiven, false), 5), BotCore::Step::Press(Bot::Btn::eChant)}}; }
     s32 Cost(const Bot::NavGraph&) const override { return 100; }
     std::string Text() const override { return "Take it"; }
 };
@@ -765,9 +765,9 @@ TEST(BotCoreRunner, ANeverEarnedByAWaitIsOverWhenTheFactItWaitedForHolds)
         }
         port.mAnswer.mStops = {stop};
         port.mAnswer.mNever.mKey = port.mKey; // (what is named as its stopper does not change)
-        BotCore::Offers offers;
-        BotCore::Runner runner(port, offers, [](const BotCore::View&, BotCore::Offers& o) { o.Add<WaitsForNoneOut>(); });
-        BotCore::View view(map);
+        BotCore::PossibleActions offers;
+        BotCore::Runner runner(port, offers, [](const BotCore::WorldView&, BotCore::PossibleActions& o) { o.Add<WaitsForNoneOut>(); });
+        BotCore::WorldView view(map);
         view.SetTrue(BotCore::Thrown(BotCore::Throwing::eGiven)); // (a piece is out)
         runner.Begin(view, {BotCore::Rescued(7)});
         for (int i = 0; i < 60 && runner.Count().mNevers == 0; i++)
@@ -791,9 +791,9 @@ class TurnsItAway final : public BotCore::Action
 {
 public:
     BotCore::Who WhoDoes() const override { return BotCore::Who::Abe(); }
-    BotCore::Facts Needs() const override { return {}; }
-    BotCore::Facts Changes() const override { return {BotCore::Changed(77)}; }
-    BotCore::Lines Do(const BotCore::View&) const override { return {{BotCore::Step::Press(Bot::Btn::eChant)}}; }
+    BotCore::Facts Preconditions() const override { return {}; }
+    BotCore::Facts ExpectedResult() const override { return {BotCore::Changed(77)}; }
+    BotCore::Lines InputToPerform(const BotCore::WorldView&) const override { return {{BotCore::Step::Press(Bot::Btn::eChant)}}; }
     s32 Cost(const Bot::NavGraph&) const override { return 100; }
     std::string Text() const override { return "Feed it"; }
     u32 TurnsAway() const override { return 77; }
@@ -806,10 +806,10 @@ TEST(BotCoreRunner, TurningACreatureAwayIsDearerEachTimeAndComesToAnEnd)
     Bot::NavGraph map;
     TablePort port;
     port.mPassAt = 0;
-    BotCore::Offers offers;
-    const auto find = [](const BotCore::View&, BotCore::Offers& o) { o.Add<TurnsItAway>(); };
+    BotCore::PossibleActions offers;
+    const auto find = [](const BotCore::WorldView&, BotCore::PossibleActions& o) { o.Add<TurnsItAway>(); };
     BotCore::Runner runner(port, offers, find);
-    const BotCore::View view(map);
+    const BotCore::WorldView view(map);
     runner.Begin(view, {BotCore::Changed(77)}); // (never true in this view: it is planned again each time it is done)
     BotCore::Turn turn = BotCore::Turn::eAsking;
     std::vector<std::string> plans;
@@ -843,9 +843,9 @@ TEST(BotCoreRunner, WithNoPlanTheSentenceWalksBackFromTheGoalToWhatNothingMakes)
 {
     Bot::NavGraph map;
     TablePort port;
-    BotCore::Offers offers;
-    BotCore::Runner runner(port, offers, [](const BotCore::View&, BotCore::Offers&) {});
-    BotCore::View view(map);
+    BotCore::PossibleActions offers;
+    BotCore::Runner runner(port, offers, [](const BotCore::WorldView&, BotCore::PossibleActions&) {});
+    BotCore::WorldView view(map);
     runner.Begin(view, {BotCore::Rescued(7)});
     EXPECT_EQ(runner.Step(view), BotCore::Turn::eStuck);
     EXPECT_NE(runner.Why().find("Rescued(7)=1: no action makes it"), std::string::npos) << runner.Why();
@@ -855,7 +855,7 @@ TEST(BotCoreRunner, WhenNothingPassesTheStartsWidenFromWhereTheLastEndedAndOnlyT
 {
     Scene scene;
     scene.mPort.mPassAt = 209; // he has to wait 209 frames: the Slig is gone then
-    BotCore::View view(scene.mMap);
+    BotCore::WorldView view(scene.mMap);
     for (int i = 0; i < 20 && scene.mPort.mAsked.size() < 4; i++)
     {
         scene.mRunner.Step(view);
@@ -876,7 +876,7 @@ TEST(BotCoreRunner, WhenNothingPassesTheStartsWidenFromWhereTheLastEndedAndOnlyT
 }
 
 // Runs the scene until it is done or has a never; the number of asks made
-static int RunToTheEnd(Scene& scene, BotCore::View& view)
+static int RunToTheEnd(Scene& scene, BotCore::WorldView& view)
 {
     for (int i = 0; i < 40 && scene.mRunner.Count().mNevers == 0; i++)
     {
@@ -893,7 +893,7 @@ TEST(BotCoreRunner, ALoneStartThatPassesOnTheGridIsFoundEvenWhenTheSameSligStops
 {
     Scene scene;
     scene.mPort.mPassAt = 353; // 321, 337, 369, 385 are stopped by the Slig
-    BotCore::View view(scene.mMap);
+    BotCore::WorldView view(scene.mMap);
     RunToTheEnd(scene, view);
     EXPECT_EQ(scene.mRunner.Count().mNevers, 0);
     EXPECT_EQ(scene.mPort.mAsked.back().mFirst, 321);
@@ -903,7 +903,7 @@ TEST(BotCoreRunner, AStartTheGridNeverLooksAtGivesANeverOnlyAfterTheLastStage)
 {
     Scene scene;
     scene.mPort.mPassAt = 420; // between the starts of the grid at 16 and at 8
-    BotCore::View view(scene.mMap);
+    BotCore::WorldView view(scene.mMap);
     EXPECT_EQ(RunToTheEnd(scene, view), BotCore::Widen::Stages());
     EXPECT_EQ(scene.mRunner.Count().mNevers, 1);
     EXPECT_EQ(scene.mPort.mAsked.back().mCoarse, 7); // the last widths once more, at every 7th start (an odd number: 128 turns round has other places for each)
@@ -923,7 +923,7 @@ TEST(BotCoreRunner, EveryStartStoppedBeforeTheLineBeganIsTheActionsFaultAndWiden
         scene.mPort.mAnswer.mStops.push_back(stop);
         scene.mPort.mAnswer.mTried.push_back({start * 8, false});
     }
-    const BotCore::View view(scene.mMap);
+    const BotCore::WorldView view(scene.mMap);
     scene.mRunner.Step(view); // put
     scene.mRunner.Step(view); // the answer
     EXPECT_EQ(scene.mRunner.Step(view), BotCore::Turn::eStuck);
@@ -945,7 +945,7 @@ TEST(BotCoreRunner, AKeptFactBrokenByTheGameIsNeverTheActionsFault)
         scene.mPort.mAnswer.mStops.push_back(stop);
         scene.mPort.mAnswer.mTried.push_back({start * 8, false});
     }
-    const BotCore::View view(scene.mMap);
+    const BotCore::WorldView view(scene.mMap);
     scene.mRunner.Step(view); // put
     EXPECT_NE(scene.mRunner.Step(view), BotCore::Turn::eStuck); // the answer: the next width is asked in the same turn
     EXPECT_EQ(scene.mPort.mPuts, 2);
@@ -1029,9 +1029,9 @@ TEST(BotCoreRunner, AVariantThatFailsAloneDropsOutAndTheOtherIsAskedTheFaultIsWh
 {
     Bot::NavGraph map;
     TablePort port;
-    BotCore::Offers offers;
-    BotCore::Runner runner(port, offers, [](const BotCore::View&, BotCore::Offers& o) { o.Add<DoTwoWays>(); });
-    const BotCore::View view(map);
+    BotCore::PossibleActions offers;
+    BotCore::Runner runner(port, offers, [](const BotCore::WorldView&, BotCore::PossibleActions& o) { o.Add<DoTwoWays>(); });
+    const BotCore::WorldView view(map);
     runner.Begin(view, {BotCore::Rescued(7)});
     port.mAnswer = FaultAnswer();
     runner.Step(view); // asks the first variant
@@ -1046,7 +1046,7 @@ TEST(BotCoreRunner, AVariantThatFailsAloneDropsOutAndTheOtherIsAskedTheFaultIsWh
 TEST(BotCoreRunner, AnActionThatChangesWhatStoppedTheTriesComesFirstWhenTheNeverNamesIt)
 {
     Bot::NavGraph map;
-    BotCore::Offers offers;
+    BotCore::PossibleActions offers;
     const Guid saw = Guid::NewGuid();
     offers.Add<DoIt>();
     offers.Add<ChangesTheStopper>(saw);
@@ -1058,7 +1058,7 @@ TEST(BotCoreRunner, AnActionThatChangesWhatStoppedTheTriesComesFirstWhenTheNever
     stopper.mCount = 40;
     never.mStoppers.push_back(stopper);
     never.mStopperId = BotCore::NumberOfGuid(saw);
-    const BotCore::View view(map);
+    const BotCore::WorldView view(map);
     const Bot::Goap::Plan plan = BotCore::Plan().Make(view, {BotCore::Rescued(7)}, offers, {never});
     ASSERT_TRUE(plan.mFound);
     ASSERT_EQ(plan.mSteps.size(), 2u);
@@ -1071,14 +1071,14 @@ struct SawScene final
 {
     Bot::NavGraph mMap;
     TablePort mPort;
-    BotCore::Offers mOffers;
+    BotCore::PossibleActions mOffers;
     Guid mLive = Guid::NewGuid();
     Guid mTlv = Guid::NewGuid();
-    BotCore::Runner mRunner{mPort, mOffers, [](const BotCore::View& view, BotCore::Offers& offers) {
+    BotCore::Runner mRunner{mPort, mOffers, [](const BotCore::WorldView& view, BotCore::PossibleActions& offers) {
         offers.Add<DoIt>();
         BotCore::PullLever::Find(view, offers);
     }};
-    BotCore::View mView{mMap};
+    BotCore::WorldView mView{mMap};
     SawScene()
     {
         BotCore::Lever lever;
@@ -1238,15 +1238,15 @@ public:
     {
         return BotCore::Who::Abe();
     }
-    BotCore::Facts Needs() const override
+    BotCore::Facts Preconditions() const override
     {
         return {};
     }
-    BotCore::Facts Changes() const override
+    BotCore::Facts ExpectedResult() const override
     {
         return {BotCore::In(BotCore::Who::Abe(), {BotCore::PlaceKind::eLeverStand, 1003})};
     }
-    BotCore::Lines Do(const BotCore::View&) const override
+    BotCore::Lines InputToPerform(const BotCore::WorldView&) const override
     {
         return {{BotCore::Step::Press(Bot::Btn::eChant)}};
     }
@@ -1267,15 +1267,15 @@ public:
     {
         return BotCore::Who::Abe();
     }
-    BotCore::Facts Needs() const override
+    BotCore::Facts Preconditions() const override
     {
         return {BotCore::SwitchIs(37, 1)};
     }
-    BotCore::Facts Changes() const override
+    BotCore::Facts ExpectedResult() const override
     {
         return {BotCore::Rescued(7)};
     }
-    BotCore::Lines Do(const BotCore::View&) const override
+    BotCore::Lines InputToPerform(const BotCore::WorldView&) const override
     {
         return {{BotCore::Step::Press(Bot::Btn::eChant), BotCore::Step::Press(Bot::Btn::eChant)}};
     }
@@ -1293,14 +1293,14 @@ TEST(BotCoreRunner, AnEarlyNeverThatLeavesNoPlanIsLetGoAndTheActionGoesOnAtTheNe
 {
     Bot::NavGraph map;
     TablePort port;
-    BotCore::Offers offers;
+    BotCore::PossibleActions offers;
     const Guid tlv = Guid::NewGuid();
-    BotCore::Runner runner(port, offers, [](const BotCore::View& view, BotCore::Offers& o) {
+    BotCore::Runner runner(port, offers, [](const BotCore::WorldView& view, BotCore::PossibleActions& o) {
         o.Add<GoToTheLever>();
         o.Add<NeedsTheSwitch>();
         BotCore::PullLever::Find(view, o);
     });
-    BotCore::View view(map);
+    BotCore::WorldView view(map);
     BotCore::Lever lever;
     lever.mId = 1003;
     lever.mSwitch = 37;
@@ -1343,15 +1343,15 @@ public:
     {
         return BotCore::Who::Abe();
     }
-    BotCore::Facts Needs() const override
+    BotCore::Facts Preconditions() const override
     {
         return mNeeds;
     }
-    BotCore::Facts Changes() const override
+    BotCore::Facts ExpectedResult() const override
     {
         return mChanges;
     }
-    BotCore::Lines Do(const BotCore::View&) const override
+    BotCore::Lines InputToPerform(const BotCore::WorldView&) const override
     {
         BotCore::Lines lines;
         for (std::size_t way = 0; way < mWays; way++)
@@ -1401,8 +1401,8 @@ TEST(BotCoreRunner, WhatOnlyMakesRoomComesAfterEveryStartOfTheWayItself)
         TablePort port;
         const Guid it = Guid::NewGuid();
         const BotCore::Fact changed = BotCore::Changed(BotCore::NumberOfGuid(it));
-        BotCore::Offers offers;
-        BotCore::Runner runner(port, offers, [&](const BotCore::View&, BotCore::Offers& o) {
+        BotCore::PossibleActions offers;
+        BotCore::Runner runner(port, offers, [&](const BotCore::WorldView&, BotCore::PossibleActions& o) {
             o.Add<FakeAction>("Get there", BotCore::Facts{}, BotCore::Facts{BotCore::Rescued(7)}, 2u);
             onlyRoom ? static_cast<void>(o.Add<MakesRoom>("Move it", BotCore::Facts{}, BotCore::Facts{changed}, 3u)) : static_cast<void>(o.Add<FakeAction>("Move it", BotCore::Facts{}, BotCore::Facts{changed}, 3u));
         });
@@ -1424,7 +1424,7 @@ TEST(BotCoreRunner, WhatOnlyMakesRoomComesAfterEveryStartOfTheWayItself)
                 answer.mTried.push_back({dead.mStart, false});
             }
         };
-        const BotCore::View view(map);
+        const BotCore::WorldView view(map);
         runner.Begin(view, {BotCore::Rescued(7)});
         for (s32 i = 0; i < 80 && !moved && !Logged(port, "] passed"); i++)
         {
@@ -1450,13 +1450,13 @@ TEST(BotCoreRunner, WhatTurnsACreatureAwayIsNeverDoneAlready)
     {
         const Bot::NavGraph map;
         TablePort port;
-        BotCore::Offers offers;
-        BotCore::Runner runner(port, offers, [turnsAway](const BotCore::View&, BotCore::Offers& o) {
+        BotCore::PossibleActions offers;
+        BotCore::Runner runner(port, offers, [turnsAway](const BotCore::WorldView&, BotCore::PossibleActions& o) {
             const BotCore::Facts changes = {BotCore::Changed(5), BotCore::Thrown(BotCore::Throwing::eGiven)};
             turnsAway ? o.Add<DrawItOff>("Draw it off", BotCore::Facts{}, changes, 1u) : o.Add<FakeAction>("Draw it off", BotCore::Facts{}, changes, 1u);
             o.Add<FakeAction>("Go by", BotCore::Facts{BotCore::Changed(5)}, BotCore::Facts{BotCore::Rescued(7)}, 2u);
         });
-        BotCore::View view(map);
+        BotCore::WorldView view(map);
         view.SetTrue(BotCore::Thrown(BotCore::Throwing::eGiven));
         runner.Begin(view, {BotCore::Rescued(7)});
         runner.Step(view);
@@ -1468,11 +1468,11 @@ TEST(BotCoreRunner, WhatTurnsACreatureAwayIsNeverDoneAlready)
 TEST(BotCoreRunner, TheReasonNamesEveryMissingNeed)
 {
     const Bot::NavGraph map;
-    BotCore::Offers offers;
+    BotCore::PossibleActions offers;
     const BotCore::Fact there = BotCore::In(BotCore::Who::Abe(), {BotCore::PlaceKind::eChantFar, 7001});
     offers.Add<FakeAction>("Open it", BotCore::Facts{there, BotCore::BirdsAt(7001)}, BotCore::Facts{BotCore::Rescued(7)}, 1u);
     offers.Add<FakeAction>("Go there", BotCore::Facts{}, BotCore::Facts{there}, 1u);
-    const std::string why = BotCore::ExplainNeeds(BotCore::View(map), offers, {BotCore::Rescued(7)}, {});
+    const std::string why = BotCore::ExplainNeeds(BotCore::WorldView(map), offers, {BotCore::Rescued(7)}, {});
     EXPECT_NE(why.find("BirdsAt(7001)=1: no action makes it"), std::string::npos) << why;
 }
 
@@ -1488,14 +1488,14 @@ TEST(BotCoreRunner, WhenAStepScaredTheBirdsOffTheNextStepsNeedIsMissingAndTheSea
 {
     Bot::NavGraph map;
     TablePort port;
-    BotCore::Offers offers;
+    BotCore::PossibleActions offers;
     const BotCore::Fact atHello = BotCore::In(BotCore::Who::Abe(), {BotCore::PlaceKind::eHello, 7});
-    BotCore::Runner runner(port, offers, [&atHello](const BotCore::View&, BotCore::Offers& o) {
+    BotCore::Runner runner(port, offers, [&atHello](const BotCore::WorldView&, BotCore::PossibleActions& o) {
         o.Add<FakeAction>("Go", BotCore::Facts{}, BotCore::Facts{atHello}, 1);
         o.Add<FakeAction>("Rescue", BotCore::Facts{atHello, BotCore::BirdsAt(9)}, BotCore::Facts{BotCore::Rescued(7)}, 2);
         o.Add<FakeAction>("Restore", BotCore::Facts{}, BotCore::Facts{BotCore::BirdsAt(9), atHello}, 3);
     });
-    BotCore::View view(map);
+    BotCore::WorldView view(map);
     view.SetTrue(BotCore::BirdsAt(9));
     runner.Begin(view, {BotCore::Rescued(7)});
     port.mAnswer.mVerdict = Bot::Verdict::ePass;
@@ -1530,7 +1530,7 @@ struct BirdsWorld final
     }
     bool BirdsAt() const
     {
-        const BotCore::View view(mWorld, mAbe, mMap);
+        const BotCore::WorldView view(mWorld, mAbe, mMap);
         return view.AreTrue({BotCore::BirdsAt(5001)});
     }
 };
@@ -1574,15 +1574,15 @@ public:
     {
         return BotCore::Who::Abe();
     }
-    BotCore::Facts Needs() const override
+    BotCore::Facts Preconditions() const override
     {
         return {};
     }
-    BotCore::Facts Changes() const override
+    BotCore::Facts ExpectedResult() const override
     {
         return mChanges;
     }
-    BotCore::Facts Leaves(const BotCore::View&) const override
+    BotCore::Facts Leaves(const BotCore::WorldView&) const override
     {
         return mLeaves;
     }
@@ -1591,7 +1591,7 @@ public:
         place = mPlace;
         return true;
     }
-    BotCore::Lines Do(const BotCore::View&) const override
+    BotCore::Lines InputToPerform(const BotCore::WorldView&) const override
     {
         return {BotCore::Line(1, BotCore::Step::Press(Bot::Btn::eChant))};
     }
@@ -1617,15 +1617,15 @@ TEST(BotCoreRunner, TheNextActionsPlaceIsNoWishForAnActionThatMovesHim)
 {
     Bot::NavGraph map;
     TablePort port;
-    BotCore::Offers offers;
+    BotCore::PossibleActions offers;
     const BotCore::Place here{BotCore::PlaceKind::eHello, 3001};
     const BotCore::Place there{BotCore::PlaceKind::eHello, 4002};
     const BotCore::Who abe = BotCore::Who::Abe();
-    BotCore::Runner runner(port, offers, [&](const BotCore::View&, BotCore::Offers& o) {
+    BotCore::Runner runner(port, offers, [&](const BotCore::WorldView&, BotCore::PossibleActions& o) {
         o.Add<ZoneGo>("Go", there, BotCore::Facts{BotCore::In(abe, there), BotCore::BirdsAt(9)}, BotCore::Facts{});
         o.Add<FakeAction>("Last", BotCore::Facts{BotCore::In(abe, here), BotCore::BirdsAt(9)}, BotCore::Facts{BotCore::Rescued(7)}, 1);
     });
-    BotCore::View view(map);
+    BotCore::WorldView view(map);
     BotCore::Mudokon mud;
     mud.mId = 3001;
     mud.mTalkCells = {10};
@@ -1654,14 +1654,14 @@ TEST(BotCoreRunner, AFailFromOneCellOfAPlaceBarsThatCellAndTheGoTakesTheNextOne)
 {
     Bot::NavGraph map;
     TablePort port;
-    BotCore::Offers offers;
+    BotCore::PossibleActions offers;
     const BotCore::Place place{BotCore::PlaceKind::eHello, 3001};
     const BotCore::Fact inPlace = BotCore::In(BotCore::Who::Abe(), place);
-    BotCore::Runner runner(port, offers, [&inPlace](const BotCore::View&, BotCore::Offers& o) {
+    BotCore::Runner runner(port, offers, [&inPlace](const BotCore::WorldView&, BotCore::PossibleActions& o) {
         o.Add<FakeAction>("Hello", BotCore::Facts{inPlace}, BotCore::Facts{BotCore::Rescued(7)}, 1);
         o.Add<FakeAction>("Go to the place", BotCore::Facts{}, BotCore::Facts{inPlace}, 2);
     });
-    BotCore::View view(map);
+    BotCore::WorldView view(map);
     BotCore::Mudokon mud;
     mud.mId = 3001;
     mud.mTalkCells = {10, 11, 12};
@@ -1712,10 +1712,10 @@ TEST(BotCoreRunner, WhatWasDoneAndChangedNothingIsOfNoUseFromWhereItBeganEither)
 {
     Bot::NavGraph map;
     TablePort port;
-    BotCore::Offers offers;
+    BotCore::PossibleActions offers;
     const Guid scrab = Guid::NewGuid();
     const BotCore::Fact changed = BotCore::Changed(BotCore::NumberOfGuid(scrab));
-    BotCore::Runner runner(port, offers, [&](const BotCore::View&, BotCore::Offers& o) {
+    BotCore::Runner runner(port, offers, [&](const BotCore::WorldView&, BotCore::PossibleActions& o) {
         o.Add<FakeAction>("Go", BotCore::Facts{}, BotCore::Facts{BotCore::Rescued(7)}, 2u);
         o.Add<FakeAction>("Lure one", BotCore::Facts{}, BotCore::Facts{changed}, 3u);
         o.Add<FakeAction>("Lure two", BotCore::Facts{}, BotCore::Facts{changed}, 4u);
@@ -1738,7 +1738,7 @@ TEST(BotCoreRunner, WhatWasDoneAndChangedNothingIsOfNoUseFromWhereItBeganEither)
             answer.mTried.push_back({start, false});
         }
     };
-    BotCore::View view(map);
+    BotCore::WorldView view(map);
     view.PretendAt(BotCore::Who::Abe(), 5);
     runner.Begin(view, {BotCore::Rescued(7)});
     const auto lures = [&port]() { return std::count_if(port.mLogs.begin(), port.mLogs.end(), [](const std::string& line) { return line.find("] ask Lure") != std::string::npos; }); };
@@ -1763,14 +1763,14 @@ TEST(BotCoreRunner, ALeverPulledForWhatDoesNotComeIsOfNoUseThoughItsSwitchTurns)
 {
     Bot::NavGraph map;
     TablePort port;
-    BotCore::Offers offers;
+    BotCore::PossibleActions offers;
     const Guid lift = Guid::NewGuid();
     bool on = false;
-    BotCore::Runner runner(port, offers, [&](const BotCore::View&, BotCore::Offers& o) {
+    BotCore::Runner runner(port, offers, [&](const BotCore::WorldView&, BotCore::PossibleActions& o) {
         o.Add<FakeAction>("Go", BotCore::Facts{}, BotCore::Facts{BotCore::Rescued(7)}, 2u);
         o.Add<FakeAction>("Pull", BotCore::Facts{}, BotCore::Facts{BotCore::SwitchIs(5, on ? 0 : 1), BotCore::Changed(BotCore::NumberOfGuid(lift))}, 3u);
     });
-    BotCore::View view(map);
+    BotCore::WorldView view(map);
     view.PretendAt(BotCore::Who::Abe(), 5);
     view.SetTrue(BotCore::SwitchIs(5, 0));
     s32 pulls = 0;
@@ -1812,12 +1812,12 @@ TEST(BotCoreRunner, ALeverThatWasOfNoUseIsPulledAgainWhenWhoItWasPulledForIsDead
 {
     Bot::NavGraph map;
     TablePort port;
-    BotCore::Offers offers;
+    BotCore::PossibleActions offers;
     const Guid fleech = Guid::NewGuid();
     bool open = false;
     bool dead = false;
     s32 pulls = 0;
-    BotCore::Runner runner(port, offers, [&](const BotCore::View&, BotCore::Offers& o) {
+    BotCore::Runner runner(port, offers, [&](const BotCore::WorldView&, BotCore::PossibleActions& o) {
         const BotCore::Fact changed = BotCore::Changed(BotCore::NumberOfGuid(fleech));
         o.Add<FakeAction>("Go", dead ? BotCore::Facts{BotCore::SwitchIs(5, 1)} : BotCore::Facts{}, BotCore::Facts{BotCore::Rescued(7)}, 2u);
         o.Add<FakeAction>("Pull", BotCore::Facts{}, BotCore::Facts{BotCore::SwitchIs(5, open ? 0 : 1), changed}, 3u);
@@ -1827,7 +1827,7 @@ TEST(BotCoreRunner, ALeverThatWasOfNoUseIsPulledAgainWhenWhoItWasPulledForIsDead
         }
     });
     port.mKeyOf = [&dead](const Guid&) { return dead ? BotCore::AskPort::kGoneForGood : 5u; };
-    BotCore::View view(map);
+    BotCore::WorldView view(map);
     view.PretendAt(BotCore::Who::Abe(), 5);
     view.SetTrue(BotCore::SwitchIs(5, 0));
     port.mRespond = [&](const Bot::Ask& ask, Bot::Answer& answer) {
@@ -1870,17 +1870,17 @@ TEST(BotCoreRunner, WhatTheActionItselfActsOnIsNotChangedByAnotherFirst)
 {
     Bot::NavGraph map;
     TablePort port;
-    BotCore::Offers offers;
+    BotCore::PossibleActions offers;
     const BotCore::Place place{BotCore::PlaceKind::eHello, 3001};
     const BotCore::Fact inPlace = BotCore::In(BotCore::Who::Abe(), place);
     const Guid slig = Guid::NewGuid();
     const BotCore::Fact changed = BotCore::Changed(BotCore::NumberOfGuid(slig));
-    BotCore::Runner runner(port, offers, [&inPlace, &changed](const BotCore::View&, BotCore::Offers& o) {
+    BotCore::Runner runner(port, offers, [&inPlace, &changed](const BotCore::WorldView&, BotCore::PossibleActions& o) {
         o.Add<FakeAction>("Hello", BotCore::Facts{inPlace}, BotCore::Facts{BotCore::Rescued(7), changed}, 1);
         o.Add<FakeAction>("Throw at it", BotCore::Facts{}, BotCore::Facts{changed}, 2);
         o.Add<FakeAction>("Go to the place", BotCore::Facts{}, BotCore::Facts{inPlace}, 2);
     });
-    BotCore::View view(map);
+    BotCore::WorldView view(map);
     BotCore::Mudokon mud;
     mud.mId = 3001;
     mud.mTalkCells = {10, 11, 12};
@@ -1937,10 +1937,10 @@ TEST(BotCoreRunner, ALinePlayedToItsEndThatMissesBarsTheCellAndThenIsANever)
 {
     Bot::NavGraph map;
     TablePort port;
-    BotCore::Offers offers;
+    BotCore::PossibleActions offers;
     const BotCore::Place place{BotCore::PlaceKind::eHello, 3001};
     const BotCore::Fact inPlace = BotCore::In(BotCore::Who::Abe(), place);
-    BotCore::Runner runner(port, offers, [&inPlace](const BotCore::View&, BotCore::Offers& o) {
+    BotCore::Runner runner(port, offers, [&inPlace](const BotCore::WorldView&, BotCore::PossibleActions& o) {
         o.Add<FakeAction>("Throw", BotCore::Facts{inPlace}, BotCore::Facts{BotCore::Rescued(7)}, 1);
         o.Add<FakeAction>("Go to the place", BotCore::Facts{}, BotCore::Facts{inPlace}, 1);
         o.Add<FakeAction>("Another way", BotCore::Facts{}, BotCore::Facts{BotCore::BirdsAt(9)}, 2);
@@ -1949,7 +1949,7 @@ TEST(BotCoreRunner, ALinePlayedToItsEndThatMissesBarsTheCellAndThenIsANever)
     BotCore::Mudokon mud;
     mud.mId = 3001;
     mud.mTalkCells = {10, 11};
-    BotCore::View view(map);
+    BotCore::WorldView view(map);
     view.Add(mud);
     view.SetTrue(BotCore::At(BotCore::Who::Abe(), 10));
     view.Refresh();
@@ -1963,7 +1963,7 @@ TEST(BotCoreRunner, ALinePlayedToItsEndThatMissesBarsTheCellAndThenIsANever)
     ASSERT_EQ(runner.Barred().size(), 1u);
     EXPECT_EQ(runner.Barred()[0].mCell, 10);
     // The only cell left is the one he stands in now: the miss from there is the action's never
-    BotCore::View there(map);
+    BotCore::WorldView there(map);
     mud.mTalkCells = {11};
     there.Add(mud);
     there.SetTrue(BotCore::At(BotCore::Who::Abe(), 11));
@@ -1982,12 +1982,12 @@ TEST(BotCoreRunner, ALineThatNeverGetsGoingIsStillAFault)
 {
     Bot::NavGraph map;
     TablePort port;
-    BotCore::Offers offers;
+    BotCore::PossibleActions offers;
     const BotCore::Fact inPlace = BotCore::In(BotCore::Who::Abe(), {BotCore::PlaceKind::eHello, 3001});
-    BotCore::Runner runner(port, offers, [&inPlace](const BotCore::View&, BotCore::Offers& o) {
+    BotCore::Runner runner(port, offers, [&inPlace](const BotCore::WorldView&, BotCore::PossibleActions& o) {
         o.Add<FakeAction>("Throw", BotCore::Facts{inPlace}, BotCore::Facts{BotCore::Rescued(7)}, 1);
     });
-    BotCore::View view(map);
+    BotCore::WorldView view(map);
     BotCore::Mudokon mud;
     mud.mId = 3001;
     mud.mTalkCells = {10, 11};
@@ -2011,8 +2011,8 @@ TEST(BotCoreOwner, OneMudokonThatCanNotBeReachedIsParkedAndTheOtherIsRescued)
 {
     Bot::NavGraph map;
     TablePort port;
-    BotCore::Owner owner(port, [](const BotCore::View&, BotCore::Offers& o) { o.Add<FakeAction>("Rescue 7", BotCore::Facts{}, BotCore::Facts{BotCore::Rescued(7)}, 1); });
-    BotCore::View view(map);
+    BotCore::Owner owner(port, [](const BotCore::WorldView&, BotCore::PossibleActions& o) { o.Add<FakeAction>("Rescue 7", BotCore::Facts{}, BotCore::Facts{BotCore::Rescued(7)}, 1); });
+    BotCore::WorldView view(map);
     BotCore::Mudokon reachable;
     reachable.mId = 7;
     BotCore::Mudokon unreachable;
@@ -2042,14 +2042,14 @@ TEST(BotCoreRunner, ASecondStopperBehindTheFirstGivesAnEarlyNeverOfItsOwn)
 {
     Bot::NavGraph map;
     TablePort port;
-    BotCore::Offers offers;
+    BotCore::PossibleActions offers;
     const Guid tlvA = Guid::NewGuid();
     const Guid tlvB = Guid::NewGuid();
-    BotCore::Runner runner(port, offers, [](const BotCore::View& view, BotCore::Offers& o) {
+    BotCore::Runner runner(port, offers, [](const BotCore::WorldView& view, BotCore::PossibleActions& o) {
         o.Add<DoIt>();
         BotCore::PullLever::Find(view, o);
     });
-    BotCore::View view(map);
+    BotCore::WorldView view(map);
     const u32 levers[2] = {1003, 1004};
     const Guid* tlvs[2] = {&tlvA, &tlvB};
     for (int i = 0; i < 2; i++)
@@ -2117,9 +2117,9 @@ TEST(BotCoreRunner, ACreatureThatIsBackIsFedAgain)
 {
     Bot::NavGraph map;
     TablePort port;
-    BotCore::Offers offers;
+    BotCore::PossibleActions offers;
     const Guid paramite = Guid::NewGuid();
-    BotCore::Runner runner(port, offers, [&](const BotCore::View&, BotCore::Offers& o) {
+    BotCore::Runner runner(port, offers, [&](const BotCore::WorldView&, BotCore::PossibleActions& o) {
         o.Add<FakeAction>("Pass", BotCore::Facts{}, BotCore::Facts{BotCore::Rescued(7)}, 2u);
         o.Add<FakeAction>("Feed", BotCore::Facts{}, BotCore::Facts{BotCore::Changed(BotCore::NumberOfGuid(paramite))}, 3u);
     });
@@ -2147,7 +2147,7 @@ TEST(BotCoreRunner, ACreatureThatIsBackIsFedAgain)
             answer.mTried.push_back({stop.mStart, false});
         }
     };
-    BotCore::View view(map);
+    BotCore::WorldView view(map);
     view.PretendAt(BotCore::Who::Abe(), 5);
     runner.Begin(view, {BotCore::Rescued(7)});
     for (s32 i = 0; i < 60 && fed < 2; i++)
@@ -2163,10 +2163,10 @@ TEST(BotCoreRunner, ALeverTurnedBackIsNotPulledForTheSameSawsAgain)
 {
     Bot::NavGraph map;
     TablePort port;
-    BotCore::Offers offers;
+    BotCore::PossibleActions offers;
     const Guid tlvs[2] = {Guid::NewGuid(), Guid::NewGuid()};
     const Guid live = Guid::NewGuid();
-    BotCore::Runner runner(port, offers, [](const BotCore::View& view, BotCore::Offers& o) {
+    BotCore::Runner runner(port, offers, [](const BotCore::WorldView& view, BotCore::PossibleActions& o) {
         o.Add<DoIt>();
         BotCore::PullLever::Find(view, o);
     });
@@ -2196,7 +2196,7 @@ TEST(BotCoreRunner, ALeverTurnedBackIsNotPulledForTheSameSawsAgain)
         answer.mStops.assign(4, stop);
     };
     const auto viewNow = [&]() {
-        auto view = std::make_unique<BotCore::View>(map);
+        auto view = std::make_unique<BotCore::WorldView>(map);
         BotCore::Lever lever;
         lever.mId = 1003;
         lever.mSwitch = 39;
@@ -2222,14 +2222,14 @@ TEST(BotCoreRunner, TwoStoppersNotedInOneAskAreBothChangedBeforeTheWideStartsAre
 {
     Bot::NavGraph map;
     TablePort port;
-    BotCore::Offers offers;
+    BotCore::PossibleActions offers;
     const Guid tlvA = Guid::NewGuid();
     const Guid tlvB = Guid::NewGuid();
-    BotCore::Runner runner(port, offers, [](const BotCore::View& view, BotCore::Offers& o) {
+    BotCore::Runner runner(port, offers, [](const BotCore::WorldView& view, BotCore::PossibleActions& o) {
         o.Add<DoIt>();
         BotCore::PullLever::Find(view, o);
     });
-    BotCore::View view(map);
+    BotCore::WorldView view(map);
     const u32 levers[2] = {1003, 1004};
     const Guid* tlvs[2] = {&tlvA, &tlvB};
     for (int i = 0; i < 2; i++)
@@ -2310,7 +2310,7 @@ TEST(BotCoreView, TheCalmFactOfASligDoesNotDependOnItsLiveGuid)
         Bot::SligAt spawned;
         spawned.mGuid = Guid::NewGuid();
         world.mSligs = {slig, spawned};
-        const BotCore::View view(world, abe, map);
+        const BotCore::WorldView view(world, abe, map);
         std::vector<BotCore::Fact> calm;
         for (const u32 number : view.CalmSligs())
         {
@@ -2336,16 +2336,16 @@ public:
     {
         return BotCore::Who::Abe();
     }
-    BotCore::Facts Needs() const override
+    BotCore::Facts Preconditions() const override
     {
         return {};
     }
-    BotCore::Facts Changes() const override
+    BotCore::Facts ExpectedResult() const override
     {
         return {BotCore::In(BotCore::Who::Abe(), mPlace)};
     }
     // (a line for each cell of the place the view still has: 2 long to the near cell 10, 3 long to the others)
-    BotCore::Lines Do(const BotCore::View& view) const override
+    BotCore::Lines InputToPerform(const BotCore::WorldView& view) const override
     {
         BotCore::Lines lines;
         for (const BotCore::Cell cell : view.CellsOf(mPlace))
@@ -2354,7 +2354,7 @@ public:
         }
         return lines;
     }
-    BotCore::Cell EndCell(const BotCore::View& view, std::size_t variant) const override
+    BotCore::Cell EndCell(const BotCore::WorldView& view, std::size_t variant) const override
     {
         const std::vector<BotCore::Cell> cells = view.CellsOf(mPlace);
         return variant < cells.size() ? cells[variant] : -1;
@@ -2379,10 +2379,10 @@ TEST(BotCoreRunner, ALineToANearCellWhereTheNextActionDiesIsNotPlayedAndTheFarCe
 {
     Bot::NavGraph map;
     TablePort port;
-    BotCore::Offers offers;
+    BotCore::PossibleActions offers;
     const BotCore::Place place{BotCore::PlaceKind::eHello, 3001};
     const BotCore::Fact inPlace = BotCore::In(BotCore::Who::Abe(), place);
-    BotCore::Runner runner(port, offers, [&](const BotCore::View&, BotCore::Offers& o) {
+    BotCore::Runner runner(port, offers, [&](const BotCore::WorldView&, BotCore::PossibleActions& o) {
         o.Add<FakeGo>(place);
         o.Add<FakeAction>("Hello", BotCore::Facts{inPlace}, BotCore::Facts{BotCore::Rescued(7)}, 5u);
     });
@@ -2410,7 +2410,7 @@ TEST(BotCoreRunner, ALineToANearCellWhereTheNextActionDiesIsNotPlayedAndTheFarCe
             answer.mThenAnswer->mVerdict = Bot::Verdict::ePass;
         }
     };
-    BotCore::View view(map);
+    BotCore::WorldView view(map);
     BotCore::Mudokon mud;
     mud.mId = 3001;
     mud.mTalkCells = {10, 20};
@@ -2456,9 +2456,9 @@ static BrokenKeep TheNextActionBreaksAKeep(bool ride, bool harm)
     Bot::NavGraph map;
     map.Build(in);
     TablePort port;
-    BotCore::Offers offers;
+    BotCore::PossibleActions offers;
     const BotCore::Place place{BotCore::PlaceKind::eHello, 3001};
-    BotCore::Runner runner(port, offers, [&](const BotCore::View&, BotCore::Offers& o) {
+    BotCore::Runner runner(port, offers, [&](const BotCore::WorldView&, BotCore::PossibleActions& o) {
         o.Add<FakeGo>(place);
         o.Add<FakeAction>("Hello", BotCore::Facts{BotCore::In(BotCore::Who::Abe(), place)}, BotCore::Facts{BotCore::Rescued(7)}, 5u);
     });
@@ -2480,7 +2480,7 @@ static BrokenKeep TheNextActionBreaksAKeep(bool ride, bool harm)
         }
         seen.mSecondLine = ask.mLine.size();
     };
-    BotCore::View view(map);
+    BotCore::WorldView view(map);
     BotCore::Mudokon mud;
     mud.mId = 3001;
     mud.mTalkCells = {10, 20};
@@ -2528,10 +2528,10 @@ static void PlansTwoInVain(bool ended)
 {
     Bot::NavGraph map;
     TablePort port;
-    BotCore::Offers offers;
+    BotCore::PossibleActions offers;
     const Guid scrab = Guid::NewGuid();
     const Guid other = Guid::NewGuid();
-    BotCore::Runner runner(port, offers, [&](const BotCore::View&, BotCore::Offers& o) {
+    BotCore::Runner runner(port, offers, [&](const BotCore::WorldView&, BotCore::PossibleActions& o) {
         o.Add<FakeAction>("Draw off", BotCore::Facts{}, BotCore::Facts{BotCore::Changed(BotCore::NumberOfGuid(scrab))}, 3u);
         o.Add<FakeAction>("Pass", BotCore::Facts{}, BotCore::Facts{BotCore::Rescued(7)}, 5u);
     });
@@ -2566,7 +2566,7 @@ static void PlansTwoInVain(bool ended)
             chains++;
         }
     };
-    BotCore::View view(map);
+    BotCore::WorldView view(map);
     view.PretendAt(BotCore::Who::Abe(), 5);
     runner.Begin(view, {BotCore::Rescued(7)});
     BotCore::Turn turn = BotCore::Turn::eAsking;
@@ -2600,10 +2600,10 @@ TEST(BotCoreRunner, WhereOnlyTheMudokonIsLostHeGoesAndAsksFromThere)
 {
     Bot::NavGraph map;
     TablePort port;
-    BotCore::Offers offers;
+    BotCore::PossibleActions offers;
     const BotCore::Place place{BotCore::PlaceKind::eHello, 3001};
     const BotCore::Fact inPlace = BotCore::In(BotCore::Who::Abe(), place);
-    BotCore::Runner runner(port, offers, [&](const BotCore::View&, BotCore::Offers& o) {
+    BotCore::Runner runner(port, offers, [&](const BotCore::WorldView&, BotCore::PossibleActions& o) {
         o.Add<FakeGo>(place);
         o.Add<FakeAction>("Hello", BotCore::Facts{inPlace}, BotCore::Facts{BotCore::Rescued(7)}, 5u);
     });
@@ -2631,7 +2631,7 @@ TEST(BotCoreRunner, WhereOnlyTheMudokonIsLostHeGoesAndAsksFromThere)
             answer.mThenAnswer->mVerdict = Bot::Verdict::ePass;
         }
     };
-    BotCore::View view(map);
+    BotCore::WorldView view(map);
     BotCore::Mudokon mud;
     mud.mId = 3001;
     mud.mTalkCells = {10, 20};
@@ -2660,9 +2660,9 @@ TEST(BotCoreRunner, AStepThatStaysWhereHeIsIsNotPlayedWhenTheNextOneFailsFromIts
 {
     Bot::NavGraph map;
     TablePort port;
-    BotCore::Offers offers;
+    BotCore::PossibleActions offers;
     const BotCore::Fact switched = BotCore::SwitchIs(5, 1);
-    BotCore::Runner runner(port, offers, [&](const BotCore::View&, BotCore::Offers& o) {
+    BotCore::Runner runner(port, offers, [&](const BotCore::WorldView&, BotCore::PossibleActions& o) {
         o.Add<FakeAction>("Pull", BotCore::Facts{}, BotCore::Facts{switched}, 4u);
         o.Add<FakeAction>("Hello", BotCore::Facts{switched}, BotCore::Facts{BotCore::Rescued(7)}, 5u);
     });
@@ -2678,7 +2678,7 @@ TEST(BotCoreRunner, AStepThatStaysWhereHeIsIsNotPlayedWhenTheNextOneFailsFromIts
             answer.mThenAnswer->mTried.push_back({0, false});
         }
     };
-    BotCore::View view(map);
+    BotCore::WorldView view(map);
     view.PretendAt(BotCore::Who::Abe(), 5);
     runner.Begin(view, {BotCore::Rescued(7)});
     for (int i = 0; i < 6; i++)
@@ -2700,13 +2700,13 @@ TEST(BotCoreOwner, AParkedGoalIsTriedAgainOnlyWhenTheWorldHasChanged)
 {
     Bot::NavGraph map;
     TablePort port;
-    BotCore::Owner owner(port, [](const BotCore::View& view, BotCore::Offers& o) {
+    BotCore::Owner owner(port, [](const BotCore::WorldView& view, BotCore::PossibleActions& o) {
         if (view.IsTrue(BotCore::SwitchIs(5, 1)))
         {
             o.Add<FakeAction>("Rescue 8", BotCore::Facts{}, BotCore::Facts{BotCore::Rescued(8)}, 1);
         }
     });
-    BotCore::View view(map);
+    BotCore::WorldView view(map);
     BotCore::Mudokon mud;
     mud.mId = 8;
     view.Add(mud);
@@ -2727,12 +2727,12 @@ TEST(BotCoreOwner, AHeldSligIsUsedForEveryGoalOfTheListBeforeTheGoalInHandGoesOn
     Bot::NavGraph map;
     TablePort port;
     const BotCore::Fact holds = BotCore::Holds(9);
-    BotCore::Owner owner(port, [](const BotCore::View&, BotCore::Offers& o) {
+    BotCore::Owner owner(port, [](const BotCore::WorldView&, BotCore::PossibleActions& o) {
         o.Add<FakeAction>("Kill one", BotCore::Facts{BotCore::Holds(9)}, BotCore::Facts{BotCore::Dead(1)}, 1);
         o.Add<FakeAction>("Kill two", BotCore::Facts{BotCore::Holds(9)}, BotCore::Facts{BotCore::Dead(2)}, 2);
         o.Add<FakeAction>("Rescue", BotCore::Facts{}, BotCore::Facts{BotCore::Rescued(8)}, 3);
     });
-    BotCore::View view(map);
+    BotCore::WorldView view(map);
     BotCore::Mudokon mud;
     mud.mId = 8;
     view.Add(mud);
@@ -2783,11 +2783,11 @@ TEST(BotCoreOwner, WithNobodyLeftToGetToHeTakesASligOverThatCanClearTheWay)
     Bot::NavGraph map;
     map.Build(in);
     TablePort port;
-    BotCore::Owner owner(port, [](const BotCore::View&, BotCore::Offers& o) {
+    BotCore::Owner owner(port, [](const BotCore::WorldView&, BotCore::PossibleActions& o) {
         o.Add<FakeAction>("Rescue 8", BotCore::Facts{BotCore::HoldsNobody()}, BotCore::Facts{BotCore::Rescued(8)}, 1);
         o.Add<FakeAction>("Take", BotCore::Facts{}, BotCore::Facts{BotCore::Holds(7)}, 2);
     });
-    BotCore::View view(map);
+    BotCore::WorldView view(map);
     BotCore::Mudokon mud;
     mud.mId = 8;
     view.Add(mud);
@@ -2832,8 +2832,8 @@ TEST(BotCoreOwner, NearerToAMudokonThanItWasEverGivenUpFromHeTurnsBackToIt)
     ASSERT_EQ(map.Exits().size(), 1u);
     TablePort port;
     port.mAnswer.mVerdict = Bot::Verdict::eCantAsk;
-    BotCore::Owner owner(port, [](const BotCore::View&, BotCore::Offers& o) { o.Add<FakeAction>("Out", BotCore::Facts{}, BotCore::Facts{BotCore::Left(0)}, 5); });
-    BotCore::View view(map);
+    BotCore::Owner owner(port, [](const BotCore::WorldView&, BotCore::PossibleActions& o) { o.Add<FakeAction>("Out", BotCore::Facts{}, BotCore::Facts{BotCore::Left(0)}, 5); });
+    BotCore::WorldView view(map);
     BotCore::Mudokon mud;
     mud.mId = 8;
     mud.mTalkCells = {8};
@@ -2869,8 +2869,8 @@ TEST(BotCoreOwner, AKennelOnTheWayToAMudokonIsWorthAShotBeforeItHasStoppedAnythi
     Bot::NavGraph map;
     map.Build(in);
     TablePort port;
-    BotCore::Owner owner(port, [](const BotCore::View&, BotCore::Offers& o) { o.Add<FakeAction>("Rescue 8", BotCore::Facts{}, BotCore::Facts{BotCore::Rescued(8)}, 1); });
-    BotCore::View view(map);
+    BotCore::Owner owner(port, [](const BotCore::WorldView&, BotCore::PossibleActions& o) { o.Add<FakeAction>("Rescue 8", BotCore::Facts{}, BotCore::Facts{BotCore::Rescued(8)}, 1); });
+    BotCore::WorldView view(map);
     BotCore::Mudokon mud;
     mud.mId = 8;
     mud.mCell = map.NodeAt(590, 260, false);
@@ -2909,8 +2909,8 @@ TEST(BotCoreOwner, AtTheWayOutHeGoesOnceMoreForWhoWasLeftBehind)
     map.Build(in);
     ASSERT_EQ(map.Exits().size(), 1u);
     TablePort port;
-    BotCore::Owner owner(port, [](const BotCore::View&, BotCore::Offers& o) { o.Add<FakeAction>("Out", BotCore::Facts{}, BotCore::Facts{BotCore::Left(0)}, 5); });
-    BotCore::View view(map);
+    BotCore::Owner owner(port, [](const BotCore::WorldView&, BotCore::PossibleActions& o) { o.Add<FakeAction>("Out", BotCore::Facts{}, BotCore::Facts{BotCore::Left(0)}, 5); });
+    BotCore::WorldView view(map);
     BotCore::Mudokon mud;
     mud.mId = 8;
     view.Add(mud);
@@ -2937,12 +2937,12 @@ TEST(BotCoreOwner, ASligTakenOverOnTheWayOutIsUsedForWhoWasLeftBehind)
     map.Build(in);
     ASSERT_EQ(map.Exits().size(), 1u);
     TablePort port;
-    BotCore::Owner owner(port, [](const BotCore::View&, BotCore::Offers& o) {
+    BotCore::Owner owner(port, [](const BotCore::WorldView&, BotCore::PossibleActions& o) {
         o.Add<FakeAction>("Shoot", BotCore::Facts{BotCore::Holds(9)}, BotCore::Facts{BotCore::Dead(1)}, 1);
         o.Add<FakeAction>("Rescue 8", BotCore::Facts{BotCore::Dead(1)}, BotCore::Facts{BotCore::Rescued(8)}, 1);
         o.Add<FakeAction>("Out", BotCore::Facts{}, BotCore::Facts{BotCore::Left(0)}, 5);
     });
-    BotCore::View view(map);
+    BotCore::WorldView view(map);
     view.PretendAt(BotCore::Who::Abe(), 1);
     BotCore::Mudokon mud;
     mud.mId = 8;
@@ -2955,7 +2955,7 @@ TEST(BotCoreOwner, ASligTakenOverOnTheWayOutIsUsedForWhoWasLeftBehind)
         owner.Step(view);
     }
     ASSERT_TRUE(Logged(port, "1 Mudokons stay behind"));
-    BotCore::View holding = view;
+    BotCore::WorldView holding = view;
     BotCore::Sligger held;
     held.mId = 9;
     held.mHeld = true;
@@ -2990,15 +2990,15 @@ TEST(BotCoreOwner, AKennelComesBeforeWhatASligWasTakenOverForAndASligDoesNot)
     for (const s32 kennel : {0, 81, 46}) // (its switch; 0: there is none)
     {
         TablePort port;
-        BotCore::Owner owner(port, [](const BotCore::View&, BotCore::Offers& o) {
+        BotCore::Owner owner(port, [](const BotCore::WorldView&, BotCore::PossibleActions& o) {
             o.Add<FakeAction>("Shoot", BotCore::Facts{BotCore::Holds(9)}, BotCore::Facts{BotCore::Dead(1)}, 1);
             o.Add<FakeAction>("Empty", BotCore::Facts{BotCore::Holds(9)}, BotCore::Facts{BotCore::Dead(2)}, 2);
             o.Add<FakeAction>("Pull", BotCore::Facts{BotCore::Holds(9)}, BotCore::Facts{BotCore::SwitchIs(46, 1)}, 3);
             o.Add<FakeAction>("Take", BotCore::Facts{}, BotCore::Facts{BotCore::Holds(9)}, 4);
             o.Add<FakeAction>("Out", BotCore::Facts{}, BotCore::Facts{BotCore::Left(0)}, 5);
         });
-        BotCore::View before(map); // (nobody is held yet: the goal is taken, and a Slig for it)
-        BotCore::View view(map);
+        BotCore::WorldView before(map); // (nobody is held yet: the goal is taken, and a Slig for it)
+        BotCore::WorldView view(map);
         before.PretendAt(BotCore::Who::Abe(), 1);
         view.PretendAt(BotCore::Who::Abe(), 1);
         BotCore::Sligger held;
@@ -3055,17 +3055,17 @@ TEST(BotCoreExit, AWalkedExitIsLeftFromTheCellBeforeIt)
         cellsOfMap += std::to_string(node.mX) + "," + std::to_string(node.mY) + " ";
     }
     ASSERT_FALSE(map.Exits().empty()) << cellsOfMap;
-    BotCore::View view(map);
+    BotCore::WorldView view(map);
     const std::vector<BotCore::Cell> cells = view.CellsOf({BotCore::PlaceKind::eExit, 0});
     ASSERT_EQ(cells.size(), 1u);
     const s32 x = map.Nodes()[static_cast<std::size_t>(cells[0])].mX;
     EXPECT_GT(x, 250);
     EXPECT_LT(x, 250 + 25);
     view.SetTrue(BotCore::At(BotCore::Who::Abe(), cells[0]));
-    BotCore::Offers offers;
+    BotCore::PossibleActions offers;
     BotCore::Exit::Find(view, offers);
     ASSERT_EQ(offers.All().size(), 1u);
-    const BotCore::Lines lines = offers.All()[0]->Do(view);
+    const BotCore::Lines lines = offers.All()[0]->InputToPerform(view);
     ASSERT_EQ(lines.size(), 1u);
     EXPECT_EQ(lines[0][0].mBits, static_cast<u32>(Bot::Btn::eLeft));
 }
@@ -3078,13 +3078,13 @@ TEST(BotCoreOwner, NothingIsGivenUpWhileHeStandsInNoCell)
     Bot::NavGraph map;
     map.Build(in);
     TablePort port;
-    BotCore::Owner owner(port, [](const BotCore::View& view, BotCore::Offers& o) {
+    BotCore::Owner owner(port, [](const BotCore::WorldView& view, BotCore::PossibleActions& o) {
         if (view.CellOf(BotCore::Who::Abe()) >= 0)
         {
             o.Add<FakeAction>("Rescue 8", BotCore::Facts{}, BotCore::Facts{BotCore::Rescued(8)}, 1);
         }
     });
-    BotCore::View view(map);
+    BotCore::WorldView view(map);
     BotCore::Mudokon mud;
     mud.mId = 8;
     view.Add(mud);
@@ -3109,12 +3109,12 @@ TEST(BotCoreOwner, TheOrderOfThePathComesFirstAndWhatHasNoPlanIsPutOff)
     Bot::NavGraph map;
     TablePort port;
     const BotCore::Facts goals = {BotCore::Dead(5), BotCore::Rescued(8), BotCore::Rescued(7)}; // (as they must come: 7 is the cheapest and is not named)
-    BotCore::Owner owner(port, [&goals](const BotCore::View&, BotCore::Offers& o) {
+    BotCore::Owner owner(port, [&goals](const BotCore::WorldView&, BotCore::PossibleActions& o) {
         o.Add<FakeAction>("Shoot 5", BotCore::Facts{}, BotCore::Facts{goals[0]}, 90);
         o.Add<FakeAction>("Rescue 8", BotCore::Facts{}, BotCore::Facts{goals[1]}, 50);
         o.Add<FakeAction>("Rescue 7", BotCore::Facts{}, BotCore::Facts{goals[2]}, 1);
     });
-    BotCore::View view(map);
+    BotCore::WorldView view(map);
     BotCore::Mudokon mud;
     mud.mId = 7;
     view.Add(mud);
@@ -3155,11 +3155,11 @@ TEST(BotCoreOwner, WhatAHubsDoorWantsComesAfterThePeople)
     map.Build(in);
     const auto firstTaken = [&map](bool anybody, bool fromTheFile) {
         TablePort port;
-        BotCore::Owner owner(port, [](const BotCore::View&, BotCore::Offers& o) {
+        BotCore::Owner owner(port, [](const BotCore::WorldView&, BotCore::PossibleActions& o) {
             o.Add<FakeAction>("Light it", BotCore::Facts{}, BotCore::Facts{BotCore::SwitchIs(208, 1)}, 1);
             o.Add<FakeAction>("Rescue 7", BotCore::Facts{}, BotCore::Facts{BotCore::Rescued(7)}, 90);
         });
-        BotCore::View view(map);
+        BotCore::WorldView view(map);
         BotCore::Mudokon mud;
         mud.mId = 7;
         mud.mTalkCells = {20};
@@ -3188,12 +3188,12 @@ TEST(BotCoreOwner, AGoalOfTheOrderIsDoneOnlyWhenItsTurnHasCome)
     Bot::NavGraph map;
     TablePort port;
     const BotCore::Fact off = BotCore::SwitchIs(5, 0);
-    BotCore::Owner owner(port, [&off](const BotCore::View&, BotCore::Offers& o) {
+    BotCore::Owner owner(port, [&off](const BotCore::WorldView&, BotCore::PossibleActions& o) {
         o.Add<FakeAction>("Rescue 8", BotCore::Facts{}, BotCore::Facts{BotCore::Rescued(8)}, 5);
         o.Add<FakeAction>("Rescue 7", BotCore::Facts{off}, BotCore::Facts{BotCore::Rescued(7)}, 1);
         o.Add<FakeAction>("Lever", BotCore::Facts{}, BotCore::Facts{off}, 1);
     });
-    BotCore::View view(map);
+    BotCore::WorldView view(map);
     BotCore::Mudokon mud;
     mud.mId = 7;
     view.Add(mud);
@@ -3298,9 +3298,9 @@ TEST(BotCoreView, HangingByALedgeIsNotStandingOnIt)
     abe.mX = map.Nodes()[2].mX;
     abe.mY = map.Nodes()[2].mY;
     abe.mMove = Bot::Move::eIdle;
-    EXPECT_TRUE(BotCore::View::Live(world, abe, map, BotCore::At(BotCore::Who::Abe(), 2)));
+    EXPECT_TRUE(BotCore::WorldView::Live(world, abe, map, BotCore::At(BotCore::Who::Abe(), 2)));
     abe.mMove = Bot::Move::eHang;
-    EXPECT_FALSE(BotCore::View::Live(world, abe, map, BotCore::At(BotCore::Who::Abe(), 2)));
+    EXPECT_FALSE(BotCore::WorldView::Live(world, abe, map, BotCore::At(BotCore::Who::Abe(), 2)));
 }
 
 // A Slig walks to the next screen while he is on his way to it: he is on its screen when he is on the one it is on then, not on the one it was on
@@ -3326,15 +3326,15 @@ TEST(BotCoreView, HeIsOnTheScreenOfASligOnlyWhereItIsNow)
     slig.mY1 = slig.mY2 = abe.mY;
     world.mEntities.push_back(slig);
     const BotCore::Fact there = BotCore::In(BotCore::Who::Abe(), {BotCore::PlaceKind::eSligScreen, 5});
-    EXPECT_TRUE(BotCore::View::Live(world, abe, map, there)); // (not made yet: where the path's data has it)
+    EXPECT_TRUE(BotCore::WorldView::Live(world, abe, map, there)); // (not made yet: where the path's data has it)
     Bot::SligAt now;
     now.mId = 5;
     now.mX = abe.mX + in.mCamW;
     now.mY = abe.mY;
     world.mSligs.push_back(now);
-    EXPECT_FALSE(BotCore::View::Live(world, abe, map, there));
+    EXPECT_FALSE(BotCore::WorldView::Live(world, abe, map, there));
     world.mSligs[0].mX = abe.mX;
-    EXPECT_TRUE(BotCore::View::Live(world, abe, map, there));
+    EXPECT_TRUE(BotCore::WorldView::Live(world, abe, map, there));
 }
 
 // Two ways down, by the left end of the floor and by the right one: every start by the nearer dies in the fall, so the other is asked, from the narrowest width
@@ -3350,10 +3350,10 @@ TEST(BotCoreRunner, AWayNoStartGetsPastGivesWayToTheOtherOne)
     ASSERT_GE(from, 0);
     ASSERT_GE(to, 0);
     TablePort port;
-    BotCore::Offers offers;
+    BotCore::PossibleActions offers;
     const BotCore::Place place{BotCore::PlaceKind::eHello, 7};
-    BotCore::Runner runner(port, offers, [&place](const BotCore::View&, BotCore::Offers& o) { o.Add<BotCore::Go>(BotCore::Who::Abe(), place); });
-    BotCore::View view(map);
+    BotCore::Runner runner(port, offers, [&place](const BotCore::WorldView&, BotCore::PossibleActions& o) { o.Add<BotCore::Go>(BotCore::Who::Abe(), place); });
+    BotCore::WorldView view(map);
     BotCore::Mudokon mud;
     mud.mId = 7;
     mud.mCell = to;
@@ -3412,10 +3412,10 @@ TEST(BotCoreRunner, WhereTheOtherWayFailsTooTheFirstOneHasItsLaterStarts)
     ASSERT_GE(from, 0);
     ASSERT_GE(to, 0);
     TablePort port;
-    BotCore::Offers offers;
+    BotCore::PossibleActions offers;
     const BotCore::Place place{BotCore::PlaceKind::eHello, 7};
-    BotCore::Runner runner(port, offers, [](const BotCore::View& now, BotCore::Offers& o) { BotCore::Go::Find(now, o); });
-    BotCore::View view(map);
+    BotCore::Runner runner(port, offers, [](const BotCore::WorldView& now, BotCore::PossibleActions& o) { BotCore::Go::Find(now, o); });
+    BotCore::WorldView view(map);
     BotCore::Mudokon mud;
     mud.mId = 7;
     mud.mCell = to;
@@ -3511,7 +3511,7 @@ TEST(BotCoreRunner, TheWayRoundAFloorAHunterHoldsComesBeforeTheNever)
         Bot::World world;
         world.mSwitches[152] = now == Case::eOpen ? 1 : 0;
         const Bot::AbeState abe;
-        BotCore::View view(world, abe, map);
+        BotCore::WorldView view(world, abe, map);
         BotCore::Mudokon mud;
         mud.mId = 7;
         mud.mCell = to;
@@ -3525,10 +3525,10 @@ TEST(BotCoreRunner, TheWayRoundAFloorAHunterHoldsComesBeforeTheNever)
         view.SetTrue(BotCore::At(BotCore::Who::Abe(), from));
         view.Refresh();
         TablePort port;
-        BotCore::Offers offers;
+        BotCore::PossibleActions offers;
         const BotCore::Place place{BotCore::PlaceKind::eHello, 7};
         const std::size_t kLever = 19; // (a line of a length no way has)
-        BotCore::Runner runner(port, offers, [&](const BotCore::View&, BotCore::Offers& o) {
+        BotCore::Runner runner(port, offers, [&](const BotCore::WorldView&, BotCore::PossibleActions& o) {
             o.Add<BotCore::Go>(BotCore::Who::Abe(), place);
             if (now == Case::eLever)
             {
@@ -3586,12 +3586,12 @@ TEST(BotCoreRunner, AWayThatScaresTheBirdsGivesWayToTheOtherOneAlsoWhereEveryGai
     const BotCore::Who abe = BotCore::Who::Abe();
     const BotCore::Place place{BotCore::PlaceKind::eHello, 7};
     TablePort port;
-    BotCore::Offers offers;
-    BotCore::Runner runner(port, offers, [&](const BotCore::View&, BotCore::Offers& o) {
+    BotCore::PossibleActions offers;
+    BotCore::Runner runner(port, offers, [&](const BotCore::WorldView&, BotCore::PossibleActions& o) {
         o.Add<BotCore::Go>(abe, place);
         o.Add<FakeAction>("Last", BotCore::Facts{BotCore::In(abe, place), BotCore::BirdsAt(9)}, BotCore::Facts{BotCore::Rescued(7)}, 1);
     });
-    BotCore::View view(map);
+    BotCore::WorldView view(map);
     BotCore::Mudokon mud;
     mud.mId = 7;
     mud.mCell = to;
@@ -3639,10 +3639,10 @@ TEST(BotCoreRunner, AWayThatFailsAlikeAtEveryStartGivesWayToTheOtherOneBeforeThe
     const BotCore::Cell from = map.NodeAt(450, 110, false);
     const BotCore::Cell to = map.NodeAt(590, 210, false);
     TablePort port;
-    BotCore::Offers offers;
+    BotCore::PossibleActions offers;
     const BotCore::Place place{BotCore::PlaceKind::eHello, 7};
-    BotCore::Runner runner(port, offers, [&place](const BotCore::View&, BotCore::Offers& o) { o.Add<BotCore::Go>(BotCore::Who::Abe(), place); });
-    BotCore::View view(map);
+    BotCore::Runner runner(port, offers, [&place](const BotCore::WorldView&, BotCore::PossibleActions& o) { o.Add<BotCore::Go>(BotCore::Who::Abe(), place); });
+    BotCore::WorldView view(map);
     BotCore::Mudokon mud;
     mud.mId = 7;
     mud.mCell = to;
@@ -3699,14 +3699,14 @@ TEST(BotCoreRunner, APullThatOpensTheTrapDoorUnderHimIsNotAskedToStayThere)
     for (const BotCore::Cell stand : {onIt, beside})
     {
         TablePort port;
-        BotCore::Offers offers;
+        BotCore::PossibleActions offers;
         BotCore::Lever lever;
         lever.mId = 1;
         lever.mSwitch = 15;
         lever.mValueAfterPull = 1;
         lever.mStands.push_back({stand, true});
-        BotCore::Runner runner(port, offers, [&lever](const BotCore::View&, BotCore::Offers& o) { o.Add<BotCore::PullLever>(BotCore::Who::Abe(), lever); });
-        BotCore::View view(map);
+        BotCore::Runner runner(port, offers, [&lever](const BotCore::WorldView&, BotCore::PossibleActions& o) { o.Add<BotCore::PullLever>(BotCore::Who::Abe(), lever); });
+        BotCore::WorldView view(map);
         view.Add(lever);
         view.SetTrue(BotCore::At(BotCore::Who::Abe(), stand));
         view.Refresh();
@@ -3735,17 +3735,17 @@ TEST(BotCoreView, OnTheFloorOfACellIsAnywhereOnItsStretch)
     const BotCore::Cell shortOfIt = map.NodeAt(450, 210, false);
     abe.mX = map.Nodes()[static_cast<std::size_t>(shortOfIt)].mX;
     abe.mY = map.Nodes()[static_cast<std::size_t>(shortOfIt)].mY;
-    EXPECT_TRUE(BotCore::View::Live(world, abe, map, BotCore::OnFloorOf(map.NodeAt(500, 210, false))));
-    EXPECT_FALSE(BotCore::View::Live(world, abe, map, BotCore::OnFloorOf(map.NodeAt(300, 110, false))));
+    EXPECT_TRUE(BotCore::WorldView::Live(world, abe, map, BotCore::OnFloorOf(map.NodeAt(500, 210, false))));
+    EXPECT_FALSE(BotCore::WorldView::Live(world, abe, map, BotCore::OnFloorOf(map.NodeAt(300, 110, false))));
     abe.mMove = Bot::Move::eHang;
-    EXPECT_FALSE(BotCore::View::Live(world, abe, map, BotCore::OnFloorOf(map.NodeAt(500, 210, false))));
+    EXPECT_FALSE(BotCore::WorldView::Live(world, abe, map, BotCore::OnFloorOf(map.NodeAt(500, 210, false))));
 }
 
 // A chant wakes a sleeping Slig and takes it over: it is offered as an awake one is, a dead or held one is not
 TEST(BotCoreTakeOver, ASleepingSligCanBeTakenOver)
 {
     Bot::NavGraph map;
-    BotCore::View view(map);
+    BotCore::WorldView view(map);
     BotCore::Sligger sleeper;
     sleeper.mId = 1;
     sleeper.mAwake = false;
@@ -3754,7 +3754,7 @@ TEST(BotCoreTakeOver, ASleepingSligCanBeTakenOver)
     dead.mId = 2;
     dead.mAlive = false;
     view.Add(dead);
-    BotCore::Offers offers;
+    BotCore::PossibleActions offers;
     BotCore::TakeOver::Find(view, offers);
     ASSERT_EQ(offers.All().size(), 1u);
     EXPECT_EQ(offers.All()[0]->Text(), "Take over Slig#1");
@@ -3780,7 +3780,7 @@ TEST(BotCoreLead, HeRidesWhenTheMudokonHasComeOntoTheLift)
         lift = lift < 0 && map.Edges()[i].mKind == Bot::EdgeKind::eLift ? static_cast<s32>(i) : lift;
     }
     ASSERT_GE(lift, 0);
-    BotCore::View view(map);
+    BotCore::WorldView view(map);
     view.SetTrue(BotCore::At(BotCore::Who::Abe(), map.Edges()[static_cast<std::size_t>(lift)].mFrom));
     const BotCore::Line line = BotCore::Lead::LeadLine(view, 7, 9, map.Edges()[static_cast<std::size_t>(lift)].mTo, Bot::Gait::eWalk, false);
     std::size_t at = 0;
@@ -3807,7 +3807,7 @@ TEST(BotCoreLead, OneThatWalksOnIsWalkedIntoThePortalInOneLine)
     in.mLines.push_back(Line(240, 100, 600, 100, 0));
     Bot::NavGraph map;
     map.Build(in);
-    BotCore::View view(map);
+    BotCore::WorldView view(map);
     BotCore::Mudokon blind;
     blind.mId = 7;
     blind.mCell = map.NodeAt(300, 100, false);
@@ -3822,23 +3822,23 @@ TEST(BotCoreLead, OneThatWalksOnIsWalkedIntoThePortalInOneLine)
     portal.mId = 9;
     portal.mChantCells = {map.NodeAt(500, 100, false)};
     view.Add(portal);
-    BotCore::Offers leads;
+    BotCore::PossibleActions leads;
     BotCore::Lead::Find(view, leads);
     for (const auto& lead : leads.All())
     {
         EXPECT_EQ(lead->Text().find("Mudokon#7"), std::string::npos) << lead->Text();
     }
     EXPECT_FALSE(leads.All().empty());
-    BotCore::Offers walks;
+    BotCore::PossibleActions walks;
     BotCore::WalkIn::Find(view, walks);
     ASSERT_EQ(walks.All().size(), 1u);
     const BotCore::Action& walk = *walks.All()[0];
     EXPECT_EQ(walk.Text(), "Walk Mudokon#7 into portal#9");
-    const BotCore::Facts changes = walk.Changes();
+    const BotCore::Facts changes = walk.ExpectedResult();
     EXPECT_NE(std::find(changes.begin(), changes.end(), BotCore::Rescued(7)), changes.end());
     EXPECT_NE(std::find(changes.begin(), changes.end(), BotCore::SwitchIs(12, 1)), changes.end());
     view.SetTrue(BotCore::At(BotCore::Who::Abe(), blind.mCell));
-    const BotCore::Lines lines = walk.Do(view);
+    const BotCore::Lines lines = walk.InputToPerform(view);
     ASSERT_FALSE(lines.empty());
     EXPECT_EQ(lines[0].back().mKind, BotCore::Step::Kind::eHoldUntil);
     EXPECT_EQ(lines[0].back().mFact.mKey, BotCore::Rescued(7).mKey);
@@ -3850,9 +3850,9 @@ class LookingPort : public TablePort
 {
 public:
     explicit LookingPort(const Bot::NavGraph& map) : mMap(map) {}
-    std::unique_ptr<BotCore::View> Look() override
+    std::unique_ptr<BotCore::WorldView> Look() override
     {
-        auto view = std::make_unique<BotCore::View>(mMap);
+        auto view = std::make_unique<BotCore::WorldView>(mMap);
         view->PretendAt(BotCore::Who::Abe(), 5);
         return view;
     }
@@ -3869,8 +3869,8 @@ TEST(BotCoreWayOn, WhatWasJustDoneIsNoWayOn)
     for (const std::vector<std::string>& done : {std::vector<std::string>{"Throw"}, std::vector<std::string>{"Pull"}, std::vector<std::string>{"Put away", "Pull"}})
     {
         LookingPort port(map);
-        BotCore::Offers offers;
-        const auto pull = [&](const BotCore::View&, BotCore::Offers& o) { o.Add<FakeAction>("Pull", BotCore::Facts{}, BotCore::Facts{switched}, 4u); };
+        BotCore::PossibleActions offers;
+        const auto pull = [&](const BotCore::WorldView&, BotCore::PossibleActions& o) { o.Add<FakeAction>("Pull", BotCore::Facts{}, BotCore::Facts{switched}, 4u); };
         const BotCore::Runner learned(port, offers, pull);
         BotCore::WayOn wayOn(port, {{switched, pull}}, learned, done);
         EXPECT_EQ(wayOn.Next(nullptr) == nullptr, done.back() == "Pull") << done.front();
@@ -3887,7 +3887,7 @@ public:
         in.mLines.push_back(Line(250, 110, 350, 110, 0));
         mMap.Build(in);
         mPort.mLook = [this]() {
-            auto now = std::make_unique<BotCore::View>(mMap);
+            auto now = std::make_unique<BotCore::WorldView>(mMap);
             BotCore::Hunter hunter;
             hunter.mId = 9;
             hunter.mCell = 2;
@@ -3933,7 +3933,7 @@ public:
     bool Look()
     {
         const BotCore::Fact wanted = BotCore::Rescued(7);
-        const auto step = [this, wanted](const BotCore::View&, BotCore::Offers& o) { o.Add<FakeAction>("Step " + std::to_string(mDone + 1), BotCore::Facts{}, BotCore::Facts{wanted}, 4u); };
+        const auto step = [this, wanted](const BotCore::WorldView&, BotCore::PossibleActions& o) { o.Add<FakeAction>("Step " + std::to_string(mDone + 1), BotCore::Facts{}, BotCore::Facts{wanted}, 4u); };
         const BotCore::Runner learned(mPort, mOffers, step);
         mLook = std::make_unique<BotCore::WayOn>(mPort, std::vector<BotCore::Runner::Wanted>{{wanted, step}}, learned, std::vector<std::string>{}, true, -1, mFrom);
         return Passes([this](const Bot::Answer* answer) { return mLook->Next(answer); }, 1);
@@ -3942,7 +3942,7 @@ public:
     s32 mFrom = 1;
     Bot::NavGraph mMap;
     TablePort mPort;
-    BotCore::Offers mOffers;
+    BotCore::PossibleActions mOffers;
     std::unique_ptr<BotCore::WayOn> mLook;
     std::vector<Bot::Ask> mAsks;
     s32 mDone = 0;
@@ -4010,9 +4010,9 @@ TEST(BotCoreWayOn, WhatStopsALookIsInTheLog)
 {
     Bot::NavGraph map;
     LookingPort port(map);
-    BotCore::Offers offers;
+    BotCore::PossibleActions offers;
     const BotCore::Fact switched = BotCore::SwitchIs(5, 1);
-    const auto pull = [&](const BotCore::View&, BotCore::Offers& o) { o.Add<FakeAction>("Pull", BotCore::Facts{}, BotCore::Facts{switched}, 4u); };
+    const auto pull = [&](const BotCore::WorldView&, BotCore::PossibleActions& o) { o.Add<FakeAction>("Pull", BotCore::Facts{}, BotCore::Facts{switched}, 4u); };
     const BotCore::Runner learned(port, offers, pull);
     BotCore::WayOn wayOn(port, {{switched, pull}}, learned, {});
     ASSERT_NE(wayOn.Next(nullptr), nullptr);
@@ -4041,7 +4041,7 @@ class FakeWay final : public FakeAction
 {
 public:
     FakeWay(std::string text, BotCore::Facts changes, s32 edge) : FakeAction(std::move(text), {}, std::move(changes), 1), mEdge(edge) {}
-    BotCore::Lines Do(const BotCore::View&) const override { return {{BotCore::Step::Edge(mEdge)}}; }
+    BotCore::Lines InputToPerform(const BotCore::WorldView&) const override { return {{BotCore::Step::Edge(mEdge)}}; }
 
 private:
     s32 mEdge;
@@ -4068,14 +4068,14 @@ TEST(BotCoreRunner, ANeverNamesTheMineItsWayHopsOver)
     for (const bool drawnOff : {false, true})
     {
         LookingPort port(map);
-        BotCore::Offers offers;
-        BotCore::Runner runner(port, offers, [&](const BotCore::View&, BotCore::Offers& o) {
+        BotCore::PossibleActions offers;
+        BotCore::Runner runner(port, offers, [&](const BotCore::WorldView&, BotCore::PossibleActions& o) {
             o.Add<FakeAction>("Pull", BotCore::Facts{}, BotCore::Facts{switched}, 4u);
             o.Add<FakeAction>("Defuse", BotCore::Facts{}, BotCore::Facts{BotCore::Changed(BotCore::NumberOfGuid(mine.mGuid))}, 3u);
             drawnOff ? o.Add<FakeAction>("Draw off", BotCore::Facts{}, BotCore::Facts{BotCore::Changed(BotCore::NumberOfGuid(slog))}, 3u) : void();
         });
-        runner.SetAfterwards([edge](const BotCore::View&) {
-            return std::vector<BotCore::Runner::Wanted>{{BotCore::Rescued(7), [edge](const BotCore::View&, BotCore::Offers& o) { o.Add<FakeWay>("On", BotCore::Facts{BotCore::Rescued(7)}, edge); }}};
+        runner.SetAfterwards([edge](const BotCore::WorldView&) {
+            return std::vector<BotCore::Runner::Wanted>{{BotCore::Rescued(7), [edge](const BotCore::WorldView&, BotCore::PossibleActions& o) { o.Add<FakeWay>("On", BotCore::Facts{BotCore::Rescued(7)}, edge); }}};
         });
         port.mRespond = [&](const Bot::Ask& ask, Bot::Answer& answer) {
             answer = Bot::Answer();
@@ -4096,7 +4096,7 @@ TEST(BotCoreRunner, ANeverNamesTheMineItsWayHopsOver)
                 then = ask.mMakeThen(answer.mThenAnswer.get());
             }
         };
-        BotCore::View view(map);
+        BotCore::WorldView view(map);
         view.PretendAt(BotCore::Who::Abe(), 5);
         runner.Begin(view, {switched});
         const auto planned = [&port](const std::string& first) { return Logged(port, "plan: " + first + " > Pull"); };
@@ -4119,10 +4119,10 @@ TEST(BotCoreRunner, ANeverThatNamesNobodyIsNotOverForADeadThingWithoutAnId)
     const BotCore::Fact switched = BotCore::SwitchIs(5, 1);
     LookingPort port(map);
     port.mKeyOf = [](const Guid& tlv) { return tlv == Guid{} ? BotCore::AskPort::kGoneForGood : 7u; };
-    BotCore::Offers offers;
-    BotCore::Runner runner(port, offers, [&](const BotCore::View&, BotCore::Offers& o) { o.Add<FakeAction>("Pull", BotCore::Facts{}, BotCore::Facts{switched}, 4u); });
-    runner.SetAfterwards([](const BotCore::View&) {
-        return std::vector<BotCore::Runner::Wanted>{{BotCore::Rescued(7), [](const BotCore::View&, BotCore::Offers& o) { o.Add<FakeAction>("On", BotCore::Facts{}, BotCore::Facts{BotCore::Rescued(7)}, 2u); }}};
+    BotCore::PossibleActions offers;
+    BotCore::Runner runner(port, offers, [&](const BotCore::WorldView&, BotCore::PossibleActions& o) { o.Add<FakeAction>("Pull", BotCore::Facts{}, BotCore::Facts{switched}, 4u); });
+    runner.SetAfterwards([](const BotCore::WorldView&) {
+        return std::vector<BotCore::Runner::Wanted>{{BotCore::Rescued(7), [](const BotCore::WorldView&, BotCore::PossibleActions& o) { o.Add<FakeAction>("On", BotCore::Facts{}, BotCore::Facts{BotCore::Rescued(7)}, 2u); }}};
     });
     port.mRespond = [](const Bot::Ask& ask, Bot::Answer& answer) {
         answer = Bot::Answer();
@@ -4141,7 +4141,7 @@ TEST(BotCoreRunner, ANeverThatNamesNobodyIsNotOverForADeadThingWithoutAnId)
             then = ask.mMakeThen(answer.mThenAnswer.get());
         }
     };
-    BotCore::View view(map);
+    BotCore::WorldView view(map);
     view.PretendAt(BotCore::Who::Abe(), 5);
     runner.Begin(view, {switched});
     BotCore::Turn turn = BotCore::Turn::eAsking;
@@ -4162,11 +4162,11 @@ TEST(BotCoreRunner, ALeverWhoseTwoWaysBothFailIsNotPulledForEver)
         Bot::NavGraph map;
         TablePort port;
         const Guid saw = Guid::NewGuid();
-        BotCore::Offers offers;
-        BotCore::View view(map);
+        BotCore::PossibleActions offers;
+        BotCore::WorldView view(map);
         s32 pulls = 0;
         bool sawIsGone = false;
-        BotCore::Runner runner(port, offers, [&](const BotCore::View&, BotCore::Offers& o) {
+        BotCore::Runner runner(port, offers, [&](const BotCore::WorldView&, BotCore::PossibleActions& o) {
             o.Add<FakeAction>("Go past", BotCore::Facts{}, BotCore::Facts{BotCore::Rescued(7)}, 1u);
             o.Add<FakeAction>("Pull", BotCore::Facts{}, BotCore::Facts{BotCore::SwitchIs(37, 1 - pulls % 2), BotCore::Changed(BotCore::NumberOfGuid(saw))}, 3u);
             pulls > 1 && canThrow ? o.Add<FakeAction>("Throw", BotCore::Facts{}, BotCore::Facts{BotCore::Changed(BotCore::NumberOfGuid(saw))}, 5u) : void();
@@ -4240,13 +4240,13 @@ TEST(BotCoreRunner, AWayStillBarredJustAfterTheSwitchWasTurnedHasNotFailedTheOth
         port.mSwitches[198] = pulls % 2;
     };
     const BotCore::Place far{BotCore::PlaceKind::eLeverStand, 3};
-    BotCore::Offers offers;
-    BotCore::Runner runner(port, offers, [&](const BotCore::View& view, BotCore::Offers& o) {
+    BotCore::PossibleActions offers;
+    BotCore::Runner runner(port, offers, [&](const BotCore::WorldView& view, BotCore::PossibleActions& o) {
         o.Add<FakeAction>("Pull", BotCore::Facts{}, BotCore::Facts{BotCore::SwitchIs(77, 1 - pulls % 2), BotCore::Changed(BotCore::NumberOfGuid(portal.mGuid))}, 3u);
         o.Add<BotCore::Go>(BotCore::Who::Abe(), far, 0, view.GoesByAKennel(far));
     });
     const auto world = [&]() {
-        BotCore::View view(Bot::World(), Bot::AbeState(), map); // (the portal is not made yet, though the switch is on)
+        BotCore::WorldView view(Bot::World(), Bot::AbeState(), map); // (the portal is not made yet, though the switch is on)
         BotCore::Lever lever;
         lever.mId = 3;
         lever.mStands.push_back({map.NodeAt(1500, 260, false), true});
@@ -4304,14 +4304,14 @@ TEST(BotCoreRunner, AGateOpenedForAWayIsNotShutAgainOnTheWayThere)
         answer.mTried.push_back({0, !fails});
     };
     const BotCore::Place far{BotCore::PlaceKind::eLeverStand, 3};
-    BotCore::Offers offers;
-    BotCore::Runner runner(port, offers, [&](const BotCore::View& view, BotCore::Offers& o) {
+    BotCore::PossibleActions offers;
+    BotCore::Runner runner(port, offers, [&](const BotCore::WorldView& view, BotCore::PossibleActions& o) {
         o.Add<FakeAction>("Pull", BotCore::Facts{}, BotCore::Facts{BotCore::SwitchIs(121, 1 - pulls % 2), BotCore::Changed(BotCore::NumberOfGuid(gate.mGuid)), BotCore::Changed(BotCore::NumberOfGuid(hunter))}, 3u);
         pulls > 0 ? o.Add<FakeAction>("Draw it off", BotCore::Facts{}, BotCore::Facts{BotCore::Changed(BotCore::NumberOfGuid(hunter))}, 5u) : void();
         o.Add<BotCore::Go>(BotCore::Who::Abe(), far, 0, view.GoesByAKennel(far));
     });
     const auto world = [&]() {
-        BotCore::View view(Bot::World(), Bot::AbeState(), map);
+        BotCore::WorldView view(Bot::World(), Bot::AbeState(), map);
         BotCore::Lever lever;
         lever.mId = 3;
         lever.mStands.push_back({map.NodeAt(575, 260, false), true});
@@ -4337,10 +4337,10 @@ TEST(BotCoreRunner, ASwitchIsNotTurnedWhenItLeavesHimNoWayOn)
     for (const bool wayOn : {false, true})
     {
         LookingPort port(map);
-        BotCore::Offers offers;
-        BotCore::Runner runner(port, offers, [&](const BotCore::View&, BotCore::Offers& o) { o.Add<FakeAction>("Pull", BotCore::Facts{}, BotCore::Facts{switched}, 4u); });
-        runner.SetAfterwards([](const BotCore::View&) {
-            return std::vector<BotCore::Runner::Wanted>{{BotCore::Rescued(7), [](const BotCore::View&, BotCore::Offers& o) { o.Add<FakeAction>("On", BotCore::Facts{}, BotCore::Facts{BotCore::Rescued(7)}, 2u); }}};
+        BotCore::PossibleActions offers;
+        BotCore::Runner runner(port, offers, [&](const BotCore::WorldView&, BotCore::PossibleActions& o) { o.Add<FakeAction>("Pull", BotCore::Facts{}, BotCore::Facts{switched}, 4u); });
+        runner.SetAfterwards([](const BotCore::WorldView&) {
+            return std::vector<BotCore::Runner::Wanted>{{BotCore::Rescued(7), [](const BotCore::WorldView&, BotCore::PossibleActions& o) { o.Add<FakeAction>("On", BotCore::Facts{}, BotCore::Facts{BotCore::Rescued(7)}, 2u); }}};
         });
         port.mRespond = [wayOn, &port](const Bot::Ask& ask, Bot::Answer& answer) {
             answer = Bot::Answer();
@@ -4362,7 +4362,7 @@ TEST(BotCoreRunner, ASwitchIsNotTurnedWhenItLeavesHimNoWayOn)
                 then = ask.mMakeThen(answer.mThenAnswer.get());
             }
         };
-        BotCore::View view(map);
+        BotCore::WorldView view(map);
         view.PretendAt(BotCore::Who::Abe(), 5);
         runner.Begin(view, {switched});
         BotCore::Turn turn = BotCore::Turn::eAsking;
@@ -4388,10 +4388,10 @@ static std::vector<Bot::Ask> PullsWhereEveryWayOnEndsAt(s32 frame, std::string& 
     BotCore::Facts changes = {switched};
     changes.insert(changes.end(), andMore.begin(), andMore.end());
     LookingPort port(map);
-    BotCore::Offers offers;
-    BotCore::Runner runner(port, offers, [&](const BotCore::View&, BotCore::Offers& o) { o.Add<FakeAction>("Pull", BotCore::Facts{}, changes, 4u); });
-    runner.SetAfterwards([](const BotCore::View&) {
-        return std::vector<BotCore::Runner::Wanted>{{BotCore::Rescued(7), [](const BotCore::View&, BotCore::Offers& o) { o.Add<FakeAction>("On", BotCore::Facts{}, BotCore::Facts{BotCore::Rescued(7)}, 2u); }}};
+    BotCore::PossibleActions offers;
+    BotCore::Runner runner(port, offers, [&](const BotCore::WorldView&, BotCore::PossibleActions& o) { o.Add<FakeAction>("Pull", BotCore::Facts{}, changes, 4u); });
+    runner.SetAfterwards([](const BotCore::WorldView&) {
+        return std::vector<BotCore::Runner::Wanted>{{BotCore::Rescued(7), [](const BotCore::WorldView&, BotCore::PossibleActions& o) { o.Add<FakeAction>("On", BotCore::Facts{}, BotCore::Facts{BotCore::Rescued(7)}, 2u); }}};
     });
     std::vector<Bot::Ask> asks;
     port.mRespond = [frame, &asks](const Bot::Ask& ask, Bot::Answer& answer) {
@@ -4409,7 +4409,7 @@ static std::vector<Bot::Ask> PullsWhereEveryWayOnEndsAt(s32 frame, std::string& 
             answer.mThenAnswer->mTried.push_back({0, false});
         }
     };
-    BotCore::View view(map);
+    BotCore::WorldView view(map);
     view.PretendAt(BotCore::Who::Abe(), at);
     runner.Begin(view, {switched});
     BotCore::Turn turn = BotCore::Turn::eAsking;
@@ -4475,13 +4475,13 @@ TEST(BotCoreRunner, ASwitchThatIsHisEndFromOneCellIsTriedFromTheOthers)
     const BotCore::Fact switched = BotCore::SwitchIs(5, 1);
     const BotCore::Place place{BotCore::PlaceKind::eHello, 3001};
     LookingPort port(map);
-    BotCore::Offers offers;
-    BotCore::Runner runner(port, offers, [&](const BotCore::View&, BotCore::Offers& o) {
+    BotCore::PossibleActions offers;
+    BotCore::Runner runner(port, offers, [&](const BotCore::WorldView&, BotCore::PossibleActions& o) {
         o.Add<FakeGo>(place);
         o.Add<FakeAction>("Pull", BotCore::Facts{BotCore::In(BotCore::Who::Abe(), place)}, BotCore::Facts{switched}, 4u);
     });
-    runner.SetAfterwards([](const BotCore::View&) {
-        return std::vector<BotCore::Runner::Wanted>{{BotCore::Rescued(7), [](const BotCore::View&, BotCore::Offers& o) { o.Add<FakeAction>("On", BotCore::Facts{}, BotCore::Facts{BotCore::Rescued(7)}, 2u); }}};
+    runner.SetAfterwards([](const BotCore::WorldView&) {
+        return std::vector<BotCore::Runner::Wanted>{{BotCore::Rescued(7), [](const BotCore::WorldView&, BotCore::PossibleActions& o) { o.Add<FakeAction>("On", BotCore::Facts{}, BotCore::Facts{BotCore::Rescued(7)}, 2u); }}};
     });
     port.mRespond = [](const Bot::Ask& ask, Bot::Answer& answer) {
         answer = Bot::Answer();
@@ -4502,7 +4502,7 @@ TEST(BotCoreRunner, ASwitchThatIsHisEndFromOneCellIsTriedFromTheOthers)
             then = ask.mMakeThen(answer.mThenAnswer.get());
         }
     };
-    BotCore::View view(map);
+    BotCore::WorldView view(map);
     view.PretendAt(BotCore::Who::Abe(), 5);
     BotCore::Mudokon mud;
     mud.mId = 3001;
@@ -4527,7 +4527,7 @@ TEST(BotCoreRunner, WhatIsOwedToAThingOnNoScreenHoldsUnderItsStateInTheWorldHeWa
     Bot::NavGraph map;
     TablePort port;
     port.mKey = 77;
-    const BotCore::View view(map);
+    const BotCore::WorldView view(map);
     BotCore::WayBack back;
     Bot::Answer::Stop by;
     by.mBy = ReliveTypes::eRockSpawner;
@@ -4568,7 +4568,7 @@ TEST(BotCoreRunner, WhatIsOwedToAHunterByAGateHangsOnTheGatesSwitch)
         lever.mSwitch = 162;
         std::vector<u32>& list = gate == Gate::eLetsItOut ? lever.mLetsOut : lever.mShutsIn;
         list.insert(list.end(), gate == Gate::eNone ? 0 : 1, BotCore::NumberOfGuid(scrab.mGuid));
-        BotCore::View view(map);
+        BotCore::WorldView view(map);
         view.Add(scrab);
         BotCore::Lever other = lever; // (it comes first)
         other.mId = 3;
@@ -4596,10 +4596,10 @@ TEST(BotCoreRunner, ASwitchWithNoWayOnFromWhereOneWayEndsIsTurnedByAnother)
     Bot::NavGraph map;
     const BotCore::Fact switched = BotCore::SwitchIs(5, 1);
     LookingPort port(map);
-    BotCore::Offers offers;
-    BotCore::Runner runner(port, offers, [&](const BotCore::View&, BotCore::Offers& o) { o.Add<FakeAction>("Sing", BotCore::Facts{}, BotCore::Facts{switched}, 4u, 2u); });
-    runner.SetAfterwards([](const BotCore::View&) {
-        return std::vector<BotCore::Runner::Wanted>{{BotCore::Rescued(7), [](const BotCore::View&, BotCore::Offers& o) { o.Add<FakeAction>("On", BotCore::Facts{}, BotCore::Facts{BotCore::Rescued(7)}, 2u); }}};
+    BotCore::PossibleActions offers;
+    BotCore::Runner runner(port, offers, [&](const BotCore::WorldView&, BotCore::PossibleActions& o) { o.Add<FakeAction>("Sing", BotCore::Facts{}, BotCore::Facts{switched}, 4u, 2u); });
+    runner.SetAfterwards([](const BotCore::WorldView&) {
+        return std::vector<BotCore::Runner::Wanted>{{BotCore::Rescued(7), [](const BotCore::WorldView&, BotCore::PossibleActions& o) { o.Add<FakeAction>("On", BotCore::Facts{}, BotCore::Facts{BotCore::Rescued(7)}, 2u); }}};
     });
     port.mRespond = [&port](const Bot::Ask& ask, Bot::Answer& answer) {
         answer = Bot::Answer();
@@ -4620,7 +4620,7 @@ TEST(BotCoreRunner, ASwitchWithNoWayOnFromWhereOneWayEndsIsTurnedByAnother)
             then = ask.mMakeThen(answer.mThenAnswer.get());
         }
     };
-    BotCore::View view(map);
+    BotCore::WorldView view(map);
     view.PretendAt(BotCore::Who::Abe(), 5);
     runner.Begin(view, {switched});
     for (int i = 0; i < 60 && !Logged(port, "the next action passes"); i++)
@@ -4643,7 +4643,7 @@ static std::string SaysWhereEveryWayOnIsTheEndOfHim(bool laterIsGood)
     const BotCore::Fact there = BotCore::In(BotCore::Who::Abe(), {BotCore::PlaceKind::eHello, 7});
     TablePort port;
     port.mLook = [&map]() {
-        auto now = std::make_unique<BotCore::View>(map);
+        auto now = std::make_unique<BotCore::WorldView>(map);
         BotCore::Sligger slig; // (it is after him there)
         slig.mId = 9;
         slig.mCell = 2;
@@ -4652,10 +4652,10 @@ static std::string SaysWhereEveryWayOnIsTheEndOfHim(bool laterIsGood)
         now->PretendAt(BotCore::Who::Abe(), 1);
         return now;
     };
-    BotCore::Offers offers;
-    BotCore::Runner runner(port, offers, [&](const BotCore::View&, BotCore::Offers& o) { o.Add<FakeAction>("Go", BotCore::Facts{}, BotCore::Facts{there}, 4u, 2u); });
-    runner.SetAfterwards([](const BotCore::View&) {
-        return std::vector<BotCore::Runner::Wanted>{{BotCore::Rescued(7), [](const BotCore::View&, BotCore::Offers& o) { o.Add<FakeAction>("On", BotCore::Facts{}, BotCore::Facts{BotCore::Rescued(7)}, 2u); }}};
+    BotCore::PossibleActions offers;
+    BotCore::Runner runner(port, offers, [&](const BotCore::WorldView&, BotCore::PossibleActions& o) { o.Add<FakeAction>("Go", BotCore::Facts{}, BotCore::Facts{there}, 4u, 2u); });
+    runner.SetAfterwards([](const BotCore::WorldView&) {
+        return std::vector<BotCore::Runner::Wanted>{{BotCore::Rescued(7), [](const BotCore::WorldView&, BotCore::PossibleActions& o) { o.Add<FakeAction>("On", BotCore::Facts{}, BotCore::Facts{BotCore::Rescued(7)}, 2u); }}};
     });
     std::string says;
     s32 asks = 0;
@@ -4696,7 +4696,7 @@ static std::string SaysWhereEveryWayOnIsTheEndOfHim(bool laterIsGood)
         }
         says += wayOn ? "later;" : "";
     };
-    BotCore::View view(map);
+    BotCore::WorldView view(map);
     view.PretendAt(BotCore::Who::Abe(), 1);
     runner.Begin(view, {there});
     for (int i = 0; i < 400 && says.empty(); i++)
@@ -4720,9 +4720,9 @@ class DropsTo final : public FakeAction
 public:
     DropsTo(BotCore::Cell end, const BotCore::Fact& there, bool round) : FakeAction("Drop", BotCore::Facts{}, BotCore::Facts{there}, 4u), mEnd(end), mRound(round) {}
     // (with an edge of that way dear there is a way round it)
-    BotCore::Lines Do(const BotCore::View& view) const override
+    BotCore::Lines InputToPerform(const BotCore::WorldView& view) const override
     {
-        BotCore::Lines lines = FakeAction::Do(view);
+        BotCore::Lines lines = FakeAction::InputToPerform(view);
         lines[0].resize(mRound && !view.DearEdges().empty() ? kRound : lines[0].size(), lines[0].back());
         return lines;
     }
@@ -4732,7 +4732,7 @@ public:
         place = {BotCore::PlaceKind::eHello, 7};
         return true;
     }
-    BotCore::Cell EndCell(const BotCore::View&, std::size_t) const override { return mEnd; }
+    BotCore::Cell EndCell(const BotCore::WorldView&, std::size_t) const override { return mEnd; }
 
 private:
     BotCore::Cell mEnd;
@@ -4752,18 +4752,18 @@ static std::string AsksOfADropIntoATrap(bool another, bool round)
     const BotCore::Fact there = BotCore::In(BotCore::Who::Abe(), {BotCore::PlaceKind::eHello, 7});
     TablePort port;
     port.mLook = [&map, down]() {
-        auto now = std::make_unique<BotCore::View>(map);
+        auto now = std::make_unique<BotCore::WorldView>(map);
         now->PretendAt(BotCore::Who::Abe(), down);
         return now;
     };
-    BotCore::Offers offers;
-    BotCore::Runner runner(port, offers, [&](const BotCore::View&, BotCore::Offers& o) {
+    BotCore::PossibleActions offers;
+    BotCore::Runner runner(port, offers, [&](const BotCore::WorldView&, BotCore::PossibleActions& o) {
         o.Add<DropsTo>(down, there, round);
         another ? o.Add<FakeAction>("Other", BotCore::Facts{BotCore::SwitchIs(5, 1)}, BotCore::Facts{there}, 3u) : void();
         another ? o.Add<FakeAction>("Pull", BotCore::Facts{}, BotCore::Facts{BotCore::SwitchIs(5, 1)}, 2u) : void();
     });
-    runner.SetAfterwards([](const BotCore::View&) {
-        return std::vector<BotCore::Runner::Wanted>{{BotCore::Rescued(7), [](const BotCore::View&, BotCore::Offers& o) { o.Add<FakeAction>("On", BotCore::Facts{}, BotCore::Facts{BotCore::Rescued(7)}, 5u); }}};
+    runner.SetAfterwards([](const BotCore::WorldView&) {
+        return std::vector<BotCore::Runner::Wanted>{{BotCore::Rescued(7), [](const BotCore::WorldView&, BotCore::PossibleActions& o) { o.Add<FakeAction>("On", BotCore::Facts{}, BotCore::Facts{BotCore::Rescued(7)}, 5u); }}};
     });
     std::string says;
     bool done = false;
@@ -4786,7 +4786,7 @@ static std::string AsksOfADropIntoATrap(bool another, bool round)
             answer.mThenAnswer->mTried.push_back({0, false});
         }
     };
-    BotCore::View view(map);
+    BotCore::WorldView view(map);
     view.PretendAt(BotCore::Who::Abe(), up);
     runner.Begin(view, {there});
     for (int i = 0; i < 400 && !done; i++)
@@ -4816,10 +4816,10 @@ public:
         place = {BotCore::PlaceKind::eGiver, 0};
         return true;
     }
-    BotCore::Lines Do(const BotCore::View& view) const override
+    BotCore::Lines InputToPerform(const BotCore::WorldView& view) const override
     {
         const std::vector<BotCore::Cell> cells = view.CellsOf({BotCore::PlaceKind::eGiver, 0});
-        return cells == std::vector<BotCore::Cell>{mWith} ? FakeAction::Do(view) : BotCore::Lines();
+        return cells == std::vector<BotCore::Cell>{mWith} ? FakeAction::InputToPerform(view) : BotCore::Lines();
     }
 
 private:
@@ -4836,10 +4836,10 @@ TEST(BotCoreRunner, NoWayToAPlaceIsForgottenWhenThePlaceIsElsewhere)
     const BotCore::Cell past = map.NodeAt(300, 260, false);
     const BotCore::Cell there = map.NodeAt(500, 260, false);
     TablePort port;
-    BotCore::Offers offers;
-    BotCore::Runner runner{port, offers, [there](const BotCore::View&, BotCore::Offers& all) { all.Add<FetchesIt>(there); }};
+    BotCore::PossibleActions offers;
+    BotCore::Runner runner{port, offers, [there](const BotCore::WorldView&, BotCore::PossibleActions& all) { all.Add<FetchesIt>(there); }};
     const auto with = [&map](BotCore::Cell lies) {
-        BotCore::View view(map);
+        BotCore::WorldView view(map);
         view.PretendAt(BotCore::Who::Abe(), map.NodeAt(400, 260, false));
         BotCore::Giver piece;
         piece.mLies = true;
@@ -4847,12 +4847,12 @@ TEST(BotCoreRunner, NoWayToAPlaceIsForgottenWhenThePlaceIsElsewhere)
         view.Add(piece);
         return view;
     };
-    const BotCore::View falls = with(past);
+    const BotCore::WorldView falls = with(past);
     runner.Begin(falls, {BotCore::Rescued(7)});
     runner.Step(falls);
     runner.Step(falls);
     EXPECT_EQ(port.mPuts, 0);
-    const BotCore::View lies = with(there);
+    const BotCore::WorldView lies = with(there);
     runner.Begin(lies, {BotCore::Rescued(7)});
     runner.Step(lies);
     runner.Step(lies);
@@ -4865,12 +4865,12 @@ TEST(BotCoreRunner, AStartSeenToPassIsLookedForFrameByFrame)
     Bot::NavGraph map;
     const BotCore::Fact there = BotCore::In(BotCore::Who::Abe(), {BotCore::PlaceKind::eHello, 7});
     LookingPort port(map);
-    BotCore::Offers offers;
-    BotCore::Runner runner(port, offers, [&](const BotCore::View&, BotCore::Offers& o) {
+    BotCore::PossibleActions offers;
+    BotCore::Runner runner(port, offers, [&](const BotCore::WorldView&, BotCore::PossibleActions& o) {
         o.Add<FakeAction>("Go", BotCore::Facts{}, BotCore::Facts{there}, 3u);
         o.Add<FakeAction>("Say", BotCore::Facts{there}, BotCore::Facts{BotCore::Rescued(7)}, 2u);
     });
-    BotCore::View view(map);
+    BotCore::WorldView view(map);
     view.PretendAt(BotCore::Who::Abe(), 5);
     const s32 seenAt = 301;
     port.mRespond = [&](const Bot::Ask& ask, Bot::Answer& answer) {
@@ -4906,13 +4906,13 @@ TEST(BotCoreRunner, ASwitchAtHandWaitsForWhatChangesWhoEndsHimAfterIt)
     const BotCore::Fact switched = BotCore::SwitchIs(5, 1);
     const Guid paramite = Guid::NewGuid();
     LookingPort port(map);
-    BotCore::Offers offers;
-    BotCore::Runner runner(port, offers, [&](const BotCore::View&, BotCore::Offers& o) {
+    BotCore::PossibleActions offers;
+    BotCore::Runner runner(port, offers, [&](const BotCore::WorldView&, BotCore::PossibleActions& o) {
         o.Add<FakeAction>("Pull", BotCore::Facts{}, BotCore::Facts{switched}, 4u);
         o.Add<FakeAction>("Feed", BotCore::Facts{}, BotCore::Facts{BotCore::Changed(BotCore::NumberOfGuid(paramite))}, 2u);
     });
-    runner.SetAfterwards([](const BotCore::View&) {
-        return std::vector<BotCore::Runner::Wanted>{{BotCore::Rescued(7), [](const BotCore::View&, BotCore::Offers& o) { o.Add<FakeAction>("On", BotCore::Facts{}, BotCore::Facts{BotCore::Rescued(7)}, 2u); }}};
+    runner.SetAfterwards([](const BotCore::WorldView&) {
+        return std::vector<BotCore::Runner::Wanted>{{BotCore::Rescued(7), [](const BotCore::WorldView&, BotCore::PossibleActions& o) { o.Add<FakeAction>("On", BotCore::Facts{}, BotCore::Facts{BotCore::Rescued(7)}, 2u); }}};
     });
     port.mRespond = [&](const Bot::Ask& ask, Bot::Answer& answer) {
         answer = Bot::Answer();
@@ -4939,7 +4939,7 @@ TEST(BotCoreRunner, ASwitchAtHandWaitsForWhatChangesWhoEndsHimAfterIt)
             then = ask.mMakeThen(answer.mThenAnswer.get());
         }
     };
-    BotCore::View view(map);
+    BotCore::WorldView view(map);
     view.PretendAt(BotCore::Who::Abe(), 5);
     runner.Begin(view, {switched});
     for (int i = 0; i < 80 && !Logged(port, "plan: Feed > Pull"); i++)
@@ -4957,7 +4957,7 @@ TEST(BotCoreRounds, ARoundIsTheSameUntilHeHasDoneSomethingThatLasts)
     Bot::NavGraph map;
     const BotCore::Facts goal = {BotCore::Left(0)};
     const auto key = [&](const BotCore::Facts& also, BotCore::Cell cell = 5, const std::string& plan = "Go > Exit 0", const BotCore::Fact& wanted = BotCore::Left(0)) {
-        BotCore::View view(map);
+        BotCore::WorldView view(map);
         view.PretendAt(BotCore::Who::Abe(), cell);
         std::for_each(also.begin(), also.end(), [&view](const BotCore::Fact& fact) { view.SetTrue(fact); });
         return BotCore::Rounds::KeyOf(view, {wanted}, plan);
@@ -4982,18 +4982,18 @@ TEST(BotCoreRounds, TheOwnerCountsALineThatIsPlayedAndNotOneThatIsOnlyAsked)
     {
         Bot::NavGraph map;
         TablePort port;
-        BotCore::Offers offers;
+        BotCore::PossibleActions offers;
         BotCore::Rounds rounds;
         for (int again = 0; again < 3; again++) // (a new Runner for the same goal, as the Owner makes one)
         {
-            BotCore::Runner runner(port, offers, [](const BotCore::View&, BotCore::Offers& o) { o.Add<FakeAction>("Go", BotCore::Facts{}, BotCore::Facts{BotCore::Rescued(7)}, 2u); });
+            BotCore::Runner runner(port, offers, [](const BotCore::WorldView&, BotCore::PossibleActions& o) { o.Add<FakeAction>("Go", BotCore::Facts{}, BotCore::Facts{BotCore::Rescued(7)}, 2u); });
             runner.SetRounds(&rounds);
             port.mRespond = [passes](const Bot::Ask& ask, Bot::Answer& answer) {
                 answer = Bot::Answer();
                 answer.mVerdict = passes ? Bot::Verdict::ePass : Bot::Verdict::eNoWay;
                 answer.mStart = ask.mStarts.mFirst;
             };
-            BotCore::View view(map);
+            BotCore::WorldView view(map);
             view.PretendAt(BotCore::Who::Abe(), 5);
             runner.Begin(view, {BotCore::Rescued(7)});
             const int before = port.mPuts;
@@ -5021,20 +5021,20 @@ TEST(BotCoreRounds, HeDoesNotGoTheSameRoundForEver)
         Bot::NavGraph map;
         TablePort port;
         port.mOnlyLooks = now == Case::eALook;
-        BotCore::Offers offers;
+        BotCore::PossibleActions offers;
         BotCore::Rounds rounds;
         s32 played = 0;
         std::string why;
         for (s32 goal = 0; goal < 20 && why.empty(); goal++)
         {
-            BotCore::Runner runner(port, offers, [](const BotCore::View&, BotCore::Offers& o) { o.Add<FakeAction>("Go", BotCore::Facts{}, BotCore::Facts{BotCore::Rescued(7)}, 2u); });
+            BotCore::Runner runner(port, offers, [](const BotCore::WorldView&, BotCore::PossibleActions& o) { o.Add<FakeAction>("Go", BotCore::Facts{}, BotCore::Facts{BotCore::Rescued(7)}, 2u); });
             runner.SetRounds(&rounds);
             port.mRespond = [](const Bot::Ask& ask, Bot::Answer& answer) {
                 answer = Bot::Answer();
                 answer.mVerdict = Bot::Verdict::ePass;
                 answer.mStart = ask.mStarts.mFirst;
             };
-            BotCore::View view(map);
+            BotCore::WorldView view(map);
             view.PretendAt(BotCore::Who::Abe(), 5);
             view.SetTrue(BotCore::SwitchIs(3, now == Case::eASwitchTurns ? goal : 0));
             runner.Begin(view, {BotCore::Rescued(7)});
@@ -5073,9 +5073,9 @@ class HoldingPort final : public TablePort
 {
 public:
     explicit HoldingPort(const Bot::NavGraph& map) : mMap(map) {}
-    std::unique_ptr<BotCore::View> Look() override
+    std::unique_ptr<BotCore::WorldView> Look() override
     {
-        auto view = std::make_unique<BotCore::View>(mMap);
+        auto view = std::make_unique<BotCore::WorldView>(mMap);
         view->PretendAt(BotCore::Who::Abe(), 5);
         view->SetTrue(BotCore::Holds(5));
         view->SetTrue(BotCore::Fact{BotCore::HoldsNobody().mKey, 0});
@@ -5101,8 +5101,8 @@ TEST(BotCoreRunner, WhatHuntsIsThrownAtBeforeABodyIsTakenThatLettingGoLoses)
         s32 takesAsked = 0;
         HoldingPort port(map);
         port.mKeyOf = [&](const Guid& tlv) { return dead && tlv == slogs[0] ? 7ull : 5ull; };
-        BotCore::Offers offers;
-        BotCore::Runner runner(port, offers, [&](const BotCore::View&, BotCore::Offers& o) {
+        BotCore::PossibleActions offers;
+        BotCore::Runner runner(port, offers, [&](const BotCore::WorldView&, BotCore::PossibleActions& o) {
             o.Add<FakeHold>("Take", FakeHold::Part::eTakes, BotCore::Facts{}, BotCore::Facts{BotCore::Holds(5), BotCore::Fact{BotCore::HoldsNobody().mKey, 0}}, 4u);
             o.Add<FakeHold>("Leave", FakeHold::Part::eLeaves, BotCore::Facts{BotCore::Holds(5)}, now == Case::eLivesOn ? BotCore::Facts{BotCore::HoldsNobody()} : BotCore::Facts{BotCore::HoldsNobody(), BotCore::Dead(5)}, 6u);
             now == Case::eToBeDead ? void() : o.Add<FakeHold>("On", FakeHold::Part::eUses, BotCore::Facts{BotCore::Holds(5)}, BotCore::Facts{goal}, 3u);
@@ -5143,7 +5143,7 @@ TEST(BotCoreRunner, WhatHuntsIsThrownAtBeforeABodyIsTakenThatLettingGoLoses)
             }
         };
         const auto world = [&]() {
-            BotCore::View view(map);
+            BotCore::WorldView view(map);
             view.PretendAt(BotCore::Who::Abe(), 5);
             for (const Guid& slog : slogs)
             {
@@ -5160,7 +5160,7 @@ TEST(BotCoreRunner, WhatHuntsIsThrownAtBeforeABodyIsTakenThatLettingGoLoses)
         runner.Begin(world(), {goal});
         for (int i = 0; i < 60 && !Logged(port, "plan: On"); i++)
         {
-            const BotCore::View view = world();
+            const BotCore::WorldView view = world();
             const BotCore::Turn turn = runner.Step(view);
             if (turn != BotCore::Turn::eAsking || takesAsked > 6 || (takesAsked > 1 && now != Case::eThrows))
             {
@@ -5192,13 +5192,13 @@ TEST(BotCoreRunner, AWayOnFromALeverHeGoesToIsAskedBeforeHeSetsOutAndWhenThereIs
         const BotCore::Fact switched = BotCore::SwitchIs(5, 1);
         const BotCore::Place place{BotCore::PlaceKind::eHello, 3001};
         LookingPort port(map);
-        BotCore::Offers offers;
-        BotCore::Runner runner(port, offers, [&](const BotCore::View&, BotCore::Offers& o) {
+        BotCore::PossibleActions offers;
+        BotCore::Runner runner(port, offers, [&](const BotCore::WorldView&, BotCore::PossibleActions& o) {
             o.Add<FakeGo>(place);
             o.Add<FakeAction>("Pull", BotCore::Facts{BotCore::In(BotCore::Who::Abe(), place)}, BotCore::Facts{switched}, 4u);
         });
-        runner.SetAfterwards([](const BotCore::View&) {
-            return std::vector<BotCore::Runner::Wanted>{{BotCore::Rescued(7), [](const BotCore::View&, BotCore::Offers& o) { o.Add<FakeAction>("On", BotCore::Facts{}, BotCore::Facts{BotCore::Rescued(7)}, 2u); }}};
+        runner.SetAfterwards([](const BotCore::WorldView&) {
+            return std::vector<BotCore::Runner::Wanted>{{BotCore::Rescued(7), [](const BotCore::WorldView&, BotCore::PossibleActions& o) { o.Add<FakeAction>("On", BotCore::Facts{}, BotCore::Facts{BotCore::Rescued(7)}, 2u); }}};
         });
         int chains = 0;
         port.mRespond = [&chains, &scrab, alike](const Bot::Ask& ask, Bot::Answer& answer) {
@@ -5232,7 +5232,7 @@ TEST(BotCoreRunner, AWayOnFromALeverHeGoesToIsAskedBeforeHeSetsOutAndWhenThereIs
             pull->mThenAnswer = on;
             answer.mThenAnswer = pull;
         };
-        BotCore::View view(map);
+        BotCore::WorldView view(map);
         BotCore::Mudokon mud;
         mud.mId = 3001;
         mud.mTalkCells = {10};
@@ -5274,7 +5274,7 @@ TEST(BotCoreRunner, TheWayOnFromALeverIsPlayedOnWithThePullWhenAHunterIsWithHimT
     {
         TablePort port;
         port.mLook = [&]() {
-            auto now = std::make_unique<BotCore::View>(map);
+            auto now = std::make_unique<BotCore::WorldView>(map);
             BotCore::Hunter hunter;
             hunter.mId = 9;
             hunter.mCell = 2;
@@ -5283,17 +5283,17 @@ TEST(BotCoreRunner, TheWayOnFromALeverIsPlayedOnWithThePullWhenAHunterIsWithHimT
             now->PretendAt(BotCore::Who::Abe(), 1);
             return now;
         };
-        BotCore::Offers offers;
-        BotCore::Runner runner(port, offers, [&](const BotCore::View&, BotCore::Offers& o) {
+        BotCore::PossibleActions offers;
+        BotCore::Runner runner(port, offers, [&](const BotCore::WorldView&, BotCore::PossibleActions& o) {
             o.Add<FakeGo>(place);
             o.Add<FakeAction>("Pull", BotCore::Facts{BotCore::In(BotCore::Who::Abe(), place)}, BotCore::Facts{switched}, 4u);
         });
-        runner.SetAfterwards([](const BotCore::View&) {
-            return std::vector<BotCore::Runner::Wanted>{{BotCore::Rescued(7), [](const BotCore::View&, BotCore::Offers& o) { o.Add<FakeAction>("On", BotCore::Facts{}, BotCore::Facts{BotCore::Rescued(7)}, 2u); }}};
+        runner.SetAfterwards([](const BotCore::WorldView&) {
+            return std::vector<BotCore::Runner::Wanted>{{BotCore::Rescued(7), [](const BotCore::WorldView&, BotCore::PossibleActions& o) { o.Add<FakeAction>("On", BotCore::Facts{}, BotCore::Facts{BotCore::Rescued(7)}, 2u); }}};
         });
         std::shared_ptr<Bot::Ask> on;
         port.mRespond = [&on](const Bot::Ask& ask, Bot::Answer&) { on = ask.mThen && ask.mThen->mMakeThen ? ask.mThen->mMakeThen(nullptr) : nullptr; };
-        BotCore::View view(map);
+        BotCore::WorldView view(map);
         BotCore::Mudokon mud;
         mud.mId = 3001;
         mud.mTalkCells = {1};
@@ -5333,8 +5333,8 @@ static std::string SaysAtALeverHeCanComeBackFrom(Second second, bool inTheWait =
     const BotCore::Fact switched = BotCore::SwitchIs(5, 1);
     const BotCore::Place place{BotCore::PlaceKind::eHello, 3001};
     LookingPort port(map);
-    BotCore::Offers offers;
-    BotCore::Runner runner(port, offers, [&](const BotCore::View&, BotCore::Offers& o) {
+    BotCore::PossibleActions offers;
+    BotCore::Runner runner(port, offers, [&](const BotCore::WorldView&, BotCore::PossibleActions& o) {
         o.Add<FakeGo>(place);
         o.Add<FakeAction>("Pull", BotCore::Facts{BotCore::In(BotCore::Who::Abe(), place)}, BotCore::Facts{switched}, 4u);
         if (second != Second::eNone)
@@ -5343,8 +5343,8 @@ static std::string SaysAtALeverHeCanComeBackFrom(Second second, bool inTheWait =
             o.Add<FakeActionOf>(who, "Off", BotCore::Facts{BotCore::In(BotCore::Who::Abe(), place), BotCore::SwitchIs(6, 0)}, BotCore::Facts{BotCore::SwitchIs(second == Second::eAnotherSwitch ? 8 : 5, 1)}, 5u);
         }
     });
-    runner.SetAfterwards([](const BotCore::View&) {
-        return std::vector<BotCore::Runner::Wanted>{{BotCore::Rescued(7), [](const BotCore::View&, BotCore::Offers& o) { o.Add<FakeAction>("On", BotCore::Facts{}, BotCore::Facts{BotCore::Rescued(7)}, 2u); }}};
+    runner.SetAfterwards([](const BotCore::WorldView&) {
+        return std::vector<BotCore::Runner::Wanted>{{BotCore::Rescued(7), [](const BotCore::WorldView&, BotCore::PossibleActions& o) { o.Add<FakeAction>("On", BotCore::Facts{}, BotCore::Facts{BotCore::Rescued(7)}, 2u); }}};
     });
     bool alone = false; // the way there was asked with nothing after it: he goes
     port.mRespond = [&alone, inTheWait](const Bot::Ask& ask, Bot::Answer& answer) {
@@ -5383,7 +5383,7 @@ static std::string SaysAtALeverHeCanComeBackFrom(Second second, bool inTheWait =
         pull->mThenAnswer = on;
         answer.mThenAnswer = pull;
     };
-    BotCore::View view(map);
+    BotCore::WorldView view(map);
     BotCore::Mudokon mud;
     mud.mId = 3001;
     mud.mTalkCells = {map.NodeAt(500, 100, false)};
@@ -5483,8 +5483,8 @@ TEST(BotCoreRunner, WhoOpensTheTrapDoorUnderHimIsWatchedUntilHeStandsBelow)
     for (const s32 value : {1, 0})
     {
         FallingPort port(map);
-        BotCore::Offers offers;
-        BotCore::Runner runner(port, offers, [value](const BotCore::View&, BotCore::Offers& o) {
+        BotCore::PossibleActions offers;
+        BotCore::Runner runner(port, offers, [value](const BotCore::WorldView&, BotCore::PossibleActions& o) {
             o.Add<FakeAction>("Slap", BotCore::Facts{}, BotCore::Facts{BotCore::SwitchIs(5, 1), BotCore::SwitchIs(200, value)}, 4u);
         });
         std::vector<Bot::LineStep> line;
@@ -5495,7 +5495,7 @@ TEST(BotCoreRunner, WhoOpensTheTrapDoorUnderHimIsWatchedUntilHeStandsBelow)
             answer = Bot::Answer();
             answer.mVerdict = Bot::Verdict::eNoWay;
         };
-        BotCore::View view(map);
+        BotCore::WorldView view(map);
         view.SetTrue(BotCore::At(BotCore::Who::Abe(), on));
         view.Refresh();
         runner.Begin(view, {BotCore::SwitchIs(5, 1)});
@@ -5531,14 +5531,14 @@ TEST(BotCoreRunner, WhatCanBeDoneAboutWhoHasHimThereComesBeforeGoingToTheLever)
     const BotCore::Place place{BotCore::PlaceKind::eHello, 3001};
     const Guid it = Guid::NewGuid();
     LookingPort port(map);
-    BotCore::Offers offers;
-    BotCore::Runner runner(port, offers, [&](const BotCore::View&, BotCore::Offers& o) {
+    BotCore::PossibleActions offers;
+    BotCore::Runner runner(port, offers, [&](const BotCore::WorldView&, BotCore::PossibleActions& o) {
         o.Add<FakeGo>(place);
         o.Add<FakeAction>("Pull", BotCore::Facts{BotCore::In(BotCore::Who::Abe(), place)}, BotCore::Facts{switched}, 4u);
         o.Add<FakeAction>("Feed", BotCore::Facts{}, BotCore::Facts{BotCore::Changed(BotCore::NumberOfGuid(it))}, 8u);
     });
-    runner.SetAfterwards([](const BotCore::View&) {
-        return std::vector<BotCore::Runner::Wanted>{{BotCore::Rescued(7), [](const BotCore::View&, BotCore::Offers& o) { o.Add<FakeAction>("On", BotCore::Facts{}, BotCore::Facts{BotCore::Rescued(7)}, 2u); }}};
+    runner.SetAfterwards([](const BotCore::WorldView&) {
+        return std::vector<BotCore::Runner::Wanted>{{BotCore::Rescued(7), [](const BotCore::WorldView&, BotCore::PossibleActions& o) { o.Add<FakeAction>("On", BotCore::Facts{}, BotCore::Facts{BotCore::Rescued(7)}, 2u); }}};
     });
     bool alone = false; // the way there was asked with nothing after it
     port.mRespond = [&alone, &it](const Bot::Ask& ask, Bot::Answer& answer) {
@@ -5568,7 +5568,7 @@ TEST(BotCoreRunner, WhatCanBeDoneAboutWhoHasHimThereComesBeforeGoingToTheLever)
         pull->mThenAnswer = on;
         answer.mThenAnswer = pull;
     };
-    BotCore::View view(map);
+    BotCore::WorldView view(map);
     BotCore::Mudokon mud;
     mud.mId = 3001;
     mud.mTalkCells = {map.NodeAt(500, 100, false)};
@@ -5593,13 +5593,13 @@ TEST(BotCoreRunner, AMomentTheLineFailsAtIsNotTheLastOneAsked)
     const BotCore::Fact switched = BotCore::SwitchIs(5, 1);
     const BotCore::Place place{BotCore::PlaceKind::eHello, 3001};
     LookingPort port(map);
-    BotCore::Offers offers;
-    BotCore::Runner runner(port, offers, [&](const BotCore::View&, BotCore::Offers& o) {
+    BotCore::PossibleActions offers;
+    BotCore::Runner runner(port, offers, [&](const BotCore::WorldView&, BotCore::PossibleActions& o) {
         o.Add<FakeGo>(place);
         o.Add<FakeAction>("Pull", BotCore::Facts{BotCore::In(BotCore::Who::Abe(), place)}, BotCore::Facts{switched}, 4u);
     });
-    runner.SetAfterwards([](const BotCore::View&) {
-        return std::vector<BotCore::Runner::Wanted>{{BotCore::Rescued(7), [](const BotCore::View&, BotCore::Offers& o) { o.Add<FakeAction>("On", BotCore::Facts{}, BotCore::Facts{BotCore::Rescued(7)}, 2u); }}};
+    runner.SetAfterwards([](const BotCore::WorldView&) {
+        return std::vector<BotCore::Runner::Wanted>{{BotCore::Rescued(7), [](const BotCore::WorldView&, BotCore::PossibleActions& o) { o.Add<FakeAction>("On", BotCore::Facts{}, BotCore::Facts{BotCore::Rescued(7)}, 2u); }}};
     });
     std::vector<s32> moments;
     port.mRespond = [&moments](const Bot::Ask& ask, Bot::Answer& answer) {
@@ -5642,7 +5642,7 @@ TEST(BotCoreRunner, AMomentTheLineFailsAtIsNotTheLastOneAsked)
         pull->mThenAnswer = on;
         answer.mThenAnswer = pull;
     };
-    BotCore::View view(map);
+    BotCore::WorldView view(map);
     BotCore::Mudokon mud;
     mud.mId = 3001;
     mud.mTalkCells = {10};
@@ -5670,8 +5670,8 @@ TEST(BotCoreRunner, WhatWasMadeOnTheWayAndEndsHimAtTheEndOfAWayIsAMatterOfTheMom
         Bot::NavGraph map;
         const BotCore::Place place{BotCore::PlaceKind::eHello, 3001};
         LookingPort port(map);
-        BotCore::Offers offers;
-        BotCore::Runner runner(port, offers, [&](const BotCore::View&, BotCore::Offers& o) {
+        BotCore::PossibleActions offers;
+        BotCore::Runner runner(port, offers, [&](const BotCore::WorldView&, BotCore::PossibleActions& o) {
             o.Add<FakeGo>(place);
             o.Add<FakeAction>("Read", BotCore::Facts{BotCore::In(BotCore::Who::Abe(), place)}, BotCore::Facts{BotCore::Rescued(7)}, 4u);
         });
@@ -5696,7 +5696,7 @@ TEST(BotCoreRunner, WhatWasMadeOnTheWayAndEndsHimAtTheEndOfAWayIsAMatterOfTheMom
             read->mTried.push_back({0, false});
             answer.mThenAnswer = read;
         };
-        BotCore::View view(map);
+        BotCore::WorldView view(map);
         BotCore::Mudokon mud;
         mud.mId = 3001;
         mud.mTalkCells = {10};
@@ -5727,10 +5727,10 @@ TEST(BotCoreRunner, AWayNoStartGetsPastIsCutBeforeWhatStopsHim)
     {
         TablePort port;
         port.mOnlyLooks = looks;
-        BotCore::Offers offers;
+        BotCore::PossibleActions offers;
         const BotCore::Place place{BotCore::PlaceKind::eHello, 7};
-        BotCore::Runner runner(port, offers, [](const BotCore::View& view, BotCore::Offers& o) { BotCore::Go::Find(view, o); });
-        BotCore::View view(map);
+        BotCore::Runner runner(port, offers, [](const BotCore::WorldView& view, BotCore::PossibleActions& o) { BotCore::Go::Find(view, o); });
+        BotCore::WorldView view(map);
         BotCore::Mudokon mud;
         mud.mId = 7;
         mud.mCell = to;
@@ -5794,16 +5794,16 @@ TEST(BotCoreRunner, AStopBeforeWhatBeginsAsHeComesIsNotMadeInTheCellHeComesInBy)
     ASSERT_FALSE(map.Nodes().empty());
     const BotCore::Cell to = static_cast<BotCore::Cell>(std::max_element(map.Nodes().begin(), map.Nodes().end(), [](const Bot::NavNode& a, const Bot::NavNode& b) { return a.mX < b.mX; }) - map.Nodes().begin());
     TablePort port;
-    BotCore::Offers offers;
+    BotCore::PossibleActions offers;
     const BotCore::Place place{BotCore::PlaceKind::eHello, 7};
-    BotCore::Runner runner(port, offers, [](const BotCore::View& view, BotCore::Offers& o) { BotCore::Go::Find(view, o); });
+    BotCore::Runner runner(port, offers, [](const BotCore::WorldView& view, BotCore::PossibleActions& o) { BotCore::Go::Find(view, o); });
     Bot::AbeState abe;
     abe.mValid = true;
     abe.mOnGround = true;
     abe.mX = std::min_element(map.Nodes().begin(), map.Nodes().end(), [](const Bot::NavNode& a, const Bot::NavNode& b) { return a.mX < b.mX; })->mX + 50;
     abe.mY = 110;
     const Bot::World world;
-    BotCore::View view(world, abe, map);
+    BotCore::WorldView view(world, abe, map);
     BotCore::Mudokon mud;
     mud.mId = 7;
     mud.mCell = to;
@@ -5885,7 +5885,7 @@ TEST(BotCoreRunner, WhereHisPortalLetsHimOutIsTheFirstStopOnAWayThroughIt)
     in.mFeatures.push_back(exit);
     Bot::NavGraph map;
     map.Build(in);
-    BotCore::View view(map);
+    BotCore::WorldView view(map);
     view.SetTrue(BotCore::At(BotCore::Who::Abe(), map.NodeAt(275, 260, false)));
     BotCore::Lever lever;
     lever.mId = 1;
@@ -5910,7 +5910,7 @@ TEST(BotCoreRunner, WhereHisPortalLetsHimOutIsTheFirstStopOnAWayThroughIt)
             answer.mTried.push_back({stop.mStart, false});
         }
     };
-    BotCore::Offers offers;
+    BotCore::PossibleActions offers;
     BotCore::Runner runner(port, offers, BotCore::Go::Find);
     runner.Begin(view, {BotCore::In(BotCore::Who::Abe(), {BotCore::PlaceKind::eLeverStand, 1})});
     for (int turn = 0; turn < 80 && !Logged(port, "no start gets past ("); turn++)
@@ -5934,9 +5934,9 @@ TEST(BotCoreRunner, AStopHeCanNotStayInOnHisFeetIsAskedAgainDucked)
     Bot::NavGraph map;
     map.Build(in);
     TablePort port;
-    BotCore::Offers offers;
-    BotCore::Runner runner(port, offers, [](const BotCore::View& view, BotCore::Offers& o) { BotCore::Go::Find(view, o); });
-    BotCore::View view(map);
+    BotCore::PossibleActions offers;
+    BotCore::Runner runner(port, offers, [](const BotCore::WorldView& view, BotCore::PossibleActions& o) { BotCore::Go::Find(view, o); });
+    BotCore::WorldView view(map);
     view.SetTrue(BotCore::At(BotCore::Who::Abe(), map.NodeAt(275, 110, false)));
     view.Refresh();
     std::vector<Bot::Prim> last;
@@ -5975,12 +5975,12 @@ TEST(BotCoreRunner, ToStandElsewhereNoCreatureIsMovedOutOfTheWay)
     map.Build(in);
     TablePort port;
     const Guid it = Guid::NewGuid();
-    BotCore::Offers offers;
-    BotCore::Runner runner(port, offers, [&it](const BotCore::View& view, BotCore::Offers& o) {
+    BotCore::PossibleActions offers;
+    BotCore::Runner runner(port, offers, [&it](const BotCore::WorldView& view, BotCore::PossibleActions& o) {
         BotCore::Go::Find(view, o);
         o.Add<MakesRoom>("Move it", BotCore::Facts{}, BotCore::Facts{BotCore::Changed(BotCore::NumberOfGuid(it))}, 9u);
     });
-    BotCore::View view(map);
+    BotCore::WorldView view(map);
     view.SetTrue(BotCore::At(BotCore::Who::Abe(), map.NodeAt(275, 110, false)));
     view.Refresh();
     port.mAnswer.mVerdict = Bot::Verdict::eNoWay;
@@ -6016,9 +6016,9 @@ TEST(BotCoreRunner, EarlyNeversLetGoThatLeftNoPlanEitherAreKept)
     Bot::NavGraph map;
     map.Build(in);
     TablePort port;
-    BotCore::Offers offers;
-    BotCore::Runner runner(port, offers, [](const BotCore::View& view, BotCore::Offers& o) { BotCore::Go::Find(view, o); });
-    BotCore::View view(map);
+    BotCore::PossibleActions offers;
+    BotCore::Runner runner(port, offers, [](const BotCore::WorldView& view, BotCore::PossibleActions& o) { BotCore::Go::Find(view, o); });
+    BotCore::WorldView view(map);
     view.SetTrue(BotCore::At(BotCore::Who::Abe(), map.NodeAt(275, 110, false)));
     view.Refresh();
     runner.Begin(view, {BotCore::Dead(77)});
@@ -6054,15 +6054,15 @@ TEST(BotCoreRunner, AJumpOnOneFloorThatFailedLeavesTheOtherTakeOffsToTry)
     const BotCore::Cell to = map.NodeAt(600, 110, false);
     ASSERT_GE(to, 0);
     TablePort port;
-    BotCore::Offers offers;
+    BotCore::PossibleActions offers;
     const BotCore::Place place{BotCore::PlaceKind::eHello, 7};
-    BotCore::Runner runner(port, offers, [](const BotCore::View& view, BotCore::Offers& o) { BotCore::Go::Find(view, o); });
+    BotCore::Runner runner(port, offers, [](const BotCore::WorldView& view, BotCore::PossibleActions& o) { BotCore::Go::Find(view, o); });
     Bot::AbeState abe;
     abe.mValid = true;
     abe.mOnGround = true;
     abe.mX = 275;
     abe.mY = 110;
-    BotCore::View view(world, abe, map);
+    BotCore::WorldView view(world, abe, map);
     BotCore::Mudokon mud;
     mud.mId = 7;
     mud.mCell = to;
@@ -6139,15 +6139,15 @@ TEST(BotCoreRunner, TheMinesOfARowStopHimTogether)
     Bot::NavGraph map;
     map.Build(in);
     TablePort port;
-    BotCore::Offers offers;
+    BotCore::PossibleActions offers;
     const BotCore::Place place{BotCore::PlaceKind::eHello, 7};
-    BotCore::Runner runner(port, offers, [](const BotCore::View& view, BotCore::Offers& o) { BotCore::Go::Find(view, o); });
+    BotCore::Runner runner(port, offers, [](const BotCore::WorldView& view, BotCore::PossibleActions& o) { BotCore::Go::Find(view, o); });
     Bot::AbeState abe;
     abe.mValid = true;
     abe.mOnGround = true;
     abe.mX = 275;
     abe.mY = 110;
-    BotCore::View view(world, abe, map);
+    BotCore::WorldView view(world, abe, map);
     ASSERT_EQ(view.FloorMines().size(), 4u);
     BotCore::Mudokon mud;
     mud.mId = 7;
@@ -6204,7 +6204,7 @@ TEST(BotCoreRunner, TheMinesOfARowStopHimTogether)
 TEST(BotCorePlan, ANeverOfAMineCountsTheMinesBehindIt)
 {
     Bot::NavGraph map;
-    BotCore::View view(map);
+    BotCore::WorldView view(map);
     BotCore::Never never;
     never.mAction = "Go over";
     const Guid first = Guid::FromTlvId(Guid::FromString("{51-0-0-0}"));
@@ -6215,7 +6215,7 @@ TEST(BotCorePlan, ANeverOfAMineCountsTheMinesBehindIt)
     never.mBeyond = {second};
     const BotCore::Fact there = BotCore::SwitchIs(5, 1);
     const auto plan = [&](bool takesTheSecond) {
-        BotCore::Offers offers;
+        BotCore::PossibleActions offers;
         offers.Add<FakeAction>("Go over", BotCore::Facts{}, BotCore::Facts{there}, 1u);
         offers.Add<FakeAction>("Throw at the first", BotCore::Facts{}, BotCore::Facts{BotCore::Changed(BotCore::NumberOfGuid(first))}, 10u);
         takesTheSecond ? offers.Add<FakeAction>("Blast both", BotCore::Facts{}, BotCore::Facts{BotCore::Changed(BotCore::NumberOfGuid(first)), BotCore::Changed(BotCore::NumberOfGuid(second))}, 15u) : void();
@@ -6244,10 +6244,10 @@ TEST(BotCoreRunner, AShadowOnTheWayIsTheFirstPlaceToStopIn)
     ASSERT_GE(from, 0);
     ASSERT_GE(to, 0);
     TablePort port;
-    BotCore::Offers offers;
+    BotCore::PossibleActions offers;
     const BotCore::Place place{BotCore::PlaceKind::eHello, 7};
-    BotCore::Runner runner(port, offers, [](const BotCore::View& view, BotCore::Offers& o) { BotCore::Go::Find(view, o); });
-    BotCore::View view(map);
+    BotCore::Runner runner(port, offers, [](const BotCore::WorldView& view, BotCore::PossibleActions& o) { BotCore::Go::Find(view, o); });
+    BotCore::WorldView view(map);
     BotCore::Mudokon mud;
     mud.mId = 7;
     mud.mCell = to;
@@ -6323,7 +6323,7 @@ TEST(BotCoreRunner, HeComesNearerToHisRideBeforeAnythingIsDoneAboutWhoIsInTheWay
         abe.mPath = 5;
         abe.mX = 275;
         abe.mY = 110;
-        BotCore::View view(world, abe, map);
+        BotCore::WorldView view(world, abe, map);
         ASSERT_FALSE(view.CellsOf({BotCore::PlaceKind::eMount, 0}).empty());
         BotCore::Mudokon mud;
         mud.mId = 7;
@@ -6336,9 +6336,9 @@ TEST(BotCoreRunner, HeComesNearerToHisRideBeforeAnythingIsDoneAboutWhoIsInTheWay
         }
         const Guid slig = Guid::NewGuid();
         TablePort port;
-        BotCore::Offers offers;
+        BotCore::PossibleActions offers;
         const BotCore::Place place = ride ? BotCore::Place{BotCore::PlaceKind::eMount, 0} : BotCore::Place{BotCore::PlaceKind::eHello, 7};
-        BotCore::Runner runner(port, offers, [&](const BotCore::View& v, BotCore::Offers& o) {
+        BotCore::Runner runner(port, offers, [&](const BotCore::WorldView& v, BotCore::PossibleActions& o) {
             BotCore::Go::Find(v, o);
             o.Add<FakeAction>("Deal with it", BotCore::Facts{}, BotCore::Facts{BotCore::Changed(BotCore::NumberOfGuid(slig))}, 9u);
         });
@@ -6381,8 +6381,8 @@ TEST(BotCoreRunner, WhatEndsByItselfIsAskedAboutOnce)
 {
     Bot::NavGraph map;
     TablePort port;
-    BotCore::Offers offers;
-    BotCore::Runner runner(port, offers, [](const BotCore::View&, BotCore::Offers& o) { o.Add<FakeAction>("Lead", BotCore::Facts{}, BotCore::Facts{BotCore::Rescued(7)}, 2u); });
+    BotCore::PossibleActions offers;
+    BotCore::Runner runner(port, offers, [](const BotCore::WorldView&, BotCore::PossibleActions& o) { o.Add<FakeAction>("Lead", BotCore::Facts{}, BotCore::Facts{BotCore::Rescued(7)}, 2u); });
     port.mRespond = [](const Bot::Ask& ask, Bot::Answer& answer) {
         answer = {};
         answer.mVerdict = Bot::Verdict::eNoWay;
@@ -6397,7 +6397,7 @@ TEST(BotCoreRunner, WhatEndsByItselfIsAskedAboutOnce)
             answer.mTried.push_back({stop.mStart, false});
         }
     };
-    BotCore::View view(map);
+    BotCore::WorldView view(map);
     runner.Begin(view, {BotCore::Rescued(7)});
     for (int i = 0; i < 7; i++)
     {
@@ -6434,8 +6434,8 @@ TEST(BotCoreRunner, AGapNarrowerThanTheStartsIsFoundByACloserLook)
 {
     Bot::NavGraph map;
     TablePort port;
-    BotCore::Offers offers;
-    BotCore::Runner runner(port, offers, [](const BotCore::View&, BotCore::Offers& o) { o.Add<FakeAction>("Go", BotCore::Facts{}, BotCore::Facts{BotCore::Rescued(7)}, 3u); });
+    BotCore::PossibleActions offers;
+    BotCore::Runner runner(port, offers, [](const BotCore::WorldView&, BotCore::PossibleActions& o) { o.Add<FakeAction>("Go", BotCore::Facts{}, BotCore::Facts{BotCore::Rescued(7)}, 3u); });
     const s32 gap = 235;
     port.mRespond = [gap](const Bot::Ask& ask, Bot::Answer& answer) {
         answer = {};
@@ -6458,7 +6458,7 @@ TEST(BotCoreRunner, AGapNarrowerThanTheStartsIsFoundByACloserLook)
             answer.mTried.push_back({start, false});
         }
     };
-    BotCore::View view(map);
+    BotCore::WorldView view(map);
     runner.Begin(view, {BotCore::Rescued(7)});
     for (int i = 0; i < 40 && port.mAnswer.mVerdict != Bot::Verdict::ePass; i++)
     {
@@ -6487,12 +6487,12 @@ TEST(BotCoreRunner, AnActionThatMayBeHeardAndSeenKeepsNoSligCalm)
     slig.mGuid = Guid::NewGuid();
     world.mSligs = {slig};
     Bot::NavGraph map;
-    BotCore::View view(world, Bot::AbeState(), map);
+    BotCore::WorldView view(world, Bot::AbeState(), map);
     for (const bool minds : {true, false})
     {
         TablePort port;
-        BotCore::Offers offers;
-        BotCore::Runner runner(port, offers, [minds](const BotCore::View&, BotCore::Offers& o) {
+        BotCore::PossibleActions offers;
+        BotCore::Runner runner(port, offers, [minds](const BotCore::WorldView&, BotCore::PossibleActions& o) {
             if (minds)
             {
                 o.Add<FakeAction>("Go", BotCore::Facts{}, BotCore::Facts{BotCore::Rescued(7)}, 3u);
@@ -6520,10 +6520,10 @@ TEST(BotCoreRunner, AWayGivenUpForAnotherIsLookedAtCloserBeforeTheNever)
     const BotCore::Cell from = map.NodeAt(450, 110, false);
     const BotCore::Cell to = map.NodeAt(590, 210, false);
     TablePort port;
-    BotCore::Offers offers;
+    BotCore::PossibleActions offers;
     const BotCore::Place place{BotCore::PlaceKind::eHello, 7};
-    BotCore::Runner runner(port, offers, [&place](const BotCore::View&, BotCore::Offers& o) { o.Add<BotCore::Go>(BotCore::Who::Abe(), place); });
-    BotCore::View view(map);
+    BotCore::Runner runner(port, offers, [&place](const BotCore::WorldView&, BotCore::PossibleActions& o) { o.Add<BotCore::Go>(BotCore::Who::Abe(), place); });
+    BotCore::WorldView view(map);
     BotCore::Mudokon mud;
     mud.mId = 7;
     mud.mCell = to;
@@ -6578,11 +6578,11 @@ TEST(BotCoreRunner, WithNoTimeToWaitHeLeavesNoticedOrNot)
     slig.mGuid = Guid::NewGuid();
     world.mSligs = {slig};
     Bot::NavGraph map;
-    BotCore::View view(world, Bot::AbeState(), map);
+    BotCore::WorldView view(world, Bot::AbeState(), map);
     ASSERT_EQ(view.CalmSligs().size(), 1u);
     TablePort port;
-    BotCore::Offers offers;
-    BotCore::Runner runner(port, offers, [](const BotCore::View&, BotCore::Offers& o) { o.Add<FakeAction>("Go", BotCore::Facts{}, BotCore::Facts{BotCore::Rescued(7)}, 3u); });
+    BotCore::PossibleActions offers;
+    BotCore::Runner runner(port, offers, [](const BotCore::WorldView&, BotCore::PossibleActions& o) { o.Add<FakeAction>("Go", BotCore::Facts{}, BotCore::Facts{BotCore::Rescued(7)}, 3u); });
     port.mRespond = [](const Bot::Ask& ask, Bot::Answer& answer) {
         answer = {};
         answer.mNever.mKey = 5;
@@ -6651,7 +6651,7 @@ TEST(BotCoreRunner, AStopThatLeadsNowhereIsNotPlayed)
         TablePort port;
         port.mLook = [&]() {
             // (the look-ahead's world at the end of the stop: he stands a little further on)
-            auto there = std::make_unique<BotCore::View>(map);
+            auto there = std::make_unique<BotCore::WorldView>(map);
             BotCore::Mudokon mud;
             mud.mId = 7;
             mud.mCell = to;
@@ -6661,10 +6661,10 @@ TEST(BotCoreRunner, AStopThatLeadsNowhereIsNotPlayed)
             there->PretendAt(BotCore::Who::Abe(), map.NodeAt(350, 110, false));
             return there;
         };
-        BotCore::Offers offers;
+        BotCore::PossibleActions offers;
         const BotCore::Place place{BotCore::PlaceKind::eHello, 7};
-        BotCore::Runner runner(port, offers, [](const BotCore::View& view, BotCore::Offers& o) { BotCore::Go::Find(view, o); });
-        BotCore::View view(map);
+        BotCore::Runner runner(port, offers, [](const BotCore::WorldView& view, BotCore::PossibleActions& o) { BotCore::Go::Find(view, o); });
+        BotCore::WorldView view(map);
         BotCore::Mudokon mud;
         mud.mId = 7;
         mud.mCell = to;
@@ -6745,7 +6745,7 @@ TEST(BotCoreRunner, WhetherThereIsAWayRoundIsAskedAnewFromAnotherPlace)
     const BotCore::Cell from = map.NodeAt(275, 110, false);
     const BotCore::Cell to = map.NodeAt(600, 110, false);
     const auto worldAt = [&](BotCore::Cell cell) {
-        auto view = std::make_unique<BotCore::View>(map);
+        auto view = std::make_unique<BotCore::WorldView>(map);
         BotCore::Mudokon mud;
         mud.mId = 7;
         mud.mCell = to;
@@ -6756,10 +6756,10 @@ TEST(BotCoreRunner, WhetherThereIsAWayRoundIsAskedAnewFromAnotherPlace)
         return view;
     };
     TablePort port;
-    BotCore::Offers offers;
-    BotCore::Runner runner(port, offers, [](const BotCore::View& view, BotCore::Offers& o) { BotCore::Go::Find(view, o); });
-    const std::unique_ptr<BotCore::View> first = worldAt(from);
-    std::unique_ptr<BotCore::View> second; // (where the stop is)
+    BotCore::PossibleActions offers;
+    BotCore::Runner runner(port, offers, [](const BotCore::WorldView& view, BotCore::PossibleActions& o) { BotCore::Go::Find(view, o); });
+    const std::unique_ptr<BotCore::WorldView> first = worldAt(from);
+    std::unique_ptr<BotCore::WorldView> second; // (where the stop is)
     const auto atTheStop = [&]() {
         const std::vector<BotCore::Cell> stops = first->CellsOf({BotCore::PlaceKind::eNearer, 0});
         return worldAt(stops.empty() ? from : stops[0]);
@@ -6824,7 +6824,7 @@ TEST(BotCoreRunner, AGapBetweenTheStartsFromAStopIsFoundFrameByFrame)
     Bot::NavGraph map;
     map.Build(in);
     const BotCore::Cell to = map.NodeAt(600, 110, false);
-    const auto standsAt = [&](BotCore::View& view, s32 x) {
+    const auto standsAt = [&](BotCore::WorldView& view, s32 x) {
         BotCore::Mudokon mud;
         mud.mId = 7;
         mud.mCell = to;
@@ -6834,14 +6834,14 @@ TEST(BotCoreRunner, AGapBetweenTheStartsFromAStopIsFoundFrameByFrame)
     };
     TablePort port;
     port.mLook = [&]() {
-        auto there = std::make_unique<BotCore::View>(map);
+        auto there = std::make_unique<BotCore::WorldView>(map);
         standsAt(*there, 350);
         return there;
     };
-    BotCore::Offers offers;
+    BotCore::PossibleActions offers;
     const BotCore::Place place{BotCore::PlaceKind::eHello, 7};
-    BotCore::Runner runner(port, offers, [](const BotCore::View& view, BotCore::Offers& o) { BotCore::Go::Find(view, o); });
-    BotCore::View view(map);
+    BotCore::Runner runner(port, offers, [](const BotCore::WorldView& view, BotCore::PossibleActions& o) { BotCore::Go::Find(view, o); });
+    BotCore::WorldView view(map);
     standsAt(view, 275);
     view.Refresh();
     const s32 gap = 303;
@@ -6907,7 +6907,7 @@ TEST(BotCoreRunner, DovesThatSomebodyByThePortalScaresAreNotGivenUp)
         in.mLines.push_back(Line(250, 110, 610, 110, 0));
         Bot::NavGraph map;
         map.Build(in);
-        BotCore::View view(map);
+        BotCore::WorldView view(map);
         BotCore::Mudokon mud;
         mud.mId = 7;
         mud.mCell = map.NodeAt(600, 110, false);
@@ -6917,9 +6917,9 @@ TEST(BotCoreRunner, DovesThatSomebodyByThePortalScaresAreNotGivenUp)
         view.SetTrue(BotCore::At(BotCore::Who::Abe(), map.NodeAt(275, 110, false)));
         view.Refresh();
         TablePort port;
-        BotCore::Offers offers;
+        BotCore::PossibleActions offers;
         const BotCore::Fact there = BotCore::In(BotCore::Who::Abe(), {BotCore::PlaceKind::eHello, 7});
-        BotCore::Runner runner(port, offers, [&there](const BotCore::View& now, BotCore::Offers& o) {
+        BotCore::Runner runner(port, offers, [&there](const BotCore::WorldView& now, BotCore::PossibleActions& o) {
             BotCore::Go::Find(now, o);
             o.Add<FakeAction>("Sing", BotCore::Facts{there, BotCore::BirdsAt(5)}, BotCore::Facts{BotCore::Rescued(7)}, 5u);
         });
@@ -6974,7 +6974,7 @@ TEST(BotCoreRunner, StopsWhereASligSeesHimAreAskedForLastOfAll)
     abe.mPath = in.mPath;
     abe.mX = 275;
     abe.mY = 110;
-    BotCore::View view(world, abe, map);
+    BotCore::WorldView view(world, abe, map);
     ASSERT_EQ(view.CalmSligs().size(), 1u);
     BotCore::Mudokon mud;
     mud.mId = 7;
@@ -6984,9 +6984,9 @@ TEST(BotCoreRunner, StopsWhereASligSeesHimAreAskedForLastOfAll)
     view.Add(mud);
     view.Refresh();
     TablePort port;
-    BotCore::Offers offers;
+    BotCore::PossibleActions offers;
     const BotCore::Fact there = BotCore::In(BotCore::Who::Abe(), {BotCore::PlaceKind::eHello, 7});
-    BotCore::Runner runner(port, offers, [&](const BotCore::View& now, BotCore::Offers& o) {
+    BotCore::Runner runner(port, offers, [&](const BotCore::WorldView& now, BotCore::PossibleActions& o) {
         BotCore::Go::Find(now, o);
         o.Add<FakeAction>("Blind it", BotCore::Facts{}, BotCore::Facts{BotCore::Changed(BotCore::NumberOfGuid(slig.mGuid))}, 5u);
     });
@@ -7033,7 +7033,7 @@ TEST(BotCoreRunner, WithTheWishGivenUpTheFirstWayIsAskedAgain)
     Bot::NavGraph map;
     map.Build(in);
     const BotCore::Cell to = map.NodeAt(600, 110, false);
-    BotCore::View view(map);
+    BotCore::WorldView view(map);
     BotCore::Mudokon mud;
     mud.mId = 7;
     mud.mCell = to;
@@ -7043,9 +7043,9 @@ TEST(BotCoreRunner, WithTheWishGivenUpTheFirstWayIsAskedAgain)
     view.SetTrue(BotCore::At(BotCore::Who::Abe(), map.NodeAt(275, 110, false)));
     view.Refresh();
     TablePort port;
-    BotCore::Offers offers;
+    BotCore::PossibleActions offers;
     const BotCore::Fact there = BotCore::In(BotCore::Who::Abe(), {BotCore::PlaceKind::eHello, 7});
-    BotCore::Runner runner(port, offers, [&there](const BotCore::View& now, BotCore::Offers& o) {
+    BotCore::Runner runner(port, offers, [&there](const BotCore::WorldView& now, BotCore::PossibleActions& o) {
         BotCore::Go::Find(now, o);
         o.Add<FakeAction>("Talk", BotCore::Facts{there, BotCore::SwitchIs(5, 1)}, BotCore::Facts{BotCore::Rescued(7)}, 5u);
     });
@@ -7103,11 +7103,11 @@ TEST(BotCoreTakeOver, TheSligHasToStayHis)
     {
         Bot::NavGraph map;
         TablePort port;
-        BotCore::Offers offers;
-        BotCore::Runner runner(port, offers, [&fact](const BotCore::View&, BotCore::Offers& o) { o.Add<FakeAction>("Do it", BotCore::Facts{}, BotCore::Facts{fact}, 5u); });
+        BotCore::PossibleActions offers;
+        BotCore::Runner runner(port, offers, [&fact](const BotCore::WorldView&, BotCore::PossibleActions& o) { o.Add<FakeAction>("Do it", BotCore::Facts{}, BotCore::Facts{fact}, 5u); });
         bool stays = false;
         port.mRespond = [&stays](const Bot::Ask& ask, Bot::Answer&) { stays = static_cast<bool>(ask.mStays); };
-        const BotCore::View view(map);
+        const BotCore::WorldView view(map);
         runner.Begin(view, {fact});
         runner.Step(view);
         ASSERT_GE(port.mPuts, 1);
@@ -7120,7 +7120,7 @@ TEST(BotCoreTakeOver, ASligThatIsOwedAndHisNowIsChanged)
 {
     Bot::NavGraph map;
     TablePort port;
-    BotCore::Offers offers;
+    BotCore::PossibleActions offers;
     BotCore::Sligger slig;
     slig.mId = 5;
     slig.mAlive = true;
@@ -7128,14 +7128,14 @@ TEST(BotCoreTakeOver, ASligThatIsOwedAndHisNowIsChanged)
     slig.mGuid = Guid::NewGuid();
     bool his = false;
     port.mLook = [&]() {
-        auto now = std::make_unique<BotCore::View>(map);
+        auto now = std::make_unique<BotCore::WorldView>(map);
         BotCore::Sligger there = slig;
         there.mHeld = his;
         now->Add(there);
         return now;
     };
     const BotCore::Fact changed = BotCore::Changed(slig.StopperKey());
-    BotCore::Runner runner(port, offers, [&](const BotCore::View&, BotCore::Offers& o) { o.Add<FakeAction>("Do it", BotCore::Facts{}, BotCore::Facts{BotCore::Holds(5), changed}, 5u); });
+    BotCore::Runner runner(port, offers, [&](const BotCore::WorldView&, BotCore::PossibleActions& o) { o.Add<FakeAction>("Do it", BotCore::Facts{}, BotCore::Facts{BotCore::Holds(5), changed}, 5u); });
     BotCore::Never owed;
     owed.mAction = "Go";
     owed.mStoppers.emplace_back();
@@ -7143,7 +7143,7 @@ TEST(BotCoreTakeOver, ASligThatIsOwedAndHisNowIsChanged)
     owed.mStoppers[0].mScreen = slig.mCamera;
     std::function<bool(bool)> done;
     port.mRespond = [&done](const Bot::Ask& ask, Bot::Answer&) { done = ask.mDone.mFact; };
-    BotCore::View view(map);
+    BotCore::WorldView view(map);
     view.Add(slig);
     runner.Begin(view, {BotCore::Holds(5)});
     runner.Owe({owed});
@@ -7180,15 +7180,15 @@ TEST(BotCoreRunner, WhatIsOwedIsNotAskedOfAnActionThatChangesItOnlyLater)
     {
         TablePort port;
         port.mLook = [&]() {
-            auto now = std::make_unique<BotCore::View>(map);
+            auto now = std::make_unique<BotCore::WorldView>(map);
             now->Add(hunter);
             return now;
         };
         std::function<bool(bool)> done;
         port.mRespond = [&done](const Bot::Ask& ask, Bot::Answer&) { done = ask.mDone.mFact; };
-        BotCore::Offers offers;
-        BotCore::Runner runner(port, offers, [&](const BotCore::View&, BotCore::Offers& o) { o.Add<Later>(BotCore::Facts{BotCore::Unseen(), changed}, later ? BotCore::Facts{changed} : BotCore::Facts{}); });
-        BotCore::View view(map);
+        BotCore::PossibleActions offers;
+        BotCore::Runner runner(port, offers, [&](const BotCore::WorldView&, BotCore::PossibleActions& o) { o.Add<Later>(BotCore::Facts{BotCore::Unseen(), changed}, later ? BotCore::Facts{changed} : BotCore::Facts{}); });
+        BotCore::WorldView view(map);
         view.Add(hunter);
         view.SetTrue(BotCore::At(BotCore::Who::Abe(), map.NodeAt(350, 110, false)));
         BotCore::Never owed;
@@ -7225,7 +7225,7 @@ TEST(BotCoreRunner, OneThatIsOwedAndEatsIsNoMatterForWhatHeDoesOnItsScreen)
         mud.mId = 7;
         mud.mTalkCells = {map.NodeAt(there ? 590 : 275, 110, false)};
         ASSERT_GE(mud.mTalkCells[0], 0);
-        BotCore::View view(map);
+        BotCore::WorldView view(map);
         view.Add(hunter);
         view.Add(mud);
         view.SetTrue(BotCore::At(BotCore::Who::Abe(), map.NodeAt(there ? 265 : 390, 110, false)));
@@ -7233,7 +7233,7 @@ TEST(BotCoreRunner, OneThatIsOwedAndEatsIsNoMatterForWhatHeDoesOnItsScreen)
         bool eats = false;
         TablePort port;
         port.mLook = [&]() {
-            auto now = std::make_unique<BotCore::View>(map);
+            auto now = std::make_unique<BotCore::WorldView>(map);
             now->Add(hunter);
             now->Add(mud);
             now->Refresh();
@@ -7242,9 +7242,9 @@ TEST(BotCoreRunner, OneThatIsOwedAndEatsIsNoMatterForWhatHeDoesOnItsScreen)
         };
         std::function<bool(bool)> done;
         port.mRespond = [&done](const Bot::Ask& ask, Bot::Answer&) { done = ask.mDone.mFact; };
-        BotCore::Offers offers;
+        BotCore::PossibleActions offers;
         const BotCore::Fact changed = BotCore::Changed(BotCore::NumberOfGuid(hunter.mGuid));
-        BotCore::Runner runner(port, offers, [&](const BotCore::View&, BotCore::Offers& o) {
+        BotCore::Runner runner(port, offers, [&](const BotCore::WorldView&, BotCore::PossibleActions& o) {
             o.Add<BotCore::Go>(BotCore::Who::Abe(), place);
             o.Add<FakeAction>("Feed", BotCore::Facts{}, BotCore::Facts{changed}, 2u);
         });
@@ -7307,17 +7307,17 @@ TEST(BotCoreRunner, OneThatIsOwedIsDoneWithOnceItIsLetOut)
     by.mByTlv = fleech;
     std::string what;
     back.Keep(Bot::Checkpoint(), "Go on", -1);
-    ASSERT_TRUE(back.ChooseAfterHisEnd(BotCore::View(world, abe, map), by, what));
-    const std::vector<BotCore::Never> owed = back.Owed(BotCore::View(world, abe, map));
+    ASSERT_TRUE(back.ChooseAfterHisEnd(BotCore::WorldView(world, abe, map), by, what));
+    const std::vector<BotCore::Never> owed = back.Owed(BotCore::WorldView(world, abe, map));
     ASSERT_EQ(owed.size(), 1u);
     ASSERT_GE(owed[0].mStoppers[0].mScreen, 0);
     for (const bool open : {false, true})
     {
         world.mSwitches[121] = open ? 1 : 0;
-        const BotCore::View view(world, abe, map);
+        const BotCore::WorldView view(world, abe, map);
         TablePort port;
-        BotCore::Offers offers;
-        BotCore::Runner runner(port, offers, [&](const BotCore::View&, BotCore::Offers& o) {
+        BotCore::PossibleActions offers;
+        BotCore::Runner runner(port, offers, [&](const BotCore::WorldView&, BotCore::PossibleActions& o) {
             o.Add<FakeAction>("Go on", BotCore::Facts{}, BotCore::Facts{BotCore::Holds(5)}, 1u);
             o.Add<FakeAction>("Let it out", BotCore::Facts{}, BotCore::Facts{BotCore::Changed(BotCore::NumberOfGuid(fleech))}, 2u);
         });
@@ -7343,7 +7343,7 @@ TEST(BotCoreRunner, AFloorThatUsedUpTheBudgetIsOutNotTheAction)
     abe.mOnGround = true;
     abe.mX = 300;
     abe.mY = 100;
-    BotCore::View view(Bot::World(), abe, map);
+    BotCore::WorldView view(Bot::World(), abe, map);
     BotCore::Target eater;
     eater.mId = 4001;
     eater.mStopKey = 4002;
@@ -7364,8 +7364,8 @@ TEST(BotCoreRunner, AFloorThatUsedUpTheBudgetIsOutNotTheAction)
         answer.mStops.push_back(stop);
         answer.mTried.push_back({0, false});
     };
-    BotCore::Offers offers;
-    BotCore::Runner runner(port, offers, [](const BotCore::View& v, BotCore::Offers& o) { BotCore::Throw::Find(v, o); });
+    BotCore::PossibleActions offers;
+    BotCore::Runner runner(port, offers, [](const BotCore::WorldView& v, BotCore::PossibleActions& o) { BotCore::Throw::Find(v, o); });
     runner.Begin(view, {BotCore::Changed(eater.mStopKey)});
     for (int i = 0; i < 4 && !Logged(port, "BUDGET"); i++)
     {
@@ -7386,9 +7386,9 @@ TEST(BotCoreRunner, WhatFailsFromAFloorIsStillTriedWhereThatFloorGoesOnOverTheNe
         BotCore::Cell mWalksTo;
         FromAFloor(BotCore::Place place, BotCore::Cell walksTo) : mPlace(place), mWalksTo(walksTo) {}
         BotCore::Who WhoDoes() const override { return BotCore::Who::Abe(); }
-        BotCore::Facts Needs() const override { return {BotCore::In(BotCore::Who::Abe(), mPlace)}; }
-        BotCore::Facts Changes() const override { return {BotCore::Dead(7005)}; }
-        BotCore::Lines Do(const BotCore::View&) const override { return {mWalksTo < 0 ? BotCore::Line{BotCore::Step::Until(BotCore::Dead(7005))} : BotCore::Line{BotCore::Step::MoveTo(mWalksTo, Bot::Gait::eRun), BotCore::Step::Until(BotCore::Dead(7005))}}; }
+        BotCore::Facts Preconditions() const override { return {BotCore::In(BotCore::Who::Abe(), mPlace)}; }
+        BotCore::Facts ExpectedResult() const override { return {BotCore::Dead(7005)}; }
+        BotCore::Lines InputToPerform(const BotCore::WorldView&) const override { return {mWalksTo < 0 ? BotCore::Line{BotCore::Step::Until(BotCore::Dead(7005))} : BotCore::Line{BotCore::Step::MoveTo(mWalksTo, Bot::Gait::eRun), BotCore::Step::Until(BotCore::Dead(7005))}}; }
         s32 Cost(const Bot::NavGraph&) const override { return 1; }
         std::string Text() const override { return "Throw it"; }
         Tried WhatItTries() const override { return Tried::eFloor; }
@@ -7402,7 +7402,7 @@ TEST(BotCoreRunner, WhatFailsFromAFloorIsStillTriedWhereThatFloorGoesOnOverTheNe
     const std::vector<BotCore::Cell> cells = {map.NodeAt(1564, 210, false), map.NodeAt(1489, 210, false), map.NodeAt(464, 210, false), map.NodeAt(1314, 210, false)};
     ASSERT_TRUE(std::all_of(cells.begin(), cells.end(), [](BotCore::Cell cell) { return cell >= 0; }));
     const BotCore::Place place{BotCore::PlaceKind::eHello, 7};
-    BotCore::View view(map);
+    BotCore::WorldView view(map);
     BotCore::Mudokon mud;
     mud.mId = 7;
     mud.mTalkCells = cells;
@@ -7427,8 +7427,8 @@ TEST(BotCoreRunner, WhatFailsFromAFloorIsStillTriedWhereThatFloorGoesOnOverTheNe
                 answer.mTried.push_back({stop.mStart, false});
             }
         };
-        BotCore::Offers offers;
-        BotCore::Runner runner(port, offers, [&](const BotCore::View&, BotCore::Offers& o) {
+        BotCore::PossibleActions offers;
+        BotCore::Runner runner(port, offers, [&](const BotCore::WorldView&, BotCore::PossibleActions& o) {
             o.Add<FromAFloor>(place, walks ? cells[1] : -1);
             o.Add<BotCore::Go>(BotCore::Who::Abe(), place);
         });
@@ -7464,7 +7464,7 @@ TEST(BotCoreRunner, AnotherLevelOfThePlaceComesBeforeWhatIsDoneAboutTheHunters)
     hunter.mId = 9;
     hunter.mGuid = Guid::NewGuid();
     hunter.mCell = here;
-    BotCore::View view(map);
+    BotCore::WorldView view(map);
     BotCore::Mudokon mud;
     mud.mId = 7;
     mud.mTalkCells = {here, above};
@@ -7490,8 +7490,8 @@ TEST(BotCoreRunner, AnotherLevelOfThePlaceComesBeforeWhatIsDoneAboutTheHunters)
             answer.mTried.push_back({stop.mStart, false});
         }
     };
-    BotCore::Offers offers;
-    BotCore::Runner runner(port, offers, [&](const BotCore::View&, BotCore::Offers& o) {
+    BotCore::PossibleActions offers;
+    BotCore::Runner runner(port, offers, [&](const BotCore::WorldView&, BotCore::PossibleActions& o) {
         o.Add<FakeAction>("Ring", BotCore::Facts{BotCore::In(BotCore::Who::Abe(), place)}, BotCore::Facts{BotCore::SwitchIs(5, 1)}, 4u);
         o.Add<FakeAction>("Feed", BotCore::Facts{}, BotCore::Facts{BotCore::Changed(BotCore::NumberOfGuid(hunter.mGuid))}, 2u);
     });
@@ -7511,10 +7511,10 @@ TEST(BotCoreRunner, WhatWasSeenToPassIsDoneNext)
 {
     Bot::NavGraph map;
     TablePort port;
-    BotCore::Offers offers;
+    BotCore::PossibleActions offers;
     const BotCore::Fact there = BotCore::SwitchIs(5, 1);
     bool arrived = false;
-    BotCore::Runner runner(port, offers, [&](const BotCore::View&, BotCore::Offers& o) {
+    BotCore::Runner runner(port, offers, [&](const BotCore::WorldView&, BotCore::PossibleActions& o) {
         o.Add<FakeAction>("Go there", BotCore::Facts{}, BotCore::Facts{there}, 4u);
         o.Add<FakeAction>("Seen to pass", BotCore::Facts{there}, BotCore::Facts{BotCore::Rescued(7)}, 5u);
         if (arrived)
@@ -7531,7 +7531,7 @@ TEST(BotCoreRunner, WhatWasSeenToPassIsDoneNext)
             answer.mThenAnswer->mVerdict = Bot::Verdict::ePass;
         }
     };
-    BotCore::View view(map);
+    BotCore::WorldView view(map);
     view.PretendAt(BotCore::Who::Abe(), 5);
     runner.Begin(view, {BotCore::Rescued(7)});
     runner.Step(view);
@@ -7551,9 +7551,9 @@ class ThreeWays final : public BotCore::Action
 {
 public:
     BotCore::Who WhoDoes() const override { return BotCore::Who::Abe(); }
-    BotCore::Facts Needs() const override { return {}; }
-    BotCore::Facts Changes() const override { return {BotCore::Rescued(7)}; }
-    BotCore::Lines Do(const BotCore::View&) const override
+    BotCore::Facts Preconditions() const override { return {}; }
+    BotCore::Facts ExpectedResult() const override { return {BotCore::Rescued(7)}; }
+    BotCore::Lines InputToPerform(const BotCore::WorldView&) const override
     {
         const BotCore::Step chant = BotCore::Step::Press(Bot::Btn::eChant);
         const BotCore::Step hop = BotCore::Step::Press(Bot::Btn::eHop);
@@ -7567,8 +7567,8 @@ TEST(BotCoreRunner, AVariantThatBeginsAsAFailedOneIsNotAsked)
 {
     Bot::NavGraph map;
     TablePort port;
-    BotCore::Offers offers;
-    BotCore::Runner runner(port, offers, [](const BotCore::View&, BotCore::Offers& o) { o.Add<ThreeWays>(); });
+    BotCore::PossibleActions offers;
+    BotCore::Runner runner(port, offers, [](const BotCore::WorldView&, BotCore::PossibleActions& o) { o.Add<ThreeWays>(); });
     port.mAnswer.mVerdict = Bot::Verdict::eNoWay;
     port.mAnswer.mNever.mKey = 5;
     for (int i = 0; i < 4; i++)
@@ -7582,7 +7582,7 @@ TEST(BotCoreRunner, AVariantThatBeginsAsAFailedOneIsNotAsked)
         port.mAnswer.mStops.push_back(stop);
         port.mAnswer.mTried.push_back({i * 8, false});
     }
-    const BotCore::View view(map);
+    const BotCore::WorldView view(map);
     runner.Begin(view, {BotCore::Rescued(7)});
     runner.Step(view);
     runner.Step(view);
@@ -7598,13 +7598,13 @@ class LosesItsWays final : public BotCore::Action
 public:
     explicit LosesItsWays(const TablePort& port) : mPort(port) {}
     BotCore::Who WhoDoes() const override { return BotCore::Who::Abe(); }
-    BotCore::Facts Needs() const override
+    BotCore::Facts Preconditions() const override
     {
         mLost = mPort.mPuts >= 2; // (read just before the ask)
         return {};
     }
-    BotCore::Facts Changes() const override { return {BotCore::Rescued(7)}; }
-    BotCore::Lines Do(const BotCore::View&) const override
+    BotCore::Facts ExpectedResult() const override { return {BotCore::Rescued(7)}; }
+    BotCore::Lines InputToPerform(const BotCore::WorldView&) const override
     {
         const BotCore::Step chant = BotCore::Step::Press(Bot::Btn::eChant);
         const BotCore::Step hop = BotCore::Step::Press(Bot::Btn::eHop);
@@ -7622,8 +7622,8 @@ TEST(BotCoreRunner, AWayThatIsGoneWhenItsTurnComesIsNotAsked)
 {
     Bot::NavGraph map;
     TablePort port;
-    BotCore::Offers offers;
-    BotCore::Runner runner(port, offers, [&port](const BotCore::View&, BotCore::Offers& o) { o.Add<LosesItsWays>(port); });
+    BotCore::PossibleActions offers;
+    BotCore::Runner runner(port, offers, [&port](const BotCore::WorldView&, BotCore::PossibleActions& o) { o.Add<LosesItsWays>(port); });
     port.mAnswer.mVerdict = Bot::Verdict::eNoWay;
     port.mAnswer.mNever.mKey = 5;
     for (int i = 0; i < 4; i++)
@@ -7637,7 +7637,7 @@ TEST(BotCoreRunner, AWayThatIsGoneWhenItsTurnComesIsNotAsked)
         port.mAnswer.mStops.push_back(stop);
         port.mAnswer.mTried.push_back({i * 8, false});
     }
-    const BotCore::View view(map);
+    const BotCore::WorldView view(map);
     runner.Begin(view, {BotCore::Rescued(7)});
     BotCore::Turn turn = BotCore::Turn::eAsking;
     for (int i = 0; i < 2000 && turn == BotCore::Turn::eAsking; i++)
@@ -7744,9 +7744,9 @@ class AfterTheSwitchPort final : public TablePort
 {
 public:
     explicit AfterTheSwitchPort(const Bot::NavGraph& map) : mMap(map) {}
-    std::unique_ptr<BotCore::View> Look() override
+    std::unique_ptr<BotCore::WorldView> Look() override
     {
-        auto view = std::make_unique<BotCore::View>(mMap);
+        auto view = std::make_unique<BotCore::WorldView>(mMap);
         view->PretendAt(BotCore::Who::Abe(), 5);
         view->SetTrue(BotCore::SwitchIs(5, 1));
         view->SetTrue(BotCore::Rescued(8));
@@ -7774,7 +7774,7 @@ TEST(BotCoreOwner, EveryWayOutIsWantedAfterWhatIsForGood)
     ASSERT_EQ(map.Exits().size(), 2u);
     AfterTheSwitchPort port(map);
     const BotCore::Fact switched = BotCore::SwitchIs(5, 1);
-    BotCore::Owner owner(port, [&](const BotCore::View&, BotCore::Offers& o) {
+    BotCore::Owner owner(port, [&](const BotCore::WorldView&, BotCore::PossibleActions& o) {
         o.Add<FakeAction>("Rescue", BotCore::Facts{}, BotCore::Facts{BotCore::Rescued(8), switched}, 4u);
         o.Add<FakeAction>("Out 0", BotCore::Facts{BotCore::Fact{switched.mKey, 0}}, BotCore::Facts{BotCore::Left(0)}, 5u); // (the door that switch shuts)
         o.Add<FakeAction>("Out 1", BotCore::Facts{}, BotCore::Facts{BotCore::Left(1)}, 6u);
@@ -7792,7 +7792,7 @@ TEST(BotCoreOwner, EveryWayOutIsWantedAfterWhatIsForGood)
             answer.mThenAnswer->mVerdict = Bot::Verdict::ePass;
         }
     };
-    BotCore::View view(map);
+    BotCore::WorldView view(map);
     BotCore::Mudokon mud;
     mud.mId = 8;
     view.Add(mud);
@@ -7827,14 +7827,14 @@ TEST(BotCoreOwner, HeFillsUpBeforeHeLeaves)
         map.Build(in);
         ASSERT_EQ(map.Exits().size(), 1u);
         TablePort port;
-        BotCore::Owner owner(port, [&](const BotCore::View&, BotCore::Offers& o) {
+        BotCore::Owner owner(port, [&](const BotCore::WorldView&, BotCore::PossibleActions& o) {
             if (now != Case::eOutOfReach)
             {
                 o.Add<FakeAction>("Take", BotCore::Facts{}, BotCore::Facts{carries, BotCore::CarriesSoMany(2)}, 4u);
             }
             o.Add<FakeAction>("Out", BotCore::Facts{}, BotCore::Facts{BotCore::Left(0)}, 5u);
         });
-        BotCore::View view(map);
+        BotCore::WorldView view(map);
         BotCore::Giver sack;
         sack.mId = 3;
         sack.mSack = true;
@@ -7895,11 +7895,11 @@ TEST(BotCoreOwner, WithLessThanTwoOfThreeOfWhatTheSackGivesHeFillsUp)
         {
             nine.push_back(BotCore::CarriesSoMany(number));
         }
-        BotCore::Owner owner(port, [&](const BotCore::View&, BotCore::Offers& o) {
+        BotCore::Owner owner(port, [&](const BotCore::WorldView&, BotCore::PossibleActions& o) {
             o.Add<FakeAction>("Take", BotCore::Facts{}, nine, 4u);
             o.Add<FakeAction>("Out", BotCore::Facts{}, BotCore::Facts{BotCore::Left(0)}, 5u);
         });
-        BotCore::View view(map);
+        BotCore::WorldView view(map);
         BotCore::Giver sack;
         sack.mId = 3;
         sack.mSack = true;
@@ -7951,14 +7951,14 @@ TEST(BotCoreOwner, WithOneOnHimHeLetsTheFillUpGoAtTheFirstNever)
         const BotCore::Fact carries = BotCore::Thrown(BotCore::Throwing::eCarries);
         const Guid paramite = Guid::NewGuid();
         TablePort port;
-        BotCore::Owner owner(port, [&](const BotCore::View&, BotCore::Offers& o) {
+        BotCore::Owner owner(port, [&](const BotCore::WorldView&, BotCore::PossibleActions& o) {
             o.Add<FakeAction>("Take", BotCore::Facts{}, BotCore::Facts{carries, BotCore::CarriesSoMany(2)}, 4u);
             BotCore::Facts changes = {BotCore::Changed(BotCore::NumberOfGuid(paramite))};
             now == Case::eOneAndALever ? changes.push_back(BotCore::SwitchIs(140, 1)) : void();
             o.Add<FakeAction>(now == Case::eOneAndALever ? "Lever" : "Feed", BotCore::Facts{}, changes, 6u);
             o.Add<FakeAction>("Out", BotCore::Facts{}, BotCore::Facts{BotCore::Left(0)}, 5u);
         });
-        BotCore::View view(map);
+        BotCore::WorldView view(map);
         BotCore::Giver sack;
         sack.mId = 3;
         sack.mSack = true;
@@ -8020,12 +8020,12 @@ TEST(BotCoreOwner, BeforeHeWalksOutWithoutTheBeastTheWayOutOnItIsAskedOnceMore)
     const BotCore::Fact cleared = BotCore::SwitchIs(5, 1);
     for (const bool barredStill : {false, true})
     {
-        BotCore::View view(world, abe, map);
+        BotCore::WorldView view(world, abe, map);
         view.PretendAt(BotCore::Who::Abe(), 3);
         ASSERT_TRUE(view.IsTrue(BotCore::BeastCame()));
         const s32 ridden = static_cast<s32>(BotCore::Owner::FirstOf(view, {0, 1}));
         TablePort port;
-        BotCore::Owner owner(port, [&](const BotCore::View& now, BotCore::Offers& o) {
+        BotCore::Owner owner(port, [&](const BotCore::WorldView& now, BotCore::PossibleActions& o) {
             o.Add<FakeAction>("Clear", BotCore::Facts{}, BotCore::Facts{cleared}, 3u);
             o.Add<FakeAction>("Walk out", BotCore::Facts{cleared}, BotCore::Facts{BotCore::Left(1 - ridden)}, 4u);
             if (now.IsTrue(cleared) && !barredStill)
@@ -8069,7 +8069,7 @@ TEST(BotCoreRunner, TheLastStoneIsThrownOnlyWhereNothingElseGetsThere)
     {
         Bot::NavGraph map;
         TablePort port;
-        BotCore::Offers offers;
+        BotCore::PossibleActions offers;
         const Guid before = Guid::NewGuid();
         const Guid behind = Guid::NewGuid();
         const BotCore::Fact carries = BotCore::Thrown(BotCore::Throwing::eCarries);
@@ -8080,14 +8080,14 @@ TEST(BotCoreRunner, TheLastStoneIsThrownOnlyWhereNothingElseGetsThere)
             changes.insert(changes.end(), last ? 1 : 0, BotCore::Fact{carries.mKey, 0});
             return changes;
         };
-        BotCore::Runner runner(port, offers, [&](const BotCore::View&, BotCore::Offers& o) {
+        BotCore::Runner runner(port, offers, [&](const BotCore::WorldView&, BotCore::PossibleActions& o) {
             o.Add<FakeAction>("To the lever", BotCore::Facts{}, BotCore::Facts{there}, 2u);
             o.Add<FakeAction>("Pull", BotCore::Facts{there}, BotCore::Facts{pulled}, 3u);
             o.Add<FakeAction>("Out", BotCore::Facts{pulled}, BotCore::Facts{BotCore::Rescued(7)}, 4u);
             o.Add<FakeThrow>("Throw before", last, BotCore::Facts{carries}, blast(before), 5u);
             o.Add<FakeThrow>("Throw behind", last, BotCore::Facts{carries}, blast(behind), 6u);
         });
-        BotCore::View view(map);
+        BotCore::WorldView view(map);
         view.PretendAt(BotCore::Who::Abe(), 5);
         view.SetTrue(carries);
         std::vector<std::size_t> played; // the lines that passed, by their length
@@ -8142,10 +8142,10 @@ TEST(BotCoreRunner, WhoHasSetOutToThrowHisLastStoneThrowsIt)
     {
         Bot::NavGraph map;
         TablePort port;
-        BotCore::Offers offers;
+        BotCore::PossibleActions offers;
         const BotCore::Fact carries = BotCore::Thrown(BotCore::Throwing::eCarries);
         const BotCore::Fact there = BotCore::SwitchIs(5, 1);
-        BotCore::Runner runner(port, offers, [&](const BotCore::View& now, BotCore::Offers& o) {
+        BotCore::Runner runner(port, offers, [&](const BotCore::WorldView& now, BotCore::PossibleActions& o) {
             o.Add<FakeAction>("To the ledge", BotCore::Facts{}, BotCore::Facts{there}, 2u);
             o.Add<FakeThrow>("Throw", true, BotCore::Facts{carries, there}, BotCore::Facts{BotCore::Rescued(7), BotCore::Fact{carries.mKey, 0}}, 5u);
             if (now.IsTrue(there))
@@ -8154,7 +8154,7 @@ TEST(BotCoreRunner, WhoHasSetOutToThrowHisLastStoneThrowsIt)
                 o.Add<FakeAction>("Out", BotCore::Facts{BotCore::SwitchIs(6, 1)}, BotCore::Facts{BotCore::Rescued(7)}, 4u);
             }
         });
-        BotCore::View view(map);
+        BotCore::WorldView view(map);
         view.PretendAt(BotCore::Who::Abe(), 5);
         view.SetTrue(carries);
         setsOut ? void() : view.SetTrue(there);
@@ -8185,11 +8185,11 @@ TEST(BotCoreOwner, OfTheMudokonsTheNearestIsGoneForFirst)
     Bot::NavGraph map;
     map.Build(in);
     TablePort port;
-    BotCore::Owner owner(port, [](const BotCore::View&, BotCore::Offers& o) {
+    BotCore::Owner owner(port, [](const BotCore::WorldView&, BotCore::PossibleActions& o) {
         o.Add<FakeAction>("Rescue 7", BotCore::Facts{}, BotCore::Facts{BotCore::Rescued(7)}, 1);
         o.Add<FakeAction>("Rescue 8", BotCore::Facts{}, BotCore::Facts{BotCore::Rescued(8)}, 1);
     });
-    BotCore::View view(map);
+    BotCore::WorldView view(map);
     for (const u32 id : {7u, 8u})
     {
         BotCore::Mudokon mud;
@@ -8213,13 +8213,13 @@ TEST(BotCoreOwner, TheNearestIsGoneForFirstWhateverItsPlanCosts)
     Bot::NavGraph map;
     map.Build(in);
     TablePort port;
-    BotCore::Owner owner(port, [](const BotCore::View&, BotCore::Offers& o) {
+    BotCore::Owner owner(port, [](const BotCore::WorldView&, BotCore::PossibleActions& o) {
         o.Add<FakeAction>("Rescue 7", BotCore::Facts{}, BotCore::Facts{BotCore::Rescued(7)}, 1);
         // (two steps: twice the price)
         o.Add<FakeAction>("Fetch 8", BotCore::Facts{}, BotCore::Facts{BotCore::Following(8)}, 1);
         o.Add<FakeAction>("Rescue 8", BotCore::Facts{BotCore::Following(8)}, BotCore::Facts{BotCore::Rescued(8)}, 1);
     });
-    BotCore::View view(map);
+    BotCore::WorldView view(map);
     for (const u32 id : {7u, 8u})
     {
         BotCore::Mudokon mud;
@@ -8244,11 +8244,11 @@ TEST(BotCoreOwner, WhoSetsOffTheRocksIsRescuedLast)
     Bot::NavGraph map;
     map.Build(in);
     TablePort port;
-    BotCore::Owner owner(port, [](const BotCore::View&, BotCore::Offers& o) {
+    BotCore::Owner owner(port, [](const BotCore::WorldView&, BotCore::PossibleActions& o) {
         o.Add<FakeAction>("Rescue 7", BotCore::Facts{}, BotCore::Facts{BotCore::Rescued(7)}, 1);
         o.Add<FakeAction>("Rescue 8", BotCore::Facts{}, BotCore::Facts{BotCore::Rescued(8)}, 1);
     });
-    BotCore::View view(map);
+    BotCore::WorldView view(map);
     for (const u32 id : {7u, 8u})
     {
         BotCore::Mudokon mud;
@@ -8269,7 +8269,7 @@ TEST(BotCoreOwner, WhoSetsOffTheRocksIsRescuedLast)
         World world;
         world.mEntities = {MakeEntity(EntityKind::eMudokon, 7, 90, 80, 110, 100), MakeEntity(kind, 9, 300, 40, 320, 60)};
         world.mEntities[0].mSwitch = world.mEntities[1].mSwitch = 99;
-        const BotCore::View seen(world, AbeState(), map);
+        const BotCore::WorldView seen(world, AbeState(), map);
         ASSERT_EQ(seen.Mudokons().size(), 1u);
         EXPECT_EQ(seen.Mudokons()[0].mSetsOffRocks, kind == EntityKind::eDropper);
     }
@@ -8290,7 +8290,7 @@ static std::ptrdiff_t AskedAgainForTheSecondWayOut(bool framesPass)
     map.Build(in);
     EXPECT_EQ(map.Exits().size(), 2u);
     TablePort port;
-    BotCore::Owner owner(port, [](const BotCore::View&, BotCore::Offers& o) {
+    BotCore::Owner owner(port, [](const BotCore::WorldView&, BotCore::PossibleActions& o) {
         o.Add<FakeAction>("Open", BotCore::Facts{}, BotCore::Facts{BotCore::SwitchIs(9, 1)}, 3u);
         o.Add<FakeAction>("Out 0", BotCore::Facts{BotCore::SwitchIs(9, 1)}, BotCore::Facts{BotCore::Left(0)}, 5u);
         o.Add<FakeAction>("Out 1", BotCore::Facts{BotCore::SwitchIs(9, 1)}, BotCore::Facts{BotCore::Left(1)}, 5u);
@@ -8303,7 +8303,7 @@ static std::ptrdiff_t AskedAgainForTheSecondWayOut(bool framesPass)
         answer.mStops.push_back(dead);
         answer.mTried.push_back({ask.mStarts.mFirst, false});
     };
-    BotCore::View view(map);
+    BotCore::WorldView view(map);
     view.PretendAt(BotCore::Who::Abe(), 3);
     owner.Enter(view, -1, 20, false, 0);
     BotCore::Turn turn = BotCore::Turn::eAsking;
@@ -8354,7 +8354,7 @@ TEST_P(BotCoreFromAnotherPlace, EverythingIsTriedAgain)
     map.Build(in);
     ASSERT_EQ(map.Exits().size(), 2u);
     AfterTheSwitchPort port(map);
-    BotCore::Owner owner(port, [](const BotCore::View& view, BotCore::Offers& o) {
+    BotCore::Owner owner(port, [](const BotCore::WorldView& view, BotCore::PossibleActions& o) {
         if (view.CellOf(BotCore::Who::Abe()) == 3)
         {
             o.Add<FakeAction>("Out 0", BotCore::Facts{}, BotCore::Facts{BotCore::Left(0)}, 5u);
@@ -8373,9 +8373,9 @@ TEST_P(BotCoreFromAnotherPlace, EverythingIsTriedAgain)
         answer.mStops.insert(answer.mStops.end(), passes ? 0 : 1, dead);
         answer.mTried.push_back({ask.mStarts.mFirst, passes});
     };
-    BotCore::View first(map);
+    BotCore::WorldView first(map);
     first.PretendAt(BotCore::Who::Abe(), 3);
-    BotCore::View there(map);
+    BotCore::WorldView there(map);
     there.PretendAt(BotCore::Who::Abe(), 8);
     BotCore::Mudokon mud;
     mud.mId = 7;
@@ -8412,12 +8412,12 @@ TEST(BotCoreRunner, WhatOnlyMakesRoomIsNoWayOn)
 {
     Bot::NavGraph map;
     LookingPort port(map);
-    BotCore::Offers offers;
-    const BotCore::Runner::Finder none = [](const BotCore::View&, BotCore::Offers&) {};
+    BotCore::PossibleActions offers;
+    const BotCore::Runner::Finder none = [](const BotCore::WorldView&, BotCore::PossibleActions&) {};
     BotCore::Runner runner(port, offers, none);
     for (const bool room : {true, false})
     {
-        const BotCore::Runner::Finder find = [room](const BotCore::View&, BotCore::Offers& o) { room ? o.Add<FakeRoom>(BotCore::Facts{BotCore::Rescued(7)}) : o.Add<FakeAction>("On", BotCore::Facts{}, BotCore::Facts{BotCore::Rescued(7)}, 2u); };
+        const BotCore::Runner::Finder find = [room](const BotCore::WorldView&, BotCore::PossibleActions& o) { room ? o.Add<FakeRoom>(BotCore::Facts{BotCore::Rescued(7)}) : o.Add<FakeAction>("On", BotCore::Facts{}, BotCore::Facts{BotCore::Rescued(7)}, 2u); };
         BotCore::WayOn on(port, {{BotCore::Rescued(7), find}}, runner, {"Pull"}, false, -1);
         EXPECT_EQ(on.Next(nullptr) == nullptr, room);
     }
@@ -8446,16 +8446,16 @@ TEST(BotCoreOwner, AWayOutGivenUpWhereHeCanNotGetBackToIsTriedAgain)
     ASSERT_GE(up, 0);
     ASSERT_GE(down, 0);
     TablePort port;
-    BotCore::Owner owner(port, [&](const BotCore::View& view, BotCore::Offers& o) {
+    BotCore::Owner owner(port, [&](const BotCore::WorldView& view, BotCore::PossibleActions& o) {
         if (view.CellOf(BotCore::Who::Abe()) == down)
         {
             o.Add<FakeAction>("Out A", BotCore::Facts{}, BotCore::Facts{BotCore::Left(1)}, 4u);
         }
         o.Add<FakeAction>("Out B", BotCore::Facts{}, BotCore::Facts{BotCore::Left(0)}, 5u);
     });
-    BotCore::View above(map);
+    BotCore::WorldView above(map);
     above.PretendAt(BotCore::Who::Abe(), up);
-    BotCore::View below(map);
+    BotCore::WorldView below(map);
     below.PretendAt(BotCore::Who::Abe(), down);
     port.mRespond = [&](const Bot::Ask& ask, Bot::Answer& answer) {
         answer = Bot::Answer();
@@ -8488,7 +8488,7 @@ TEST(BotCoreOwner, AWayOutGivenUpWhereHeCanNotGetBackToIsTriedAgain)
 TEST(BotCoreRunner, WhoEndsHimWhereHeWaitsIsToBeDealtWith)
 {
     Bot::NavGraph map;
-    BotCore::View view(map);
+    BotCore::WorldView view(map);
     BotCore::Sligger rider;
     rider.mId = 9008;
     rider.mGuid = Guid::NewGuid();
@@ -8515,18 +8515,18 @@ TEST(BotCoreRunner, WhoEndsHimWhereHeWaitsIsToBeDealtWith)
 TEST(BotCoreHubDoors, TheSwitchOfTheEndIsWantedWhereALeverTurnsItOn)
 {
     Bot::NavGraph map;
-    BotCore::View none(map);
+    BotCore::WorldView none(map);
     EXPECT_TRUE(BotCore::HubDoors::WishFor(70, none, "the game ends").mText.empty());
     BotCore::Lever lever;
     lever.mId = 8013;
     lever.mSwitch = 70;
     lever.mValueAfterPull = 1;
-    BotCore::View there(map);
+    BotCore::WorldView there(map);
     there.Add(lever);
     EXPECT_EQ(BotCore::HubDoors::WishFor(70, there, "the game ends").mGoal, BotCore::SwitchIs(70, 1));
     EXPECT_TRUE(BotCore::HubDoors::WishFor(-1, there, "the game ends").mText.empty());
     lever.mValueAfterPull = 0;
-    BotCore::View off(map);
+    BotCore::WorldView off(map);
     off.Add(lever);
     EXPECT_TRUE(BotCore::HubDoors::WishFor(70, off, "the game ends").mText.empty());
 }
@@ -8563,16 +8563,16 @@ TEST(BotCoreRunner, AWallThatIsOnIsTurnedOffBeforeWhatElseLiesOnTheWay)
             stop.mById = mine;
             stop.mByTlv = mine;
         }
-        BotCore::Offers offers;
+        BotCore::PossibleActions offers;
         const BotCore::Place place{BotCore::PlaceKind::eHello, 3001};
-        BotCore::Runner runner(port, offers, [&](const BotCore::View&, BotCore::Offers& o) {
+        BotCore::Runner runner(port, offers, [&](const BotCore::WorldView&, BotCore::PossibleActions& o) {
             o.Add<BotCore::Go>(BotCore::Who::Abe(), place);
             o.Add<FakeAction>("Pull", BotCore::Facts{}, which == 2 ? BotCore::Facts{BotCore::BirdsAt(9)} : BotCore::Facts{BotCore::Changed(BotCore::NumberOfGuid(wall.mGuid)), BotCore::SwitchIs(26, 1)}, 1u);
         });
         BotCore::Mudokon mud;
         mud.mId = 3001;
         mud.mTalkCells = {map.NodeAt(560, 160, false)};
-        BotCore::View view(map);
+        BotCore::WorldView view(map);
         view.Add(mud);
         view.SetTrue(BotCore::At(BotCore::Who::Abe(), map.NodeAt(300, 160, false)));
         if (which == 1)
@@ -8633,13 +8633,13 @@ struct TwoFloorsWithWalls final
 TEST(BotCoreView, AWallOnOneWayOfTwoIsNotNamed)
 {
     const TwoFloorsWithWalls floors;
-    BotCore::View view(floors.mMap);
+    BotCore::WorldView view(floors.mMap);
     ASSERT_TRUE(floors.mFrom >= 0 && floors.mTo >= 0);
     EXPECT_EQ(view.WallsOnEveryWay(floors.mFrom, {floors.mTo}), (std::vector<s32>{0, 1}));
     EXPECT_TRUE(view.WallsOnEveryWay(-1, {floors.mTo}).empty());
     for (const s32 off : {TwoFloorsWithWalls::kUpper, TwoFloorsWithWalls::kLower})
     {
-        BotCore::View free(floors.mMap);
+        BotCore::WorldView free(floors.mMap);
         free.SetTrue(BotCore::SwitchIs(off, 1));
         EXPECT_TRUE(free.WallsOnEveryWay(floors.mFrom, {floors.mTo}).empty()) << off;
     }
@@ -8659,9 +8659,9 @@ TEST(BotCoreRunner, TwoWallsOnTwoWaysAreBothWhatTheNeverIsAbout)
         stop.mById = mine;
         stop.mByTlv = mine;
     }
-    BotCore::Offers offers;
+    BotCore::PossibleActions offers;
     const BotCore::Place place{BotCore::PlaceKind::eHello, 3001};
-    BotCore::Runner runner(port, offers, [&](const BotCore::View&, BotCore::Offers& o) {
+    BotCore::Runner runner(port, offers, [&](const BotCore::WorldView&, BotCore::PossibleActions& o) {
         o.Add<BotCore::Go>(BotCore::Who::Abe(), place);
         o.Add<FakeAction>("Pull the one behind", BotCore::Facts{BotCore::BirdsAt(9)}, BotCore::Facts{BotCore::Changed(floors.Wall(0)), BotCore::SwitchIs(TwoFloorsWithWalls::kUpper, 1)}, 1u);
         o.Add<FakeAction>("Pull the one here", BotCore::Facts{}, BotCore::Facts{BotCore::Changed(floors.Wall(1)), BotCore::SwitchIs(TwoFloorsWithWalls::kLower, 1)}, 1u);
@@ -8669,7 +8669,7 @@ TEST(BotCoreRunner, TwoWallsOnTwoWaysAreBothWhatTheNeverIsAbout)
     BotCore::Mudokon mud;
     mud.mId = 3001;
     mud.mTalkCells = {floors.mTo};
-    BotCore::View view(floors.mMap);
+    BotCore::WorldView view(floors.mMap);
     view.Add(mud);
     view.SetTrue(BotCore::At(BotCore::Who::Abe(), floors.mFrom));
     view.Refresh();
@@ -8717,9 +8717,9 @@ TEST(BotCoreRunner, NobodyBeforeAWallThatIsOnIsDoneAwayWith)
             stop.mById = byTheWall ? wall.mGuid : slig;
             stop.mByTlv = stop.mById;
         }
-        BotCore::Offers offers;
+        BotCore::PossibleActions offers;
         const BotCore::Place place{BotCore::PlaceKind::eHello, 3001};
-        BotCore::Runner runner(port, offers, [&](const BotCore::View&, BotCore::Offers& o) {
+        BotCore::Runner runner(port, offers, [&](const BotCore::WorldView&, BotCore::PossibleActions& o) {
             o.Add<BotCore::Go>(BotCore::Who::Abe(), place);
             o.Add<FakeAction>("Pull", BotCore::Facts{BotCore::BirdsAt(9)}, BotCore::Facts{BotCore::Changed(BotCore::NumberOfGuid(wall.mGuid)), BotCore::SwitchIs(26, 1)}, 1u);
             o.Add<FakeAction>("Shoot", BotCore::Facts{}, BotCore::Facts{BotCore::Changed(BotCore::NumberOfGuid(slig))}, 1u);
@@ -8727,7 +8727,7 @@ TEST(BotCoreRunner, NobodyBeforeAWallThatIsOnIsDoneAwayWith)
         BotCore::Mudokon mud;
         mud.mId = 3001;
         mud.mTalkCells = {map.NodeAt(560, 160, false)};
-        BotCore::View view(map);
+        BotCore::WorldView view(map);
         view.Add(mud);
         view.SetTrue(BotCore::At(BotCore::Who::Abe(), map.NodeAt(300, 160, false)));
         if (which == Case::eWallIsOff)
@@ -8779,7 +8779,7 @@ TEST(BotCoreRunner, TheSligIsNotLetGoWhileTheLiftHeNeedsIsAway)
         abe.mX = 600;
         abe.mY = 440;
         abe.mMove = Bot::Move::eIdle;
-        BotCore::View view(world, abe, map);
+        BotCore::WorldView view(world, abe, map);
         BotCore::Mudokon mud;
         mud.mId = 3001;
         mud.mTalkCells = {map.NodeAt(300, 260, false)};
@@ -8789,9 +8789,9 @@ TEST(BotCoreRunner, TheSligIsNotLetGoWhileTheLiftHeNeedsIsAway)
         view.Refresh();
         TablePort port;
         port.mAnswer.mVerdict = Bot::Verdict::eNoWay;
-        BotCore::Offers offers;
+        BotCore::PossibleActions offers;
         const BotCore::Place place{BotCore::PlaceKind::eHello, 3001};
-        BotCore::Runner runner(port, offers, [&](const BotCore::View&, BotCore::Offers& o) {
+        BotCore::Runner runner(port, offers, [&](const BotCore::WorldView&, BotCore::PossibleActions& o) {
             o.Add<BotCore::Leave>(8002u, 1u, std::vector<u32>{});
             o.Add<BotCore::Go>(BotCore::Who::Abe(), place);
         });

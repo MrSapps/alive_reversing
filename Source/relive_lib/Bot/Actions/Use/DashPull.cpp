@@ -6,15 +6,15 @@ namespace BotCore {
 static const s32 kTimesAPull = 12; // search: dearer than to do something about who has him there
 
 // (at a run only: he goes there because he can not wait)
-Lines DashPull::Do(const View& view) const
+Lines DashPull::InputToPerform(const WorldView& view) const
 {
     Lines lines;
-    const Lines ways = mGo.Do(view);
+    const Lines ways = mGo.InputToPerform(view);
     for (std::size_t i = 0; i < ways.size(); i += mGo.GaitsPerWay())
     {
-        View there = view;
+        WorldView there = view;
         there.PretendAt(Who::Abe(), mGo.EndCell(view, i));
-        const Lines pulls = mPull.Do(there);
+        const Lines pulls = mPull.InputToPerform(there);
         lines.push_back(pulls.empty() ? Line() : ways[i]);
         if (!pulls.empty() && !ways[i].empty())
         {
@@ -29,7 +29,7 @@ s32 DashPull::Cost(const Bot::NavGraph&) const
     return kTimesAPull * kRoughCost;
 }
 
-void DashPull::Find(const View& view, Offers& offers)
+void DashPull::Find(const WorldView& view, PossibleActions& offers)
 {
     const Cell here = view.CellOf(Who::Abe());
     for (const Lever& lever : here >= 0 && view.IsTrue(HoldsNobody()) ? view.Levers() : std::vector<Lever>())

@@ -6,14 +6,14 @@
 namespace BotCore {
 
 // Where that plate puts him who steps on it there, once the teleporter it stands in may go (-1: it stands in none that those switches work)
-static Cell PutBy(const View& view, const Lever& plate, const Works& works, Cell stand)
+static Cell PutBy(const WorldView& view, const Lever& plate, const Works& works, Cell stand)
 {
     Lever teleporter = plate;
     teleporter.mSwitch = works.mSwitch;
     return TeleportTo::Lands(view, teleporter, stand);
 }
 
-Facts TeleportOn::Needs() const
+Facts TeleportOn::Preconditions() const
 {
     Facts needs;
     for (const s32 input : mWorks.mInputs)
@@ -23,7 +23,7 @@ Facts TeleportOn::Needs() const
     return needs;
 }
 
-Facts TeleportOn::Leaves(const View& view) const
+Facts TeleportOn::Leaves(const WorldView& view) const
 {
     Facts left;
     for (const Place& place : view.PlacesApartFrom(mPlace))
@@ -33,7 +33,7 @@ Facts TeleportOn::Leaves(const View& view) const
     return left;
 }
 
-Lines TeleportOn::Do(const View& view) const
+Lines TeleportOn::InputToPerform(const WorldView& view) const
 {
     Lines lines;
     OnFoot onFeet(view);
@@ -60,7 +60,7 @@ Lines TeleportOn::Do(const View& view) const
     return lines;
 }
 
-void TeleportOn::Find(const View& view, Offers& offers)
+void TeleportOn::Find(const WorldView& view, PossibleActions& offers)
 {
     OnFoot onFeet(view);
     const Cell here = view.CellOf(Who::Abe());

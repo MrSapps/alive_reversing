@@ -4,7 +4,7 @@
 namespace BotCore {
 
 // The chant, held until the game says the pad is the Slig's
-Lines TakeOver::Do(const View&) const
+Lines TakeOver::InputToPerform(const WorldView&) const
 {
     return {{Step::HoldUntil(Bot::Btn::eChant, Holds(mId))}};
 }
@@ -14,7 +14,7 @@ std::string TakeOver::Text() const
     return "Take over Slig#" + std::to_string(mId);
 }
 
-void TakeOver::Find(const View& view, Offers& offers)
+void TakeOver::Find(const WorldView& view, PossibleActions& offers)
 {
     for (const Sligger& slig : view.Sligs())
     {
@@ -41,7 +41,7 @@ void TakeOver::Find(const View& view, Offers& offers)
 }
 
 // The key held until the pad is his again, then until the Slig is dead (the world sees it so only once the pad is his)
-Lines Leave::Do(const View&) const
+Lines Leave::InputToPerform(const WorldView&) const
 {
     return {{Step::HoldUntil(Bot::Btn::eChant, Fact{Holds(mId).mKey, 0}), Step::Until(mComesAgain ? HeStands() : Dead(mId))}};
 }
@@ -51,7 +51,7 @@ std::string Leave::Text() const
     return "Leave Slig#" + std::to_string(mId);
 }
 
-void Leave::Find(const View& view, Offers& offers)
+void Leave::Find(const WorldView& view, PossibleActions& offers)
 {
     for (const Sligger& slig : view.Sligs())
     {

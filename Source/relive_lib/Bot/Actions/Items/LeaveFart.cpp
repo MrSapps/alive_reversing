@@ -11,7 +11,7 @@ static const s32 kBack[] = {8, 14}; // search: cells he runs back
 static const s32 kGoesOff = 400;    // search: turns until it has gone off (the game: 220 and the blast)
 
 // The cell of the same floor so many cells further, or the last one there is that way before its end or a mine
-static Cell Back(const View& view, Cell from, bool left, s32 cells)
+static Cell Back(const WorldView& view, Cell from, bool left, s32 cells)
 {
     const Bot::NavGraph& map = view.Map();
     Cell back = from;
@@ -29,7 +29,7 @@ static Cell Back(const View& view, Cell from, bool left, s32 cells)
     return back;
 }
 
-Lines LeaveFart::Do(const View& view) const
+Lines LeaveFart::InputToPerform(const WorldView& view) const
 {
     const std::vector<Bot::NavNode>& nodes = view.Map().Nodes();
     const Cell here = view.CellOf(Who::Abe());
@@ -66,7 +66,7 @@ Lines LeaveFart::Do(const View& view) const
 }
 
 // Each thing on a floor of his scale, where he has a brew or a machine gives one
-void LeaveFart::Find(const View& view, Offers& offers)
+void LeaveFart::Find(const WorldView& view, PossibleActions& offers)
 {
     const std::vector<Brewer>& brewers = view.Air().mBrewers;
     if (!view.IsTrue(HasBrew()) && std::none_of(brewers.begin(), brewers.end(), [](const Brewer& brewer) { return brewer.mLeft > 0 && !brewer.mStands.empty(); }))

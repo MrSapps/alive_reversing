@@ -4,7 +4,7 @@
 
 namespace BotCore {
 
-void Owner::Enter(const View& view, s32 destLevel, s32 destPath, bool savesMudokons, u32 onlyMud, const ExitOrder& order)
+void Owner::Enter(const WorldView& view, s32 destLevel, s32 destPath, bool savesMudokons, u32 onlyMud, const ExitOrder& order)
 {
     mRunner = std::make_unique<Runner>(mPort, mOffers, mFind);
     mRunner->SetRounds(&mRounds);
@@ -23,7 +23,7 @@ void Owner::Enter(const View& view, s32 destLevel, s32 destPath, bool savesMudok
     mRunner->Begin(view, {Rescued(onlyMud)});
 }
 
-Turn Owner::Step(const View& view)
+Turn Owner::Step(const WorldView& view)
 {
     // (while he walks in, falls, climbs or gets on the beast he stands in no cell of the map: nothing can be planned from there, and nothing is given up for it)
     if (!view.Map().Nodes().empty() && view.CellOf(Who::Abe()) < 0 && mRunner->AtBoundary())

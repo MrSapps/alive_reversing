@@ -18,14 +18,14 @@ static void Append(Line& line, const Line& more)
 
 // Where a way leaves the screen of a cell: its first edge that ends on another one, a cell short of it (the last cell of a screen is the next one's first
 // to the game)
-static std::vector<s32>::const_iterator OffTheScreen(const View& view, const std::vector<s32>& way, Cell of)
+static std::vector<s32>::const_iterator OffTheScreen(const WorldView& view, const std::vector<s32>& way, Cell of)
 {
     auto leaves = std::find_if(way.begin(), way.end(), [&](s32 edge) { return view.ScreenOfCell(view.Map().Edges()[static_cast<std::size_t>(edge)].mTo) != view.ScreenOfCell(of); });
     return leaves != way.end() && leaves != way.begin() ? leaves - 1 : leaves;
 }
 
 // It eats, and no other of its kind is on its screen: two of them hunt, one alone only follows
-bool Crush::OnlyFollows(const View& view) const
+bool Crush::OnlyFollows(const WorldView& view) const
 {
     return mHunter.mEatsMeat && !view.IsTrue(Hunts(mHunter.mId)) && std::none_of(view.Hunters().begin(), view.Hunters().end(), [&](const Hunter& other) {
                return other.mId != mHunter.mId && other.mEatsMeat && other.mCell >= 0 && view.ScreenOfCell(other.mCell) == view.ScreenOfCell(mHunter.mCell);
@@ -33,7 +33,7 @@ bool Crush::OnlyFollows(const View& view) const
 }
 
 // In to that cell at a run and back over the switch: at a run, or at a walk to the farthest cell of the switch's screen beyond it
-Line Crush::Drawn(const View& view, Cell in, Back how) const
+Line Crush::Drawn(const WorldView& view, Cell in, Back how) const
 {
     const Bot::NavGraph& map = view.Map();
     const auto off = [&](Cell cell) { return std::abs(map.Nodes()[static_cast<std::size_t>(cell)].mX - map.Nodes()[static_cast<std::size_t>(mPlate.mOn)].mX); };
@@ -57,7 +57,7 @@ Line Crush::Drawn(const View& view, Cell in, Back how) const
     return line;
 }
 
-Facts Crush::Changes() const
+Facts Crush::ExpectedResult() const
 {
     Facts changes = {Dead(mHunter.mId), Changed(NumberOfGuid(mHunter.mGuid))};
     if (mPlate.mPlugs != 0)
@@ -74,7 +74,7 @@ Facts Crush::Changes() const
 // From the floor of another level he stands on: at a run to a cell beyond the switch on its screen, the meat thrown to the ball's side each way the game has
 // him throw, and at a run back to where he was, until the hunter is dead and the ball lies. Where the meat comes to rest and who goes over the switch for it
 // the game says
-Lines Crush::Fed(const View& view) const
+Lines Crush::Fed(const WorldView& view) const
 {
     Lines lines;
     const Cell here = view.CellOf(Who::Abe());
@@ -102,7 +102,7 @@ Lines Crush::Fed(const View& view) const
     return lines;
 }
 
-Lines Crush::Do(const View& view) const
+Lines Crush::InputToPerform(const WorldView& view) const
 {
     Lines lines;
     const Cell here = view.CellOf(Who::Abe());
@@ -150,12 +150,12 @@ s32 Crush::Cost(const Bot::NavGraph&) const
 // Whether it can come over a ball's switch at all: it eats and walks to a cell beside the switch without leaving its floor (he does not step on such a switch,
 // so no way of his ends on it). How far off it is does not matter to the game: meat on the screen he is on is found from anywhere, and the ball rolls on along
 // that floor. Nobody once the ball has rolled
-static bool ComesOver(const View& view, const Hunter& hunter, const Plate& plate)
+static bool ComesOver(const WorldView& view, const Hunter& hunter, const Plate& plate)
 {
     return hunter.mEatsMeat && (view.ByWalksAlone(hunter.mCell, plate.mBefore) || view.ByWalksAlone(hunter.mCell, plate.mBeyond)) && !view.IsTrue(Dead(plate.mBall));
 }
 
-void Crush::Find(const View& view, Offers& offers)
+void Crush::Find(const WorldView& view, PossibleActions& offers)
 {
     for (const Hunter& hunter : view.Hunters())
     {

@@ -1,12 +1,12 @@
 #pragma once
 
 #include "Line.hpp"
-#include "../World/View.hpp"
+#include "../World/WorldView.hpp"
 
 // The ways of a Glukkon he holds, over the cells of the map: steps, drops off a floor's end or into an open trap door, and its own jump over a hole or a mine (as
 // long as the game has it: GameSide::GlukkonJump). It neither climbs nor uses doors and wells. Where others have to take it (a lift a Slig sends, a teleporter or a
 // trap door that shuts again, by whoever turns their switch) the way names that as a need. It proposes: whether a way works the game says.
-// Made once for where it stands: one search to every cell. May know: the map, the View's barriers, mines and locks. About 240 lines (GlukkonWays.cpp).
+// Made once for where it stands: one search to every cell. May know: the map, the WorldView's barriers, mines and locks. About 240 lines (GlukkonWays.cpp).
 namespace BotCore {
 
 class GlukkonWays final
@@ -34,7 +34,7 @@ public:
         std::vector<Leg> mLegs;
         Facts mNeeds = {}; // what has to be so before it can go the last of it by itself: gates open, mines gone, itself on the floor it is brought to
     };
-    GlukkonWays(const View& view, u32 glukkonId, Cell from);
+    GlukkonWays(const WorldView& view, u32 glukkonId, Cell from);
     // The cheapest to one of the cells; over what bars it now only when there is no other
     Way To(const std::vector<Cell>& to) const;
     // One to each of the cheapest cells, so many at most
@@ -47,7 +47,7 @@ public:
         Cell mOn = -1;
         Cell mBelow = -1;
     };
-    static Door DoorOf(const View& view, s32 switchId);
+    static Door DoorOf(const WorldView& view, s32 switchId);
 
 private:
     struct Came final
@@ -56,7 +56,7 @@ private:
         Leg mLeg;
         Facts mNeeds = {}; // of that leg
     };
-    const View& mView;
+    const WorldView& mView;
     u32 mGlukkon;
     Cell mFrom;
     std::vector<Came> mCame; // by cell

@@ -11,7 +11,7 @@ static const s32 kNearest = 4;                // search: the fewest of them
 static const s32 kRunUps = 3;                 // search: cells he runs before he jumps, at the most (0: he jumps from a stand)
 static const s32 kWaitsForIt = 240;           // search: turns it is waited for on that floor
 
-Facts LeapOver::Leaves(const View& view) const
+Facts LeapOver::Leaves(const WorldView& view) const
 {
     Facts left;
     for (const Place& place : view.PlacesApartFrom(mPlace))
@@ -22,7 +22,7 @@ Facts LeapOver::Leaves(const View& view) const
 }
 
 // Somebody is on the floor of that cell, or is let out on to it
-static bool SomebodyIsOn(const View& view, Cell cell)
+static bool SomebodyIsOn(const WorldView& view, Cell cell)
 {
     const auto there = [&](const auto& who) { return who.mCell >= 0 && view.FloorOf(who.mCell) == view.FloorOf(cell); };
     return std::any_of(view.Hunters().begin(), view.Hunters().end(), there) || std::any_of(view.Kennels().begin(), view.Kennels().end(), there);
@@ -41,7 +41,7 @@ static Line Over(const Bot::NavGraph& map, const std::vector<s32>& way, std::siz
     return {jump};
 }
 
-Lines LeapOver::Do(const View& view) const
+Lines LeapOver::InputToPerform(const WorldView& view) const
 {
     Lines lines;
     const Bot::NavGraph& map = view.Map();
@@ -78,7 +78,7 @@ Lines LeapOver::Do(const View& view) const
     return lines;
 }
 
-Cell LeapOver::EndCell(const View& view, std::size_t) const
+Cell LeapOver::EndCell(const WorldView& view, std::size_t) const
 {
     const std::vector<Cell> cells = Lead::CellsByWay(view, mPlace);
     return cells.empty() ? -1 : cells[0];
@@ -89,14 +89,14 @@ s32 LeapOver::Cost(const Bot::NavGraph&) const
     return kTimesALeap * kRoughCost;
 }
 
-bool LeapOver::IsWanted(const View& view, const Place& place)
+bool LeapOver::IsWanted(const WorldView& view, const Place& place)
 {
     const auto lever = std::find_if(view.Levers().begin(), view.Levers().end(), [&place](const Lever& l) { return l.mId == place.mId; });
     const bool open = place.mKind == PlaceKind::eLeverStand && lever != view.Levers().end() && !(lever->mSwitch > 1 && view.IsTrue(SwitchIs(lever->mSwitch, lever->mValueAfterPull)));
     return (open || place.mKind == PlaceKind::eExit) && !view.IsTrue(In(Who::Abe(), place));
 }
 
-void LeapOver::Find(const View& view, Offers& offers)
+void LeapOver::Find(const WorldView& view, PossibleActions& offers)
 {
     const Cell here = view.CellOf(Who::Abe());
     if (here < 0 || (view.Hunters().empty() && view.Kennels().empty()))
@@ -105,7 +105,7 @@ void LeapOver::Find(const View& view, Offers& offers)
     }
     for (const Place& place : view.Places())
     {
-        if (IsWanted(view, place) && !LeapOver(place).Do(view).empty())
+        if (IsWanted(view, place) && !LeapOver(place).InputToPerform(view).empty())
         {
             offers.Add<LeapOver>(place);
         }

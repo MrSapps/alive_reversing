@@ -10,7 +10,7 @@ static const s32 kTimesAWalk = 3;          // search: dearer than a way round it
 static const std::size_t kDepthsTried = 8; // search: how many of the cells past the beam he turns back from, spread over them
 static const s32 kABeat = 120;             // search: the turns the hunter is given to come into the beam (it may be on for no longer than the pull)
 
-Lines Fry::Do(const View& view) const
+Lines Fry::InputToPerform(const WorldView& view) const
 {
     const Cell here = view.CellOf(Who::Abe());
     if (here < 0 || std::none_of(mLever.mStands.begin(), mLever.mStands.end(), [here](const Lever::Stand& s) { return s.mCell == here; }))
@@ -70,7 +70,7 @@ Lines Fry::Do(const View& view) const
 }
 
 // The cells of his way to the hunter that lie past the platform of the lift the lever moves, the nearest first (none: the lift is not on that way now)
-std::vector<Cell> Fry::PastItsLift(const View& view, Cell here, s32& from, s32& to) const
+std::vector<Cell> Fry::PastItsLift(const WorldView& view, Cell here, s32& from, s32& to) const
 {
     std::vector<Cell> past;
     bool over = false;
@@ -91,7 +91,7 @@ std::vector<Cell> Fry::PastItsLift(const View& view, Cell here, s32& from, s32& 
 }
 
 // Of the cells the lever is pulled from, the one nearest the beam: he comes back to it first, and it is the hunter that must be too late
-Lever::Stand Fry::PullsFrom(const View& view) const
+Lever::Stand Fry::PullsFrom(const WorldView& view) const
 {
     const auto far = [&](const Lever::Stand& s) { return view.WalkFrames(s.mCell, mPast.front()); };
     return *std::min_element(mLever.mStands.begin(), mLever.mStands.end(), [&far](const Lever::Stand& a, const Lever::Stand& b) { return far(a) < far(b); });
@@ -103,7 +103,7 @@ s32 Fry::Cost(const Bot::NavGraph&) const
 }
 
 // The cells of the lever's own floor the way to which goes through a beam that its pull puts on, the nearest first
-static std::vector<Cell> PastItsBeam(const View& view, const Lever& lever, Cell stand)
+static std::vector<Cell> PastItsBeam(const WorldView& view, const Lever& lever, Cell stand)
 {
     const Bot::NavGraph& map = view.Map();
     const auto itsBeam = [&](s32 edge)
@@ -128,7 +128,7 @@ static std::vector<Cell> PastItsBeam(const View& view, const Lever& lever, Cell 
     return past;
 }
 
-void Fry::Find(const View& view, Offers& offers)
+void Fry::Find(const WorldView& view, PossibleActions& offers)
 {
     const std::vector<Bot::NavFeature>& features = view.Map().Input().mFeatures;
     for (const Lever& lever : view.Levers())

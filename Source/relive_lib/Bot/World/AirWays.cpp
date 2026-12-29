@@ -11,7 +11,7 @@ static const s32 kByAMine = 14; // search: how far about its middle a mine is ke
 
 // The gates that are shut, those that burn too: a slam door is a wall, an electric wall ends what flies into it (EvilFart::VTakeDamage, FlyingSlig::VTakeDamage), a
 // trap door is a floor
-std::vector<AirWays::Gate> AirWays::ShutGates(const View& view, bool half)
+std::vector<AirWays::Gate> AirWays::ShutGates(const WorldView& view, bool half)
 {
     std::vector<Gate> gates;
     const std::vector<Bot::NavFeature>& things = view.Map().Input().mFeatures;
@@ -32,7 +32,7 @@ std::vector<AirWays::Gate> AirWays::ShutGates(const View& view, bool half)
 }
 
 // (a fart sets off no mine by touching it: only a body the game lets set off explosives does)
-static std::vector<AirBox> KeptClearOf(const View& view, bool fart, bool half, u32 kept)
+static std::vector<AirBox> KeptClearOf(const WorldView& view, bool fart, bool half, u32 kept)
 {
     std::vector<AirBox> clear;
     for (const AirTarget& mine : view.Air().mTargets)
@@ -45,7 +45,7 @@ static std::vector<AirBox> KeptClearOf(const View& view, bool fart, bool half, u
     return clear;
 }
 
-AirWays::AirWays(const View& view, bool fart, bool half, const AirPoint& from, u32 kept)
+AirWays::AirWays(const WorldView& view, bool fart, bool half, const AirPoint& from, u32 kept)
     : mView(view), mFart(fart), mHalf(half), mFrom(from), mMines(KeptClearOf(view, fart, half, kept)), mGates(ShutGates(view, half)), mShut(With(0, true, false)), mOpen(With(0, false, false))
 {
 }

@@ -11,16 +11,16 @@ bool Runner::OnlyForWhatItMoves(const Facts& seen) const
     bool wanted = wants(mGoal);
     for (std::size_t at = mAt + 1; at < mPlan.mSteps.size(); at++)
     {
-        wanted = wanted || wants(mOffers.All()[static_cast<std::size_t>(mPlan.mSteps[at])]->Needs());
+        wanted = wanted || wants(mOffers.All()[static_cast<std::size_t>(mPlan.mSteps[at])]->Preconditions());
     }
     return !wanted;
 }
 
 // It was done to change what stands in the way of another action, and that is as it was (a Scrab drawn from its place and back in it): from here it is of no use. Where
 // it did change something else it is so the second time: a lift it calls may have been on its way still
-void Runner::NoteOfNoUse(const Action& done, const View& view)
+void Runner::NoteOfNoUse(const Action& done, const WorldView& view)
 {
-    const Facts changes = done.Changes();
+    const Facts changes = done.ExpectedResult();
     const auto changesIt = [&changes](const Never::Stopper& stopper) { return std::find(changes.begin(), changes.end(), Changed(NumberOfGuid(stopper.mTlv))) != changes.end(); };
     std::vector<Never::Stopper> wanted;
     bool changed = false;

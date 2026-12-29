@@ -3,7 +3,7 @@
 #include "../BotTestsShared.hpp"
 #include "Bot/Actions/Action.hpp"
 #include "Bot/Planner/Plan.hpp"
-#include "Bot/World/View.hpp"
+#include "Bot/World/WorldView.hpp"
 #include <string>
 
 inline BotCore::Mudokon MudokonAt(u32 id, BotCore::Cell cell)
@@ -17,17 +17,17 @@ inline BotCore::Mudokon MudokonAt(u32 id, BotCore::Cell cell)
 
 // The offers of one action's Find
 template <class T>
-BotCore::Offers OffersOf(const BotCore::View& view)
+BotCore::PossibleActions OffersOf(const BotCore::WorldView& view)
 {
-    BotCore::Offers offers;
+    BotCore::PossibleActions offers;
     T::Find(view, offers);
     return offers;
 }
 
 // The texts of a plan's steps, one after the other; "no plan" when there is none. without: the actions that have no line from where he stands (the Runner drops them)
-inline std::string PlanText(const BotCore::View& view, const BotCore::Fact& goal, const std::vector<std::string>& without = {}, const std::vector<BotCore::Never>& nevers = {})
+inline std::string PlanText(const BotCore::WorldView& view, const BotCore::Fact& goal, const std::vector<std::string>& without = {}, const std::vector<BotCore::Never>& nevers = {})
 {
-    BotCore::Offers offers;
+    BotCore::PossibleActions offers;
     BotCore::FindAll(view, offers);
     for (const std::string& text : without)
     {

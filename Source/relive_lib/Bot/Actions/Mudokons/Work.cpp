@@ -6,7 +6,7 @@ namespace BotCore {
 
 static const Bot::Gait kGaits[] = {Bot::Gait::eWalk, Bot::Gait::eSneak, Bot::Gait::eRun};
 
-Facts Work::Needs() const
+Facts Work::Preconditions() const
 {
     Facts needs;
     for (const u32 mud : mCrew)
@@ -16,13 +16,13 @@ Facts Work::Needs() const
     return needs;
 }
 
-Facts Work::Changes() const
+Facts Work::ExpectedResult() const
 {
     // (once he is taken away, the wheels stop and where he stood is of another path: leaving is all that is left of it)
     return mExit >= 0 ? Facts{Left(mExit)} : Facts{SwitchIs(mWorks.mSwitch, 1), In(Who::Abe(), {PlaceKind::eLeverStand, mOwn.mId})};
 }
 
-Facts Work::Leaves(const View& view) const
+Facts Work::Leaves(const WorldView& view) const
 {
     Facts left;
     for (const Place& place : view.PlacesApartFrom({PlaceKind::eLeverStand, mOwn.mId}))
@@ -58,7 +58,7 @@ static s32 EndOfFloor(const Bot::NavGraph& map, Cell from, bool left)
 
 // The way with those that follow: below each drop he goes on from under the floor's end, a cell further than one that follows stops from him, so that
 // they step off it, and waits until each is down
-Line Work::WayWithACrew(const View& view, const std::vector<s32>& edges, Bot::Gait gait, const std::vector<u32>& crew)
+Line Work::WayWithACrew(const WorldView& view, const std::vector<s32>& edges, Bot::Gait gait, const std::vector<u32>& crew)
 {
     const Bot::NavGraph& map = view.Map();
     const s32 cells = Bot::GameSide::Now().CellsAFollowerStopsFromHim() + 1;
@@ -103,7 +103,7 @@ Line Work::WayWithACrew(const View& view, const std::vector<s32>& edges, Bot::Ga
     return line;
 }
 
-Lines Work::Do(const View& view) const
+Lines Work::InputToPerform(const WorldView& view) const
 {
     Lines lines;
     for (const Cell cell : Lead::CellsByWay(view, {PlaceKind::eLeverStand, mOwn.mId}))
@@ -132,7 +132,7 @@ std::string Work::Text() const
     return "Work the wheels of switch " + std::to_string(mWorks.mSwitch) + " with the Mudokons with #" + std::to_string(mCrew.front()) + ", his wheel#" + std::to_string(mOwn.mId);
 }
 
-void Work::Find(const View& view, Offers& offers)
+void Work::Find(const WorldView& view, PossibleActions& offers)
 {
     const Bot::NavGraph& map = view.Map();
     for (const Works& works : view.AllWorks())

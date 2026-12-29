@@ -24,7 +24,7 @@ static bool WhereItLies(s32& x, s32& y, bool& half)
     return true;
 }
 
-Lines TakeThrowable::Do(const View& view) const
+Lines TakeThrowable::InputToPerform(const WorldView& view) const
 {
     const Cell here = view.CellOf(Who::Abe());
     Lines lines;
@@ -74,7 +74,7 @@ Lines TakeThrowable::Do(const View& view) const
     return lines;
 }
 
-Facts TakeThrowable::Changes() const
+Facts TakeThrowable::ExpectedResult() const
 {
     Facts changes = {Thrown(Throwing::eCarries), Thrown(Throwing::eGiven)};
     for (s32 number = 1; number <= mGiver.mGives; number++)
@@ -89,7 +89,7 @@ std::string TakeThrowable::Text() const
     return mGiver.mLies ? mGiver.mAt >= 0 ? "Pick up what lies there" : "Pick up what falls there" : std::string("Take what ") + (mGiver.mSack ? "sack#" : "machine#") + std::to_string(mGiver.mId) + " gives";
 }
 
-void TakeThrowable::Find(const View& view, Offers& offers)
+void TakeThrowable::Find(const WorldView& view, PossibleActions& offers)
 {
     for (const Giver& giver : view.Givers())
     {

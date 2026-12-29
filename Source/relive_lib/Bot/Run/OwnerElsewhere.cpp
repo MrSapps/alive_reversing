@@ -5,7 +5,7 @@
 // stood on this path and plans anew from there, the last place first, each of them once: a search over places, not another go at the same one.
 namespace BotCore {
 
-void Owner::NoteWhereHeStands(const View& view)
+void Owner::NoteWhereHeStands(const WorldView& view)
 {
     const Cell here = view.CellOf(Who::Abe());
     if (here >= 0 && (mStood.empty() || mStood.back() != here) && std::find(mUsedUp.begin(), mUsedUp.end(), here) == mUsedUp.end())
@@ -15,7 +15,7 @@ void Owner::NoteWhereHeStands(const View& view)
     }
 }
 
-std::vector<Never::Stopper> Owner::StoppedBy(const View& view)
+std::vector<Never::Stopper> Owner::StoppedBy(const WorldView& view)
 {
     std::vector<Never::Stopper> alive;
     for (const Never& never : mRunner ? mRunner->Nevers() : std::vector<Never>())
@@ -39,7 +39,7 @@ std::vector<Never::Stopper> Owner::StoppedBy(const View& view)
     return alive;
 }
 
-bool Owner::StandElsewhere(const View& view)
+bool Owner::StandElsewhere(const WorldView& view)
 {
     const Cell here = view.CellOf(Who::Abe());
     const bool first = here >= 0 && std::find(mUsedUp.begin(), mUsedUp.end(), here) == mUsedUp.end();
@@ -74,7 +74,7 @@ bool Owner::StandElsewhere(const View& view)
 
 // From wherever he is now: a way back that failed half way is another place too, and may have done what a way out wanted. Those left behind first: what was in the way
 // to them comes and goes (a ball, a Slig on its beat). Not where he has not got away from the place they were given up in
-void Owner::TryEverythingAgain(const View& view, bool elsewhere)
+void Owner::TryEverythingAgain(const WorldView& view, bool elsewhere)
 {
     mElsewhere = false;
     mBegunIn != mPort.Frame() ? mRunner->ForgetNevers() : void(); // (they were said where he stood before)
@@ -93,7 +93,7 @@ void Owner::TryEverythingAgain(const View& view, bool elsewhere)
 
 // He walked in: the walked-through way out on his screen, on a floor he can walk to it on, is the one he came by. (A door or a well he came out of is none of these:
 // what lies beyond a door the hub's wishes say, and a well lands him where it likes)
-s32 Owner::CameInBy(const View& view, const std::vector<s32>& exits)
+s32 Owner::CameInBy(const WorldView& view, const std::vector<s32>& exits)
 {
     const Bot::NavGraph& map = view.Map();
     const Cell here = view.CellOf(Who::Abe());
@@ -110,7 +110,7 @@ s32 Owner::CameInBy(const View& view, const std::vector<s32>& exits)
 }
 
 // The Slig can get to where it shoots one of those that stopped the tries, or is one of them itself
-static bool ReachesOneOf(const View& view, const Sligger& slig, const std::vector<Never::Stopper>& stoppers)
+static bool ReachesOneOf(const WorldView& view, const Sligger& slig, const std::vector<Never::Stopper>& stoppers)
 {
     const auto stopped = [&stoppers](u32 number) { return std::any_of(stoppers.begin(), stoppers.end(), [number](const Never::Stopper& s) { return NumberOfGuid(s.mTlv) == number; }); };
     const auto shoots = [&view, &slig](u32 id) { return view.WalksTo(slig, {PlaceKind::eShootFrom, id}); };
@@ -121,14 +121,14 @@ static bool ReachesOneOf(const View& view, const Sligger& slig, const std::vecto
 
 // Nobody of those left can be got to past who stopped him: before the way out he takes over a Slig that can deal with one of them, the cheapest to get first. What it is worth
 // is done while he holds it (OwnerWorth.cpp), and then those left are gone for again. Each Slig once until another Mudokon is saved
-bool Owner::ArmsHimself(const View& view)
+bool Owner::ArmsHimself(const WorldView& view)
 {
     if (!mSaves || mOpen == 0 || !view.IsTrue(HoldsNobody()))
     {
         return false;
     }
     const std::vector<Never::Stopper> stoppers = StoppedBy(view);
-    Offers probe;
+    PossibleActions probe;
     mFind(view, probe);
     s32 best = -1;
     u32 chosen = 0;

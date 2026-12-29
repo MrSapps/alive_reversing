@@ -5,12 +5,12 @@ namespace BotCore {
 
 static const s32 kTimes = 40; // search: dearer than to draw it off for the third time: only where none of the other ways does it
 
-Facts WalkOff::Needs() const
+Facts WalkOff::Preconditions() const
 {
     return {In(Who::Abe(), {PlaceKind::eSligScreen, mBeast.mId})};
 }
 
-Facts WalkOff::Changes() const
+Facts WalkOff::ExpectedResult() const
 {
     Facts changes = {Changed(NumberOfGuid(mBeast.mGuid))};
     changes.insert(changes.end(), mSpends ? 1 : 0, Fact{CanVanish().mKey, 0}); // (told only when it is one: what is so already would be done before it is asked)
@@ -18,7 +18,7 @@ Facts WalkOff::Changes() const
 }
 
 // The way with more of its floor first: the farther off it is let go, the longer it takes to come back
-Lines WalkOff::Do(const View& view) const
+Lines WalkOff::InputToPerform(const WorldView& view) const
 {
     const std::vector<Bot::NavNode>& nodes = view.Map().Nodes();
     const Bot::NavNode& its = nodes[static_cast<std::size_t>(mBeast.mCell)];
@@ -48,7 +48,7 @@ s32 WalkOff::Cost(const Bot::NavGraph&) const
     return kTimes * kRoughCost;
 }
 
-void WalkOff::Find(const View& view, Offers& offers)
+void WalkOff::Find(const WorldView& view, PossibleActions& offers)
 {
     for (const Hunter& beast : view.Hunters())
     {

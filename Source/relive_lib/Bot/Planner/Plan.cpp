@@ -16,7 +16,7 @@ Never::Stopper Never::OfThing(const Bot::NavFeature& thing)
 }
 
 // The plan still does what it is for in that order
-static bool Holds(const View& view, const Facts& goal, const std::vector<Bot::Goap::Action>& actions, const std::vector<s32>& steps)
+static bool Holds(const WorldView& view, const Facts& goal, const std::vector<Bot::Goap::Action>& actions, const std::vector<s32>& steps)
 {
     Bot::Goap::State state = view.Now();
     for (const s32 step : steps)
@@ -26,7 +26,7 @@ static bool Holds(const View& view, const Facts& goal, const std::vector<Bot::Go
         {
             return false;
         }
-        Bot::Goap::Planner::Do(state, action);
+        Bot::Goap::Planner::InputToPerform(state, action);
     }
     return state.HasAll(goal);
 }
@@ -49,7 +49,7 @@ static bool HisWayTo(const Action& action, Place& place)
 
 // He sets out for one lever or lock, and what the plan wants of another later lies on that very way: it is done as he comes by it, where the plan holds that way round too. The search
 // knows no better: a way is a step whatever its length
-static void ByTheWayFirst(const View& view, const Facts& goal, const Offers& offers, const std::vector<Bot::Goap::Action>& actions, std::vector<s32>& steps)
+static void ByTheWayFirst(const WorldView& view, const Facts& goal, const PossibleActions& offers, const std::vector<Bot::Goap::Action>& actions, std::vector<s32>& steps)
 {
     const auto offer = [&](std::size_t i) -> const Action& { return *offers.All()[static_cast<std::size_t>(actions[static_cast<std::size_t>(steps[i])].mTag)]; };
     Place first;
@@ -80,7 +80,7 @@ static void ByTheWayFirst(const View& view, const Facts& goal, const Offers& off
     steps = best;
 }
 
-Bot::Goap::Plan Plan::Make(const View& view, const Facts& goal, const Offers& offers, const std::vector<Never>& nevers) const
+Bot::Goap::Plan Plan::Make(const WorldView& view, const Facts& goal, const PossibleActions& offers, const std::vector<Never>& nevers) const
 {
     std::vector<Bot::Goap::Action> actions = offers.ForSearch(view, nevers, true);
     Bot::Goap::Plan plan = Bot::Goap::Planner::Find(view.Now(), goal, actions);

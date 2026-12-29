@@ -13,7 +13,7 @@ static const s32 kEvery = 8;   // search: every so many of them is tried
 static const s32 kHorizonFrames = 4000; // search: a try longer than this is a no way (a path of thirty screens sneaked from end to end is 3,000)
 
 // A Slig or a Glukkon he holds is the body the line drives: the Ask reads it (Abe's own state is still what the judge watches: Abe unhurt always)
-static void SetDrivenBody(Bot::Ask& ask, const View& view, const Action& action)
+static void SetDrivenBody(Bot::Ask& ask, const WorldView& view, const Action& action)
 {
     if (action.WhoDoes().mKind == Who::Kind::eSlig || action.WhoDoes().mKind == Who::Kind::eGlukkon)
     {
@@ -26,7 +26,7 @@ static void SetDrivenBody(Bot::Ask& ask, const View& view, const Action& action)
 }
 
 // What the ask keeps true in every turn of a try: the action's own, and (not for the next ask of a chain) what the next action of the plan needs
-void Runner::AddKeeps(Bot::Ask& ask, const View& view, const Action& action, bool then)
+void Runner::AddKeeps(Bot::Ask& ask, const WorldView& view, const Action& action, bool then)
 {
     if (!then)
     {
@@ -71,7 +71,7 @@ static void SetOutAsTheBestDid(Bot::Ask& ask, const Never* need)
 
 // The creature that is owed is on another screen than it was, or let out of where it was, or gone. Where what he goes there for is on that very screen it is enough that it eats: he does it meanwhile
 // (whether there is time for that is asked with it); to a place beyond he comes back when it has long eaten
-bool Runner::OwedIsDone(const Never& never, const Never::Stopper& stopper, const View& now) const
+bool Runner::OwedIsDone(const Never& never, const Never::Stopper& stopper, const WorldView& now) const
 {
     const auto eats = std::find_if(now.Hunters().begin(), now.Hunters().end(), [&](const Hunter& hunter) { return hunter.mGuid == stopper.mTlv && now.IsTrue(Eats(hunter.mId)); });
     const bool letOut = std::any_of(stopper.mGates.begin(), stopper.mGates.end(), [&now](const auto& gate) { return now.IsTrue(SwitchIs(gate.first, 1)) != gate.second; });
@@ -87,7 +87,7 @@ bool Runner::OwedIsDone(const Never& never, const Never::Stopper& stopper, const
 std::vector<std::function<bool()>> Runner::OwedBy(const Action& action) const
 {
     std::vector<std::function<bool()>> owed;
-    Facts changes = action.Changes();
+    Facts changes = action.ExpectedResult();
     const Facts later = action.ComesLater();
     changes.erase(std::remove_if(changes.begin(), changes.end(), [&later](const Fact& fact) { return std::find(later.begin(), later.end(), fact) != later.end(); }), changes.end());
     for (const Never& never : mNevers)
@@ -97,7 +97,7 @@ std::vector<std::function<bool()>> Runner::OwedBy(const Action& action) const
             if (stopper.mScreen >= 0 && std::find(changes.begin(), changes.end(), Changed(NumberOfGuid(stopper.mTlv))) != changes.end())
             {
                 owed.push_back([this, never, stopper]() {
-                    const std::unique_ptr<View> now = mAsk.Look();
+                    const std::unique_ptr<WorldView> now = mAsk.Look();
                     return now && (OwedIsDone(never, stopper, *now) || std::any_of(now->Sligs().begin(), now->Sligs().end(), [&stopper](const Sligger& slig) { return slig.mHeld && slig.mGuid == stopper.mTlv; }));
                 });
             }
@@ -107,16 +107,16 @@ std::vector<std::function<bool()>> Runner::OwedBy(const Action& action) const
 }
 
 // What the line of that variant waits for first and is not so yet (none: no fact)
-static Fact FirstWaitOf(const View& view, const Action& action, std::size_t variant)
+static Fact FirstWaitOf(const WorldView& view, const Action& action, std::size_t variant)
 {
-    const Lines lines = action.Do(view);
+    const Lines lines = action.InputToPerform(view);
     const Line line = variant < lines.size() ? lines[variant] : Line();
     const auto wait = std::find_if(line.begin(), line.end(), [&view](const auto& step) { return step.mKind == BotCore::Step::Kind::eUntil && !view.IsTrue(step.mFact); });
     return wait == line.end() ? Fact() : wait->mFact;
 }
 
 // The ask for one variant of an action at one width. For the next ask of a chain (then) nothing of the step under way is touched or logged.
-Bot::Ask Runner::MakeAsk(const View& view, const Action& action, s32 stage, std::size_t variant, bool then)
+Bot::Ask Runner::MakeAsk(const WorldView& view, const Action& action, s32 stage, std::size_t variant, bool then)
 {
     Bot::Ask ask;
     ask.mLine = AskLineOf(view, action, variant);
@@ -153,7 +153,7 @@ Bot::Ask Runner::MakeAsk(const View& view, const Action& action, s32 stage, std:
     // (a way inside the path may not lead over an exit's cells: only the action that leaves it may)
     ask.mMayLeavePath = false;
     const Facts later = action.ComesLater();
-    for (const Fact& fact : action.Changes())
+    for (const Fact& fact : action.ExpectedResult())
     {
         ask.mMayLeavePath = ask.mMayLeavePath || KindOf(fact) == FactKind::eLeft;
         // (who is the next one a chant takes is only what the plan goes on with: a Slig let go on another screen than Abe's leaves none to be seen)
@@ -178,7 +178,7 @@ Bot::Ask Runner::MakeAsk(const View& view, const Action& action, s32 stage, std:
 }
 
 // The map has a way there but for things that lie in it (a mine before a portal, a lift that stands at another stop): they are what the never is about, and what blows them up or brings it ends it
-bool Runner::ThingsBarIt(const Action& action, const View& view, const std::vector<s32>& things)
+bool Runner::ThingsBarIt(const Action& action, const WorldView& view, const std::vector<s32>& things)
 {
     for (const s32 at : things)
     {
@@ -200,11 +200,11 @@ bool Runner::ThingsBarIt(const Action& action, const View& view, const std::vect
 
 // He lets go of the Slig and goes himself then, and the map has no way for him but for a thing that is away (a lift the Slig has ridden): it is brought before he lets
 // go, when there may be nobody to bring it any more
-bool Runner::NoWayOnceHeLetsGo(const Action& action, const View& view)
+bool Runner::NoWayOnceHeLetsGo(const Action& action, const WorldView& view)
 {
     const Action* next = action.EndsPossession() && mAt + 1 < mPlan.mSteps.size() ? mOffers.All()[static_cast<std::size_t>(mPlan.mSteps[mAt + 1])].get() : nullptr;
     Place place;
-    if (!next || next->WhoDoes().mKind != Who::Kind::eAbe || !next->Destination(place) || view.CellOf(Who::Abe()) < 0 || !next->Do(view).empty())
+    if (!next || next->WhoDoes().mKind != Who::Kind::eAbe || !next->Destination(place) || view.CellOf(Who::Abe()) < 0 || !next->InputToPerform(view).empty())
     {
         return false;
     }
@@ -212,7 +212,7 @@ bool Runner::NoWayOnceHeLetsGo(const Action& action, const View& view)
 }
 
 // The map has a way there but for the beast he rides, and the path has a bell that brings one: the bell is what the never is about, and who rings it ends it
-bool Runner::ABellBringsIt(const Action& action, const View& view, const std::vector<Cell>& cells)
+bool Runner::ABellBringsIt(const Action& action, const WorldView& view, const std::vector<Cell>& cells)
 {
     if (view.TheBeast().mBells.empty() || !view.WayWantsTheBeast(mAtCell, cells))
     {
@@ -234,7 +234,7 @@ bool Runner::ABellBringsIt(const Action& action, const View& view, const std::ve
 }
 
 // An action with no line from where he stands (no cell of its place has a way): a never nobody named, so nothing is waited for
-void Runner::NoLine(const Action& action, const View& view)
+void Runner::NoLine(const Action& action, const WorldView& view)
 {
     Place place;
     const bool hisWay = action.WhoDoes().mKind == Who::Kind::eAbe && action.Destination(place);

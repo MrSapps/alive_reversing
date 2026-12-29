@@ -16,20 +16,20 @@ public:
     // thing sets its switch by itself, with nobody at another
     SetToWork(const Post& post, bool leads, u32 after, bool alone) : mMud(post.mMud.mId), mThing(post.mThing), mLeads(leads), mAfter(after), mAlone(alone) {}
     Who WhoDoes() const override { return Who::Abe(); }
-    Facts Needs() const override;
-    Facts Changes() const override;
+    Facts Preconditions() const override;
+    Facts ExpectedResult() const override;
     Facts ComesLater() const override { return {NobodyListens()}; } // (it is at its work: but others may listen to him still)
-    Lines Do(const View& view) const override;
+    Lines InputToPerform(const WorldView& view) const override;
     std::size_t GaitsPerWay() const override;
-    Cell EndCell(const View& view, std::size_t variant) const override;
+    Cell EndCell(const WorldView& view, std::size_t variant) const override;
     s32 Cost(const Bot::NavGraph&) const override { return mLeads ? 2 * kRoughCost : kRoughCost; }
     Tried WhatItTries() const override { return mLeads ? Tried::eAll : Tried::eCell; } // (called, it is a matter of the cell: the wheel has to lie between them)
     std::string Text() const override;
 
-    static void Find(const View& view, Offers& offers); // the posts of each set of wheels, and what lies beyond him
+    static void Find(const WorldView& view, PossibleActions& offers); // the posts of each set of wheels, and what lies beyond him
 
 private:
-    std::vector<Cell> CellsPast(const View& view) const;
+    std::vector<Cell> CellsPast(const WorldView& view) const;
     Fact Done() const;
     u32 mMud;
     Lever mThing;

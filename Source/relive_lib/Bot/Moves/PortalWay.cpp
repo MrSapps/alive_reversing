@@ -1,6 +1,6 @@
 #include "PortalWay.hpp"
 #include "../World/GameSide.hpp"
-#include "../World/ViewPlaces.hpp"
+#include "../World/WorldViewPlaces.hpp"
 #include "../../Collisions.hpp"
 #include "../../Grid.hpp"
 #include "../../ObjectInit/BirdPortalInit.hpp"

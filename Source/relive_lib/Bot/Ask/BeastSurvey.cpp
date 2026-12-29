@@ -124,7 +124,7 @@ void BeastSurvey::LogLeg(const Bot::Answer& answer, AskPort& port) const
     port.Log("[core] leg from " + std::to_string(from.mX) + "," + std::to_string(from.mY) + (legs.empty() ? " none" : TextOf(legs.back())) + ":" + end);
 }
 
-Bot::Ask BeastSurvey::AskOf(const View& view, AskPort& port) const
+Bot::Ask BeastSurvey::AskOf(const WorldView& view, AskPort& port) const
 {
     Line line = BeastErrand::TakeIt(mBeast);
     for (const Bot::NavErrand::Leg& leg : InHand())
@@ -156,7 +156,7 @@ Bot::Ask BeastSurvey::AskOf(const View& view, AskPort& port) const
     return ask;
 }
 
-bool BeastSurvey::Step(const View& view, AskPort& port, bool mayBegin)
+bool BeastSurvey::Step(const WorldView& view, AskPort& port, bool mayBegin)
 {
     const Bot::NavInput& map = view.Map().Input();
     if (mTicket != 0)

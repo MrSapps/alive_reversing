@@ -20,7 +20,7 @@ static const s32 kWidthsWithTheWishes = 2; // search: the first two widths are a
 
 // What the ask keeps true in every turn: the action's own, and what the NEXT action of the plan needs that is true now and this one does not change
 // (a Go to the Mudokon must not scare off the birds the rescue after it needs)
-Facts Runner::KeepsOf(const View& view, const Action& action) const
+Facts Runner::KeepsOf(const WorldView& view, const Action& action) const
 {
     Facts keeps = action.Keeps(view);
     for (const Fact& wish : WishesOf(view, action))
@@ -31,13 +31,13 @@ Facts Runner::KeepsOf(const View& view, const Action& action) const
         }
     }
     // (who is wanted alive later: no grenade of his for another takes it along, whatever else gives way)
-    const Facts changes = action.Changes();
+    const Facts changes = action.ExpectedResult();
     std::copy_if(mSpared.begin(), mSpared.end(), std::back_inserter(keeps), [&changes](const Fact& alive) { return std::none_of(changes.begin(), changes.end(), [&alive](const Fact& c) { return c.mKey == alive.mKey; }); });
     return keeps;
 }
 
 // The part of it that is a wish, not a need of the action: what the next action needs. When no way keeps it, it gives way (GiveUpTheWishes).
-Facts Runner::WishesOf(const View& view, const Action& action) const
+Facts Runner::WishesOf(const WorldView& view, const Action& action) const
 {
     Facts keeps;
     // (a Slig that does not know of him stays so: noticed by one is the game's answer, and a way that does not is looked for first)
@@ -58,9 +58,9 @@ Facts Runner::WishesOf(const View& view, const Action& action) const
         return keeps;
     }
     const Action& next = *mOffers.All()[static_cast<std::size_t>(mPlan.mSteps[mAt + 1])];
-    const Facts changes = action.Changes();
+    const Facts changes = action.ExpectedResult();
     Place moves;
-    for (const Fact& need : Observable(next.Needs()))
+    for (const Fact& need : Observable(next.Preconditions()))
     {
         // (where HE is is no wish for an action that moves him, its whole purpose is to leave the place: but for a place that has cells in the one he goes
         // to, which the plan counts him as still in after (Go::Leaves). He stops in a cell of both, or the game says none will do)
@@ -92,14 +92,14 @@ bool Runner::NextVariant(std::size_t from, std::size_t variants)
 }
 
 // No variant is left to ask, or none ever was: the wishes go, else a fault of the action (true: the answer is dealt with)
-bool Runner::NoWayLeft(const Action& action, const View& view, const Bot::Answer& answer)
+bool Runner::NoWayLeft(const Action& action, const WorldView& view, const Bot::Answer& answer)
 {
     if (!action.IsAMatterOfWhen() && AnswerIsFault(answer))
     {
         mBadVariants.insert(mVariant);
         mAsk.Log("[core] " + action.Text() + ": variant " + std::to_string(mVariant) + " drops out: every start ended alike (" + KindsText() + ")");
     }
-    const std::size_t variants = action.Do(view).size();
+    const std::size_t variants = action.InputToPerform(view).size();
     if (variants == 0)
     {
         // (the view of the answer is not the view of the ask: he is in the air or on no cell, so there are no ways: not a fault of the action)
@@ -148,7 +148,7 @@ bool Runner::NoWayLeft(const Action& action, const View& view, const Bot::Answer
 }
 
 // The answer for the action in hand: a no way tries the next way and gait, then the next width, of the action, then is a never that becomes a need of the action
-void Runner::GiveUpLine(const View& view, const Bot::Answer& answer)
+void Runner::GiveUpLine(const WorldView& view, const Bot::Answer& answer)
 {
     const Action& action = *mOffers.All()[static_cast<std::size_t>(mPlan.mSteps[mAt])];
     mOverBudget = mOverBudget || answer.mVerdict == Bot::Verdict::eOverBudget;
@@ -171,7 +171,7 @@ void Runner::GiveUpLine(const View& view, const Bot::Answer& answer)
     {
         return;
     }
-    const std::size_t variants = action.Do(view).size();
+    const std::size_t variants = action.InputToPerform(view).size();
     // A wish is cheap to give up (the plan makes it again): at once where one whole way, all its gaits, is asked at the narrowest width and every try
     // of it broke a keep (the birds' case); else after the widths 0 and 1, all ways and gaits, as below. A Slig that noticed him is not made again by the
     // plan: that wish is given up only when every width of every way has been tried.
@@ -202,7 +202,7 @@ void Runner::GiveUpLine(const View& view, const Bot::Answer& answer)
 }
 
 // He does it standing, and all that ended him there were hunters
-static bool HuntersHaveHimWhereHeStands(const Action& action, const View& view, const std::vector<Never::Stopper>& stoppers)
+static bool HuntersHaveHimWhereHeStands(const Action& action, const WorldView& view, const std::vector<Never::Stopper>& stoppers)
 {
     Place place;
     return action.WhoDoes().mKind == Who::Kind::eAbe && !action.Destination(place) && std::all_of(stoppers.begin(), stoppers.end(), [&view](const Never::Stopper& stopper) {
@@ -217,7 +217,7 @@ static bool GoesToHisRide(const Action& action)
 }
 
 // An action could change what stopped it, and still something else comes first
-bool Runner::BeforeAnotherHelps(const Action& action, const View& view)
+bool Runner::BeforeAnotherHelps(const Action& action, const WorldView& view)
 {
     if (mNoOtherLevel.count(action.Text()) != 0 || !HuntersHaveHimWhereHeStands(action, view, mStoppers) || !BarThisFloor(action, view, -1, true))
     {
@@ -229,7 +229,7 @@ bool Runner::BeforeAnotherHelps(const Action& action, const View& view)
 }
 
 // Every way and gait failed at one width: a wish goes, another way, a stop on it, another cell, the next width, or it is a never
-void Runner::GiveUpWidth(const Action& action, const View& view, const Bot::Answer& answer)
+void Runner::GiveUpWidth(const Action& action, const WorldView& view, const Bot::Answer& answer)
 {
     ++mStage;
     // (he has to be gone from here before what comes: noticed or not)

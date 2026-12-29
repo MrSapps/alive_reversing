@@ -14,7 +14,7 @@
 #include "Bot/Moves/IntoWell.hpp"
 #include "Bot/Run/Runner.hpp"
 #include "Bot/Ask/LinePlayer.hpp"
-#include "Bot/World/View.hpp"
+#include "Bot/World/WorldView.hpp"
 #include "Bot/World/World.hpp"
 #include "GameType.hpp"
 #include <numeric>
@@ -65,7 +65,7 @@ static bool Has(const BotCore::Facts& facts, const BotCore::Fact& fact)
     return std::find(facts.begin(), facts.end(), fact) != facts.end();
 }
 
-static const BotCore::Action* Named(const BotCore::Offers& offers, const std::string& text)
+static const BotCore::Action* Named(const BotCore::PossibleActions& offers, const std::string& text)
 {
     const auto it = std::find_if(offers.All().begin(), offers.All().end(), [&text](const auto& action) { return action->Text() == text; });
     return it == offers.All().end() ? nullptr : it->get();
@@ -77,7 +77,7 @@ TEST(BotCoreVault, ALockIsSlappedFromTheCellBesideItOnEitherSide)
     map.Build(OneFloor());
     World world;
     world.mEntities.push_back(LockAt(map.Nodes()[5].mX, 21, 40, false));
-    const BotCore::View view(world, HeStandsAt(map.Nodes()[4].mX), map);
+    const BotCore::WorldView view(world, HeStandsAt(map.Nodes()[4].mX), map);
     ASSERT_EQ(view.Levers().size(), 1u);
     const BotCore::Lever& lock = view.Levers()[0];
     ASSERT_EQ(lock.mStands.size(), 2u);
@@ -85,23 +85,23 @@ TEST(BotCoreVault, ALockIsSlappedFromTheCellBesideItOnEitherSide)
     EXPECT_FALSE(lock.mStands[0].mFaceLeft);
     EXPECT_EQ(lock.mStands[1].mCell, 6);
     EXPECT_TRUE(lock.mStands[1].mFaceLeft);
-    BotCore::Offers offers;
+    BotCore::PossibleActions offers;
     BotCore::PullLever::Find(view, offers);
     const BotCore::Action* slap = Named(offers, "Slap lock#21");
     ASSERT_TRUE(slap);
     // (the proof is that it is broken: the spirit is on its way then, whether he stays or not)
-    EXPECT_TRUE(Has(slap->Changes(), BotCore::SwitchIs(40, 1)));
-    EXPECT_TRUE(Has(slap->Changes(), BotCore::Dead(21)));
-    EXPECT_FALSE(Has(slap->Changes(), BotCore::CanVanish()));
-    const BotCore::Lines lines = slap->Do(view);
+    EXPECT_TRUE(Has(slap->ExpectedResult(), BotCore::SwitchIs(40, 1)));
+    EXPECT_TRUE(Has(slap->ExpectedResult(), BotCore::Dead(21)));
+    EXPECT_FALSE(Has(slap->ExpectedResult(), BotCore::CanVanish()));
+    const BotCore::Lines lines = slap->InputToPerform(view);
     ASSERT_EQ(lines.size(), 1u);
     EXPECT_EQ(lines[0].back().mKind, BotCore::Step::Kind::eHoldUntil);
     EXPECT_EQ(lines[0].back().mFact, BotCore::Dead(21));
     // (once it is broken it is no lever, and the switch of a spirit under way is as good as on)
     world.mEntities[0].mGone = true;
     world.mSpiritsUnderWay = {40};
-    const BotCore::View after(world, HeStandsAt(map.Nodes()[4].mX), map);
-    BotCore::Offers none;
+    const BotCore::WorldView after(world, HeStandsAt(map.Nodes()[4].mX), map);
+    BotCore::PossibleActions none;
     BotCore::PullLever::Find(after, none);
     EXPECT_TRUE(none.All().empty());
     EXPECT_TRUE(after.IsTrue(BotCore::SwitchIs(40, 1)));
@@ -122,13 +122,13 @@ TEST(BotCoreVault, ADoorOfTwoLocksWantsBothAndNoWheelsAreWorkedForIt)
     door.mInputs[0] = 40;
     door.mInputs[1] = 41;
     world.mEntities.push_back(door);
-    const BotCore::View view(world, HeStandsAt(map.Nodes()[4].mX), map);
-    BotCore::Offers offers;
+    const BotCore::WorldView view(world, HeStandsAt(map.Nodes()[4].mX), map);
+    BotCore::PossibleActions offers;
     BotCore::AllOn::Find(view, offers);
     ASSERT_EQ(offers.All().size(), 1u);
-    EXPECT_EQ(offers.All()[0]->Needs(), (BotCore::Facts{BotCore::SwitchIs(40, 1), BotCore::SwitchIs(41, 1)}));
-    EXPECT_TRUE(Has(offers.All()[0]->Changes(), BotCore::SwitchIs(World::DoorSwitch(23), 1)));
-    EXPECT_TRUE(Has(offers.All()[0]->Changes(), BotCore::Changed(BotCore::NumberOfGuid(door.mGuid))));
+    EXPECT_EQ(offers.All()[0]->Preconditions(), (BotCore::Facts{BotCore::SwitchIs(40, 1), BotCore::SwitchIs(41, 1)}));
+    EXPECT_TRUE(Has(offers.All()[0]->ExpectedResult(), BotCore::SwitchIs(World::DoorSwitch(23), 1)));
+    EXPECT_TRUE(Has(offers.All()[0]->ExpectedResult(), BotCore::Changed(BotCore::NumberOfGuid(door.mGuid))));
 }
 
 TEST(BotCoreVault, WheelsThatStopWhenLetGoAreNotTurnedOneAfterTheOther)
@@ -151,13 +151,13 @@ TEST(BotCoreVault, WheelsThatStopWhenLetGoAreNotTurnedOneAfterTheOther)
     syncer.mInputs[0] = 40;
     syncer.mInputs[1] = 41;
     world.mEntities.push_back(syncer);
-    BotCore::Offers held;
-    BotCore::AllOn::Find(BotCore::View(world, HeStandsAt(map.Nodes()[4].mX), map), held);
+    BotCore::PossibleActions held;
+    BotCore::AllOn::Find(BotCore::WorldView(world, HeStandsAt(map.Nodes()[4].mX), map), held);
     EXPECT_TRUE(held.All().empty());
     world.mEntities[0].mHoldOnly = false;
     world.mEntities[1].mHoldOnly = false;
-    BotCore::Offers latched;
-    BotCore::AllOn::Find(BotCore::View(world, HeStandsAt(map.Nodes()[4].mX), map), latched);
+    BotCore::PossibleActions latched;
+    BotCore::AllOn::Find(BotCore::WorldView(world, HeStandsAt(map.Nodes()[4].mX), map), latched);
     EXPECT_EQ(latched.All().size(), 1u);
 }
 
@@ -171,22 +171,22 @@ TEST(BotCoreVault, TheLockThatHidesHimGivesThePowerAgainAndTheChantChangesWhatSt
     fleech.mKind = EntityKind::eFleech;
     world.mEntities.push_back(fleech);
     world.mEntities[0].mGone = true; // (slapped already)
-    const BotCore::View view(world, HeStandsAt(map.Nodes()[4].mX), map);
-    BotCore::Offers offers;
+    const BotCore::WorldView view(world, HeStandsAt(map.Nodes()[4].mX), map);
+    BotCore::PossibleActions offers;
     BotCore::PullLever::Find(view, offers);
     BotCore::Vanish::Find(view, offers);
     ASSERT_EQ(offers.All().size(), 2u);
-    EXPECT_EQ(offers.All()[0]->Changes(), BotCore::Facts{BotCore::CanVanish()});
+    EXPECT_EQ(offers.All()[0]->ExpectedResult(), BotCore::Facts{BotCore::CanVanish()});
     EXPECT_GT(view.CellsOf({BotCore::PlaceKind::eLeverStand, 21}).size(), 2u); // (anywhere on its screen)
-    EXPECT_EQ(offers.All()[1]->Needs(), BotCore::Facts{BotCore::CanVanish()});
-    EXPECT_TRUE(Has(offers.All()[1]->Changes(), BotCore::Changed(BotCore::NumberOfGuid(fleech.mGuid))));
+    EXPECT_EQ(offers.All()[1]->Preconditions(), BotCore::Facts{BotCore::CanVanish()});
+    EXPECT_TRUE(Has(offers.All()[1]->ExpectedResult(), BotCore::Changed(BotCore::NumberOfGuid(fleech.mGuid))));
     // (he has it: nothing more to fetch; and while he is unseen there is nothing to chant for)
     world.mInvisCharge = true;
-    BotCore::Offers has;
-    BotCore::PullLever::Find(BotCore::View(world, HeStandsAt(map.Nodes()[4].mX), map), has);
+    BotCore::PossibleActions has;
+    BotCore::PullLever::Find(BotCore::WorldView(world, HeStandsAt(map.Nodes()[4].mX), map), has);
     EXPECT_TRUE(has.All().empty());
     world.mInvisible = true;
-    BotCore::Vanish::Find(BotCore::View(world, HeStandsAt(map.Nodes()[4].mX), map), has);
+    BotCore::Vanish::Find(BotCore::WorldView(world, HeStandsAt(map.Nodes()[4].mX), map), has);
     EXPECT_TRUE(has.All().empty());
 }
 
@@ -311,7 +311,7 @@ TEST(BotCoreVault, ATeleporterWithAPlateInItIsAPartOfTheWay)
         in.mLines.push_back(Line(345, 20, 380, 20, 3)); // (a low ceiling right behind where it puts him)
         NavGraph map;
         map.Build(in);
-        const BotCore::View view(World(), HeStandsAt(300), map);
+        const BotCore::WorldView view(World(), HeStandsAt(300), map);
         ASSERT_FALSE(map.Edges().empty());
         const auto teleport = std::find_if(map.Edges().begin(), map.Edges().end(), [](const NavEdge& e) { return e.mKind == EdgeKind::eTeleport; });
         ASSERT_NE(teleport, map.Edges().end());
@@ -406,7 +406,7 @@ TEST(BotCoreVault, HeRunsOutWithoutAStopWhereSomebodyHunts)
             NavGraph map;
             map.Build(in);
             ASSERT_FALSE(map.Exits().empty());
-            BotCore::View view(World(), HeStandsAt(300), map);
+            BotCore::WorldView view(World(), HeStandsAt(300), map);
             BotCore::Hunter scrab;
             scrab.mId = 1010;
             scrab.mCell = map.NodeAt(400, 260, false);
@@ -414,18 +414,18 @@ TEST(BotCoreVault, HeRunsOutWithoutAStopWhereSomebodyHunts)
             {
                 view.Add(scrab);
             }
-            BotCore::Offers offers;
+            BotCore::PossibleActions offers;
             BotCore::RunOut::Find(view, offers);
             ASSERT_EQ(offers.All().empty(), !hunted || kind != FeatureKind::ePathExit);
             for (const auto& offer : offers.All())
             {
-                EXPECT_TRUE(offer->Needs().empty());
-                const BotCore::Lines lines = offer->Do(view);
+                EXPECT_TRUE(offer->Preconditions().empty());
+                const BotCore::Lines lines = offer->InputToPerform(view);
                 ASSERT_EQ(lines.size(), 1u);
                 EXPECT_TRUE(std::none_of(lines[0].begin(), lines[0].end(), [](const BotCore::Step& step) { return step.mKind == BotCore::Step::Kind::eMoveTo; }));
                 EXPECT_EQ(lines[0].back().mKind, BotCore::Step::Kind::eHoldUntil);
                 EXPECT_EQ(lines[0].back().mBits, static_cast<u32>(Btn::eRun | Btn::eRight));
-                EXPECT_EQ(BotCore::Facts{lines[0].back().mFact}, offer->Changes());
+                EXPECT_EQ(BotCore::Facts{lines[0].back().mFact}, offer->ExpectedResult());
             }
         }
     }
@@ -472,7 +472,7 @@ TEST(BotCoreVault, AJumpThroughASlamDoorWaitsForItToOpen)
         }
         EXPECT_GT(jumps, 0);
         // (and where no start of the jump gets there it is the door that is named, not nobody. Not in a plan from afar: he set out for its lever before all else)
-        BotCore::View view(map);
+        BotCore::WorldView view(map);
         view.SetTrue(BotCore::SwitchIs(229, 0));
         const std::vector<BotCore::Cell> there = {map.NodeAt(3987, 1420, false)};
         ASSERT_GE(there[0], 0);
@@ -495,11 +495,11 @@ TEST(BotCoreVault, HeGoesAPartOfTheWayAndTheRestUnseen)
     world.mEntities.push_back(LockAt(map.Nodes()[map.Nodes().size() - 3].mX, 21, 40, false));
     world.mEntities[0].mY1 = 320;
     world.mEntities[0].mY2 = 340;
-    const BotCore::View view(world, HeStandsAt(map.Nodes()[1].mX), map);
-    BotCore::Offers offers;
+    const BotCore::WorldView view(world, HeStandsAt(map.Nodes()[1].mX), map);
+    BotCore::PossibleActions offers;
     BotCore::GoUnseen::Find(view, offers);
     ASSERT_EQ(offers.All().size(), 1u);
-    const BotCore::Lines lines = offers.All()[0]->Do(view);
+    const BotCore::Lines lines = offers.All()[0]->InputToPerform(view);
     ASSERT_FALSE(lines.empty());
     for (const BotCore::Line& line : lines)
     {
@@ -512,14 +512,14 @@ TEST(BotCoreVault, HeGoesAPartOfTheWayAndTheRestUnseen)
     std::vector<s32> all(map.Edges().size());
     std::iota(all.begin(), all.end(), 0);
     view.SetDearEdges(all);
-    BotCore::Offers after;
+    BotCore::PossibleActions after;
     BotCore::GoUnseen::Find(view, after);
     EXPECT_EQ(after.All().size(), 1u);
     EXPECT_EQ(view.DearEdges(), all);
     // (with no power there is nothing to be unseen by)
     world.mInvisCharge = false;
-    BotCore::Offers none;
-    BotCore::GoUnseen::Find(BotCore::View(world, HeStandsAt(map.Nodes()[1].mX), map), none);
+    BotCore::PossibleActions none;
+    BotCore::GoUnseen::Find(BotCore::WorldView(world, HeStandsAt(map.Nodes()[1].mX), map), none);
     EXPECT_TRUE(none.All().empty());
 }
 
@@ -541,17 +541,17 @@ TEST(BotCoreVault, HeLeapsOverWhoRunsAtHimOnHisFloor)
     world.mEntities.push_back(LockAt(LastXOf(map, 340) - NavGraph::GridStep(false), 21, 40, false));
     world.mEntities[0].mY1 = 320;
     world.mEntities[0].mY2 = 340;
-    BotCore::View view(world, HeStandsAt(map.Nodes()[1].mX), map);
-    BotCore::Offers none;
+    BotCore::WorldView view(world, HeStandsAt(map.Nodes()[1].mX), map);
+    BotCore::PossibleActions none;
     BotCore::LeapOver::Find(view, none);
     EXPECT_TRUE(none.All().empty());
     const std::vector<BotCore::Cell> stands = view.CellsOf({BotCore::PlaceKind::eLeverStand, 21});
     ASSERT_FALSE(stands.empty());
     view.Add(BotCore::Hunter{9, {}, stands[0], false});
-    BotCore::Offers offers;
+    BotCore::PossibleActions offers;
     BotCore::LeapOver::Find(view, offers);
     ASSERT_EQ(offers.All().size(), 1u);
-    const BotCore::Lines lines = offers.All()[0]->Do(view);
+    const BotCore::Lines lines = offers.All()[0]->InputToPerform(view);
     ASSERT_FALSE(lines.empty());
     std::set<s32> distances;
     for (const BotCore::Line& line : lines)
@@ -582,8 +582,8 @@ TEST(BotCoreVault, OfTwoLocksOnOneWayTheOneHeComesByIsFirst)
         const std::size_t last = map.Nodes().size() - 3;
         world.mEntities.push_back(LockAt(map.Nodes()[farFirst ? last : last / 2].mX, 21, 40, false));
         world.mEntities.push_back(LockAt(map.Nodes()[farFirst ? last / 2 : last].mX, 22, 41, false));
-        const BotCore::View view(world, HeStandsAt(map.Nodes()[1].mX), map);
-        BotCore::Offers offers;
+        const BotCore::WorldView view(world, HeStandsAt(map.Nodes()[1].mX), map);
+        BotCore::PossibleActions offers;
         BotCore::Go::Find(view, offers);
         BotCore::PullLever::Find(view, offers);
         const BotCore::Facts goal = {BotCore::SwitchIs(40, 1), BotCore::SwitchIs(41, 1)};
@@ -634,9 +634,9 @@ TEST(BotCoreVault, AGateThatIsGoneIsOpenWhateverItsSwitchSays)
     const BotCore::Cell to = map.NodeAt(565, 260, false);
     ASSERT_GE(from, 0);
     ASSERT_GE(to, 0);
-    EXPECT_TRUE(BotCore::View(world, HeStandsAt(300), map).WayEdges(from, to).empty());
+    EXPECT_TRUE(BotCore::WorldView(world, HeStandsAt(300), map).WayEdges(from, to).empty());
     world.mGatesGone = {gate.mGuid};
-    EXPECT_FALSE(BotCore::View(world, HeStandsAt(300), map).WayEdges(from, to).empty());
+    EXPECT_FALSE(BotCore::WorldView(world, HeStandsAt(300), map).WayEdges(from, to).empty());
 }
 
 // The gate on his way is shut, a plate of his screen opens it and somebody hunts here: over the plate and on to the lock in one run, with no stop on the plate. Where he stands on it
@@ -663,17 +663,17 @@ TEST(BotCoreVault, HeRunsOverThePlateThatOpensHisWay)
     plate.mStands.push_back({on, false});
     for (const bool onIt : {false, true})
     {
-        BotCore::View view(world, HeStandsAt(onIt ? map.Nodes()[static_cast<std::size_t>(on)].mX : map.Nodes()[1].mX), map);
+        BotCore::WorldView view(world, HeStandsAt(onIt ? map.Nodes()[static_cast<std::size_t>(on)].mX : map.Nodes()[1].mX), map);
         view.AddStep(plate);
-        BotCore::Offers nobody;
+        BotCore::PossibleActions nobody;
         BotCore::OverThePlate::Find(view, nobody);
         EXPECT_TRUE(nobody.All().empty());
         view.Add(BotCore::Hunter{9, {}, map.Nodes().empty() ? -1 : 0, false});
-        BotCore::Offers offers;
+        BotCore::PossibleActions offers;
         BotCore::OverThePlate::Find(view, offers);
         ASSERT_EQ(offers.All().size(), 1u);
-        EXPECT_TRUE(Has(offers.All()[0]->Changes(), BotCore::SwitchIs(60, 1)));
-        const BotCore::Lines lines = offers.All()[0]->Do(view);
+        EXPECT_TRUE(Has(offers.All()[0]->ExpectedResult(), BotCore::SwitchIs(60, 1)));
+        const BotCore::Lines lines = offers.All()[0]->InputToPerform(view);
         ASSERT_FALSE(lines.empty());
         ASSERT_EQ(lines[0].size(), onIt ? 2u : 1u);
         EXPECT_EQ(lines[0].back().mCell, offers.All()[0]->EndCell(view, 0));
@@ -683,7 +683,7 @@ TEST(BotCoreVault, HeRunsOverThePlateThatOpensHisWay)
             EXPECT_LT(map.Nodes()[static_cast<std::size_t>(lines[0][0].mCell)].mX, map.Nodes()[static_cast<std::size_t>(on)].mX);
         }
         view.SetTrue(BotCore::SwitchIs(60, 1));
-        BotCore::Offers open;
+        BotCore::PossibleActions open;
         BotCore::OverThePlate::Find(view, open);
         EXPECT_TRUE(open.All().empty());
     }
@@ -701,17 +701,17 @@ TEST(BotCoreVault, ThePlanForAPowerHeHasNotYetChantsOnTheWay)
     world.mEntities.push_back(LockAt(map.Nodes()[map.Nodes().size() - 3].mX, 22, 41, false));
     world.mEntities[1].mY1 = 320;
     world.mEntities[1].mY2 = 340;
-    const BotCore::View view(world, HeStandsAt(map.Nodes()[1].mX), map);
-    BotCore::Offers offers;
+    const BotCore::WorldView view(world, HeStandsAt(map.Nodes()[1].mX), map);
+    BotCore::PossibleActions offers;
     BotCore::GoUnseen::Find(view, offers);
     BotCore::Vanish::Find(view, offers);
     BotCore::PullLever::Find(view, offers);
     const BotCore::Action* onTheWay = Named(offers, "Be unseen on the way to place 2#22");
     ASSERT_NE(onTheWay, nullptr);
-    EXPECT_EQ(onTheWay->Needs(), BotCore::Facts{BotCore::CanVanish()});
+    EXPECT_EQ(onTheWay->Preconditions(), BotCore::Facts{BotCore::CanVanish()});
     const BotCore::Action* slap = Named(offers, "Slap lock#21");
     ASSERT_NE(slap, nullptr);
-    EXPECT_TRUE(Has(slap->Changes(), BotCore::CanVanish()));
+    EXPECT_TRUE(Has(slap->ExpectedResult(), BotCore::CanVanish()));
 }
 
 // Fleeches behind a shut gate: the lever that opens it lets them out, and so they are where he wants to be no more
@@ -731,18 +731,18 @@ TEST(BotCoreVault, ALeverThatOpensAGateLetsOutTheFleechesBehindIt)
     Entity fleech = LockAt(500, 22, 0, false);
     fleech.mKind = EntityKind::eFleech;
     world.mEntities = {lever, fleech};
-    const BotCore::View shut(world, HeStandsAt(map.Nodes()[1].mX), map);
+    const BotCore::WorldView shut(world, HeStandsAt(map.Nodes()[1].mX), map);
     ASSERT_EQ(shut.Levers().size(), 1u);
-    const auto letsOut = [&fleech](const BotCore::View& view) { const auto& hangs = view.Levers()[0].mLetsOut; return std::find(hangs.begin(), hangs.end(), BotCore::NumberOfGuid(fleech.mGuid)) != hangs.end(); };
+    const auto letsOut = [&fleech](const BotCore::WorldView& view) { const auto& hangs = view.Levers()[0].mLetsOut; return std::find(hangs.begin(), hangs.end(), BotCore::NumberOfGuid(fleech.mGuid)) != hangs.end(); };
     EXPECT_TRUE(letsOut(shut));
-    BotCore::Offers offers;
+    BotCore::PossibleActions offers;
     BotCore::PullLever::Find(shut, offers);
     ASSERT_FALSE(offers.All().empty());
     const BotCore::Fact out = BotCore::Changed(BotCore::NumberOfGuid(fleech.mGuid));
-    EXPECT_TRUE(Has(offers.All()[0]->Changes(), out));
+    EXPECT_TRUE(Has(offers.All()[0]->ExpectedResult(), out));
     EXPECT_TRUE(Has(offers.All()[0]->ComesLater(), out)); // (not as the lever is down)
     world.mSwitches[121] = 1;
-    EXPECT_FALSE(letsOut(BotCore::View(world, HeStandsAt(map.Nodes()[1].mX), map))); // (it stands open)
+    EXPECT_FALSE(letsOut(BotCore::WorldView(world, HeStandsAt(map.Nodes()[1].mX), map))); // (it stands open)
 }
 
 // A gate that stands open on a Scrab's floor (Mudanchee's vault, path 4): the lever on its switch shuts it, and the Scrab is on one side of it from then on. That is a change of it as
@@ -766,24 +766,24 @@ TEST(BotCoreVault, ALeverThatShutsAGateOnAScrabsFloorChangesTheScrab)
     world.mEntities = {lever, scrab};
     const AbeState he = HeStandsAt(map.Nodes()[1].mX);
     const auto lists = [&](const World& now) {
-        const BotCore::View view(now, he, map);
+        const BotCore::WorldView view(now, he, map);
         return std::make_pair(view.Levers()[0].mShutsIn.size(), view.Levers()[0].mLetsOut.size());
     };
     EXPECT_EQ(lists(world), std::make_pair(std::size_t(1), std::size_t(0)));
-    const BotCore::View open(world, he, map);
+    const BotCore::WorldView open(world, he, map);
     using Gates = std::vector<std::pair<s32, bool>>;
     EXPECT_EQ(open.GatesOfHunter(BotCore::NumberOfGuid(scrab.mGuid)), (Gates{{162, false}}));
-    BotCore::Offers offers;
+    BotCore::PossibleActions offers;
     BotCore::PullLever::Find(open, offers);
     ASSERT_FALSE(offers.All().empty());
     const BotCore::Fact changed = BotCore::Changed(BotCore::NumberOfGuid(scrab.mGuid));
-    EXPECT_TRUE(Has(offers.All()[0]->Changes(), changed));
+    EXPECT_TRUE(Has(offers.All()[0]->ExpectedResult(), changed));
     EXPECT_FALSE(Has(offers.All()[0]->ComesLater(), changed));
     // (owed it is not that it goes to another screen but that the gate's switch is turned)
     World shut = world;
     shut.mSwitches[162] = 1;
     EXPECT_EQ(lists(shut), std::make_pair(std::size_t(0), std::size_t(1)));
-    EXPECT_EQ(BotCore::View(shut, he, map).GatesOfHunter(BotCore::NumberOfGuid(scrab.mGuid)), (Gates{{162, true}})); // (the same gate, open or shut)
+    EXPECT_EQ(BotCore::WorldView(shut, he, map).GatesOfHunter(BotCore::NumberOfGuid(scrab.mGuid)), (Gates{{162, true}})); // (the same gate, open or shut)
     World above = world;
     above.mEntities[1].mY2 -= 100;
     EXPECT_EQ(lists(above), std::make_pair(std::size_t(0), std::size_t(0)));
@@ -964,13 +964,13 @@ TEST(BotCoreVault, ToBeUnseenOwesNoCreatureAMove)
     Entity fleech = LockAt(560, 7, 0, false);
     fleech.mKind = EntityKind::eFleech;
     world.mEntities = {LockAt(300, 9, 90, true), fleech};
-    const BotCore::View view(world, HeStandsAt(map.Nodes()[6].mX), map);
-    BotCore::Offers offers;
+    const BotCore::WorldView view(world, HeStandsAt(map.Nodes()[6].mX), map);
+    BotCore::PossibleActions offers;
     BotCore::Vanish::Find(view, offers);
     ASSERT_FALSE(offers.All().empty());
     const auto unseen = std::find_if(offers.All().begin(), offers.All().end(), [](const auto& offer) { return offer->Text() == "Be unseen"; });
     ASSERT_NE(unseen, offers.All().end());
-    const BotCore::Facts changes = (*unseen)->Changes();
+    const BotCore::Facts changes = (*unseen)->ExpectedResult();
     const BotCore::Facts later = (*unseen)->ComesLater();
     EXPECT_TRUE(Has(changes, BotCore::Changed(BotCore::NumberOfGuid(fleech.mGuid)))); // (the planner may count on it still)
     EXPECT_TRUE(Has(later, BotCore::Changed(BotCore::NumberOfGuid(fleech.mGuid))));
@@ -996,10 +996,10 @@ TEST(BotCoreVault, WithAHunterAboutHeWaitsForTheDoorOnAnotherFloor)
     works.mInputs = {213, 214};
     const BotCore::AllOn allOn(works, -1);
     const AbeState he = HeStandsAt(map.Nodes()[6].mX);
-    EXPECT_EQ(allOn.Do(BotCore::View(world, he, map)).size(), 1u);
+    EXPECT_EQ(allOn.InputToPerform(BotCore::WorldView(world, he, map)).size(), 1u);
     world.mEntities = {scrab};
-    const BotCore::View view(world, he, map);
-    const BotCore::Lines lines = allOn.Do(view);
+    const BotCore::WorldView view(world, he, map);
+    const BotCore::Lines lines = allOn.InputToPerform(view);
     ASSERT_EQ(lines.size(), 2u);
     EXPECT_EQ(lines[1].back().mFact, BotCore::SwitchIs(605003, 1));
     EXPECT_GT(lines[1].size(), 1u);
@@ -1028,18 +1028,18 @@ TEST(BotCoreVault, WithAScrabOnItsFloorTheLockMayBeSlappedAndLeft)
         {
             world.mEntities.pop_back();
         }
-        const BotCore::View view(world, HeStandsAt(map.Nodes()[6].mX), map);
-        BotCore::Offers offers;
+        const BotCore::WorldView view(world, HeStandsAt(map.Nodes()[6].mX), map);
+        BotCore::PossibleActions offers;
         BotCore::PullLever::Find(view, offers);
         // (each has one line: with two the runner could not play it on with the way there)
         ASSERT_EQ(offers.All().size(), about ? 2u : 1u);
         const auto ends = [&](std::size_t at) { return map.Nodes()[static_cast<std::size_t>(offers.All()[at]->EndCell(view, 0))].mY; };
-        ASSERT_EQ(offers.All()[0]->Do(view).size(), 1u);
+        ASSERT_EQ(offers.All()[0]->InputToPerform(view).size(), 1u);
         EXPECT_EQ(ends(0), 260);
         if (about)
         {
-            ASSERT_EQ(offers.All()[1]->Do(view).size(), 1u);
-            EXPECT_GT(offers.All()[1]->Do(view)[0].size(), offers.All()[0]->Do(view)[0].size());
+            ASSERT_EQ(offers.All()[1]->InputToPerform(view).size(), 1u);
+            EXPECT_GT(offers.All()[1]->InputToPerform(view)[0].size(), offers.All()[0]->InputToPerform(view)[0].size());
             EXPECT_GT(offers.All()[1]->Cost(map), offers.All()[0]->Cost(map));
             EXPECT_NE(offers.All()[1]->Text(), offers.All()[0]->Text());
             EXPECT_EQ(ends(1), 160);
