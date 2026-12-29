@@ -17,7 +17,7 @@ static const char* const kExoddus[] = {
 
 static const std::string kPathWord = "path ";
 
-static const std::string kKinds = "horudtnwseg"; // (as MadeMove::Kind)
+static const std::string kKinds = "horudtnwsegclx"; // (as MadeMove::Kind)
 
 static bool KindOf(char word, MadeMove::Kind& kind)
 {
@@ -28,11 +28,13 @@ static bool KindOf(char word, MadeMove::Kind& kind)
 
 static bool EndOf(char word, MadeMove::End& end)
 {
-    end = word == 's' ? MadeMove::End::eStands : word == 'p' ? MadeMove::End::ePullsUp : word == 'd' ? MadeMove::End::eDies : MadeMove::End::eNotSeen;
-    return word == 's' || word == 'p' || word == 'd' || word == 'u';
+    static const std::string kEnds = "spduon"; // (as MadeMove::End)
+    const std::size_t at = kEnds.find(word);
+    end = static_cast<MadeMove::End>(at);
+    return at != std::string::npos;
 }
 
-// <kind><l|r><f|b> <y> <take-off, from where he stands> <s|p|d|u> [<x> <y>, from where he stands, <f|b> <turns> [<x> <y> where he came down]] : <x>[*<cells one after the other>]...
+// <kind><l|r><f|b> <y> <take-off, from where he stands> <s|p|d|u|o|n> [<x> <y>, from where he stands, <f|b> <turns> [<x> <y> where he came down]] : <x>[*<cells one after the other>]...
 static bool ReadLine(const std::string& line, std::vector<MadeMove>& moves)
 {
     std::istringstream words(line);

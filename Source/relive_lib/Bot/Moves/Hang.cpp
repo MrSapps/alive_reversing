@@ -45,7 +45,8 @@ static const s32 kLetGoDrop = 30; // search: the floor he lands on is at least t
 
 bool Hang::LetsGo(const Bot::NavGraph& map, const Bot::NavEdge& edge)
 {
-    return edge.mKind == Bot::EdgeKind::eHop && edge.mHung && edge.mFeature < 0 && map.Nodes()[static_cast<std::size_t>(edge.mTo)].mY > map.Nodes()[static_cast<std::size_t>(edge.mFrom)].mY + kLetGoDrop;
+    const bool reckoned = edge.mHung && edge.mFeature < 0 && map.Nodes()[static_cast<std::size_t>(edge.mTo)].mY > map.Nodes()[static_cast<std::size_t>(edge.mFrom)].mY + kLetGoDrop;
+    return edge.mKind == Bot::EdgeKind::eHop && (edge.mLetsGo || reckoned);
 }
 
 std::vector<Bot::LineStep> Hang::LetGoSteps(const Bot::NavEdge& edge, const LiveFact& live)

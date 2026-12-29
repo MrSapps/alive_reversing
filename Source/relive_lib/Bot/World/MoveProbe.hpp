@@ -33,6 +33,9 @@ public:
         eSneak,
         eWell,   // into the well he stands at, with its switch off
         eWellOn, // and with it on
+        eRollOff,  // rolled off the end of a floor, as a line does it (Moves/WayLine.cpp): from a stand in the end cell (down, then the way), or from where a roll has left him crouched: in the cell before it (mTakeOff: the end cell), or under a low ceiling
+        eHopLetGo, // a hop that left his hands on a ledge, made again with down held once he hangs: he lets go (Hang::LetGoSteps)
+        eRunOff,   // off the end of a floor at a run, the keys held until he is off it (Moves/Line.cpp RunThrough); mTakeOff: the end cell
     };
     struct Move final
     {
@@ -67,14 +70,25 @@ private:
     void TurnTheWell(const Move& move);
     static void NothingIsMade(BaseMap& map);
     void EmptyThePath(BaseMap& map) const;
-    bool PutHimThere(BaseMap& map, const NavNode& node) const;
+    bool PutHimThere(BaseMap& map, const NavNode& node, bool crouched) const;
+    bool IsPutCrouched(const Move& move) const;
     std::vector<LineStep> LineOf(const Move& move) const;
     void Note(const Move& move, const char* how, s32 x, s32 y, bool half);
     void Next(bool whole);
     void Stands(const AbeState& abe);
     void Hangs(const AbeState& abe, u32& bits);
     bool IsShown(BinaryPath& path, const BinaryPath::CamEntry* camera) const; // the path has a screen there, and the data a picture of it
-    bool GoesOut(BaseMap& map, const AbeState& abe) const;
+    enum class Gone : u8
+    {
+        eNo,
+        eLeaves,        // he is in another path, or through a door
+        eOffTheScreens, // he is where the path has no screen: nothing of it is there
+    };
+    Gone GoesOut(BaseMap& map, const AbeState& abe) const;
+    void AddRollsOff(std::vector<Move>& moves, s32 cell, bool left) const;
+    bool RollsOff(const AbeState& abe, u32& bits);
+    static bool GoesOffByItsOwnKeys(Kind kind) { return kind == Kind::eRollOff || kind == Kind::eRunOff; }
+    void Ends(const AbeState& abe);
     void Watch(BaseMap& map, const AbeState& abe);
 
     const std::unique_ptr<NavGraph> mOwned;
@@ -91,6 +105,8 @@ private:
     s32 mTurnedSwitch = 0; // the switch of the well he goes into (0: none was turned for this move), and what it was before
     s32 mSwitchWas = 0;
     bool mHung = false;
+    bool mIsDown = false;   // of a roll off from a stand: he is crouched, the way is held from now on
+    bool mRefused = false;  // down did not crouch him there, or the roll, or the run, did not take him off the floor
     bool mLoading = false;
     bool mInTheAir = false;
     s32 mLandX = 0; // where he came down last in this move, if he was in the air

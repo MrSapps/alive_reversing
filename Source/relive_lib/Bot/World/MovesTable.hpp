@@ -23,6 +23,9 @@ struct MadeMove final
         eSneak,
         eWell,   // into the well he stands at, with its switch off
         eWellOn, // and with it on
+        eRollOff,  // crouched and rolled off the end of the floor, from a crouch in its end cell (mTakeOff) or rolled in from the cell before it
+        eHopLetGo, // a hop that left his hands on a ledge, with down held once he hangs: he lets go
+        eRunOff,   // off the end of the floor (mTakeOff: its end cell) at a run
     };
     enum class End : u8
     {
@@ -30,6 +33,8 @@ struct MadeMove final
         ePullsUp, // his hands caught a ledge: he stands there once he has pulled himself up
         eDies,
         eNotSeen, // the probe saw no end of it: he could not stand there, left the path or never came to rest
+        eOffTheScreens, // he went where the path has no screen: no way
+        eNotBegun, // the game does not let it begin: no screen where the cell is, down does not crouch him there, the roll does not take him off the floor
     };
     Kind mKind = Kind::eHop;
     End mEnd = End::eStands;
@@ -45,7 +50,9 @@ struct MadeMove final
     s32 mTakeOff = 0; // of a running jump: where he takes off
     s32 mTurns = 0;   // from where he stands, facing that side, until he stands again
 
-    bool Crosses() const { return mKind == Kind::eHop || mKind == Kind::eStepOff || mKind == Kind::eRunJump; } // (from floor to floor, or over what lies on one)
+    bool Crosses() const { return mKind == Kind::eHop || mKind == Kind::eStepOff || mKind == Kind::eRunJump || mKind == Kind::eRollOff || mKind == Kind::eHopLetGo || mKind == Kind::eRunOff; } // (from floor to floor, or over what lies on one)
+    bool IsSaid() const { return mEnd != End::eNotSeen; } // the game gave an answer, a way or none
+    s32 StartX() const { return mKind == Kind::eRollOff || mKind == Kind::eRunOff ? mTakeOff : mX; } // the cell the map's edge of it begins in
     bool Lands() const { return mEnd == End::eStands || mEnd == End::ePullsUp; }
 };
 
