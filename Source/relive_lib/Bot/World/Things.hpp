@@ -115,6 +115,7 @@ struct Hunter final
     bool mOrbWatches = false; // an orb of the screen it stands on is still there: no chant of his takes it from there
     bool mComesOver = false; // it goes over a floor's end after him, and down (Exoddus' Scrabs and Fleeches)
     bool mAsleep = false;   // a Slog that sleeps: to go to it is to wake it, so it is not drawn off
+    s32 mComesDownBy = 0;   // it hangs in its web over the floor of mCell: this switch brings it down by itself (0: it is on a floor, or nothing he turns brings it)
 };
 // A mine that lies on a floor and has not gone off: whoever comes into its cell sets it off
 struct FloorMine final

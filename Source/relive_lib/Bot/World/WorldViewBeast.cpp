@@ -1,4 +1,5 @@
 #include "WorldView.hpp"
+#include "WorldViewPlaces.hpp"
 #include "../Moves/Ride.hpp"
 #include "GameView.hpp"
 #include "World.hpp"
@@ -124,6 +125,38 @@ void WorldView::NoteBeast(const Bot::World& world, const Bot::AbeState& abe)
     }
 }
 
+// The cell of the first floor under a place in the air (-1: none)
+static Cell FloorUnder(const Bot::NavGraph& map, s32 x, s32 y, bool half)
+{
+    const std::vector<Bot::NavNode>& nodes = map.Nodes();
+    Cell best = -1;
+    for (std::size_t i = 0; i < nodes.size(); i++)
+    {
+        const Bot::NavNode& n = nodes[i];
+        const bool under = !n.mRide && n.mHalf == half && n.mY > y && std::abs(n.mX - x) * 2 <= Bot::NavGraph::GridStep(half);
+        best = under && (best < 0 || n.mY < nodes[static_cast<std::size_t>(best)].mY) ? static_cast<Cell>(i) : best;
+    }
+    return best;
+}
+
+// One he can take hangs in its web until the web's switch is on, then comes down by itself on to the first floor under it, however far (Paramite::Brain_3_SurpriseWeb)
+void NoteItsWeb(const Bot::NavGraph& map, const Bot::Entity& e, const Bot::ParamiteAt* now, Hunter& hunter)
+{
+    const s32 x = now ? now->mX : (e.mX1 + e.mX2) / 2;
+    const s32 y = now ? now->mY : e.mY2;
+    if (e.mInputs[0] != 0 && e.mInputs[1] != 0 && map.NodeAt(x, y, e.mHalf) < 0)
+    {
+        hunter.mComesDownBy = e.mInputs[1];
+        hunter.mCell = FloorUnder(map, x, y, e.mHalf);
+    }
+}
+
+// The game has that Paramite on a floor
+static bool IsDown(const Bot::World& world, const Bot::NavGraph& map, u32 id)
+{
+    return std::any_of(world.mParamites.begin(), world.mParamites.end(), [&](const Bot::ParamiteAt& p) { return p.mId == id && map.NodeAt(p.mX, p.mY, p.mHalf) >= 0; });
+}
+
 // It stands and listens: only then does it hear a word or let him on (not on its way to him, not at the honey)
 bool WorldView::LiveBeast(const Bot::World& world, const Bot::AbeState& abe, const Bot::NavGraph& map, const Fact& fact)
 {
@@ -136,9 +169,9 @@ bool WorldView::LiveBeast(const Bot::World& world, const Bot::AbeState& abe, con
         const u32 held = world.mHeldBeast.mId;
         return static_cast<u32>(fact.mValue) == held && (held == 0 || world.mHeldBeast.mStands);
     }
-    if (fact == BeastIsCharged())
+    if (fact == BeastIsCharged() || fact.mKey == BeastIsDown(0).mKey)
     {
-        return world.mHeldBeast.mId != 0 && world.mHeldBeast.mCharged;
+        return fact == BeastIsCharged() ? world.mHeldBeast.mId != 0 && world.mHeldBeast.mCharged : IsDown(world, map, static_cast<u32>(fact.mValue));
     }
     if (fact.mKey == BeastReaches(0, false).mKey)
     {

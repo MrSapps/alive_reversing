@@ -37,6 +37,8 @@ private:
     class Port; // the asks of its Runner, kept for the look-ahead that is under way
     bool Begin(const WorldView& now);
     std::shared_ptr<Bot::Ask> NextWithoutTheStay(const Bot::Answer* answer);
+    void NoteWhoEndedHim(const Bot::Answer& answer);
+    bool AnsweredAsItEndedThere(const WorldView& now);
     // A question that was put, and the action it is of
     struct Asked final
     {
@@ -61,6 +63,7 @@ private:
     std::size_t mGoesOn = 0;         // so many of them were asked again, with what comes after
     std::unique_ptr<WayOn> mBeyond;  // the look from the end of the one under way
     std::unique_ptr<Bot::Answer> mEnded;
+    std::map<std::string, Bot::Answer> mEndsOfHim; // the ways on at whose end he died at every start: what the game answered
     bool mHarmed = false;
     s32 mLastEnd = -1;
     JumpedThings mJumped;

@@ -4,6 +4,11 @@
 #include "../../FixedPoint.hpp"
 #include "../../ObjectInit/BirdPortalInit.hpp"
 
+namespace Bot {
+struct Entity;
+struct ParamiteAt;
+} // namespace Bot
+
 // How the view finds the cells of a place from the game's data; each is a test the game itself uses (Abe::LeverUseAt, MudokonListens,
 // BirdPortal::MudokonRunsIn and ScaresDoves). May know: Bot::World's entities, Bot::NavGraph. About 140 lines (WorldViewPlaces.cpp).
 namespace Bot {
@@ -37,6 +42,8 @@ std::vector<Lever::Stand> OnTheScreenOf(const Bot::NavGraph& map, const Bot::Ent
 Cell HunterAt(const Bot::World& world, const Bot::NavGraph& map, u32 id); // (WorldViewHunters.cpp)
 void KeepToTheSideOfItsKennel(const Bot::World& world, const Bot::NavGraph& map, Lever& lever);
 std::vector<u32> HangingOn(const Bot::World& world, const Bot::NavGraph& map, s32 switchId);
+// A Paramite he can take that hangs in its web, the game's object or not made yet: the floor it comes down on and the switch that brings it (WorldViewBeast.cpp)
+void NoteItsWeb(const Bot::NavGraph& map, const Bot::Entity& e, const Bot::ParamiteAt* now, Hunter& hunter);
 Cell CellNear(const Bot::NavGraph& map, s32 x, s32 y, bool half); // the cell a creature is in, else the nearest of its level on its screen (WorldViewHunters.cpp)
 Facts FollowsBy(const Bot::World& world, s32 input); // (WorldViewSingers.cpp)
 void AddWhatItTurnsToo(const Bot::World& world, const Bot::NavGraph& map, s32 switchId, Lever& lever); // (WorldViewSingers.cpp)

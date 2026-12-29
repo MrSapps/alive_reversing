@@ -4094,6 +4094,32 @@ TEST(BotCoreWayOn, AStepHeCanNotStayAtTheEndOfIsAWayOnWhenTheNextOneLeaves)
     EXPECT_TRUE(Logged(game.mPort, "by Step 2"));
 }
 
+// One gait got him where the way on ends and the hunter there was the end of him at every start: with something on offer that kills it no other gait of that way is
+// tried, he does not go there while it lives. With nothing to kill it by the next gait is asked as before
+TEST(BotCoreWayOn, HeDoesNotGoWhereHeDiedAtEveryStartWhileWhoDidItCanBeKilled)
+{
+    for (const bool killable : {true, false})
+    {
+        StepsWithAHunter game;
+        const BotCore::Fact wanted = BotCore::Rescued(7);
+        const auto find = [&](const BotCore::WorldView&, BotCore::PossibleActions& o) {
+            o.Add<FakeAction>("Go down", BotCore::Facts{}, BotCore::Facts{wanted}, 4u, 2u);
+            killable ? void(o.Add<FakeAction>("Have it killed", BotCore::Facts{BotCore::SwitchIs(3, 1)}, BotCore::Facts{BotCore::Dead(9)}, 4u)) : void();
+        };
+        const BotCore::Runner learned(game.mPort, game.mOffers, find);
+        BotCore::WayOn look(game.mPort, {{wanted, find}}, learned, {}, true);
+        ASSERT_NE(look.Next(nullptr), nullptr);
+        Bot::Answer answer;
+        answer.mVerdict = Bot::Verdict::eCantStay;
+        answer.mTried.push_back({0, false});
+        Bot::Answer::Stop died;
+        died.mKind = Bot::StopKind::eAbeDead;
+        died.mInTail = true;
+        answer.mStops.push_back(died); // (by the hunter of the fixture: its TLV is the one a stop names when none is set)
+        EXPECT_EQ(look.Next(&answer) == nullptr, killable) << game.mPort.Said();
+    }
+}
+
 // Nothing passes from the door: it is no way on, and what is said of it is how the ones he was to stay after had ended
 TEST(BotCoreWayOn, AStepHeCanNotStayAtTheEndOfIsNoWayOnWhenNothingComesAfterIt)
 {

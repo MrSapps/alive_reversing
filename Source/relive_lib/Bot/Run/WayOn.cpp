@@ -128,6 +128,34 @@ static std::string EndsText(const Bot::Answer& answer)
            " at " + std::to_string(first.mX) + "," + std::to_string(first.mY) + ", the last at frame " + std::to_string(LastFrameOf(answer));
 }
 
+// A line got him where he was to go and he died there after it, at every start: the game names who did it
+void WayOn::NoteWhoEndedHim(const Bot::Answer& answer)
+{
+    const auto diedThere = [](const Bot::Answer::Stop& stop) { return stop.mKind == Bot::StopKind::eAbeDead && stop.mInTail; };
+    if (answer.mVerdict == Bot::Verdict::eCantStay && !answer.mStops.empty() && std::all_of(answer.mStops.begin(), answer.mStops.end(), diedThere))
+    {
+        mEndsOfHim.insert({mLast.mAction, answer});
+    }
+}
+
+// Where one gait of a way on ended he died at every start, by hunters that another action on offer there kills: its other gaits and later starts are not tried, he
+// does not go there while they live. The answer is the one the game gave, so they are the stoppers of that way on and the look goes on to the kill
+bool WayOn::AnsweredAsItEndedThere(const WorldView& now)
+{
+    const auto ended = mEndsOfHim.find(mRunner->InHand());
+    const auto& offers = mOffers.back()->All();
+    const auto killed = [&](const Bot::Answer::Stop& stop) {
+        const auto hunter = std::find_if(now.Hunters().begin(), now.Hunters().end(), [&stop](const Hunter& one) { return one.mGuid == stop.mByTlv; });
+        return hunter != now.Hunters().end() && std::any_of(offers.begin(), offers.end(), [&](const std::unique_ptr<Action>& offer) {
+            const Facts changes = offer->ExpectedResult();
+            return offer->Text() != mRunner->InHand() && std::find(changes.begin(), changes.end(), Dead(hunter->mId)) != changes.end();
+        });
+    };
+    const bool there = ended != mEndsOfHim.end() && std::all_of(ended->second.mStops.begin(), ended->second.mStops.end(), killed);
+    there ? mPort->Answered(ended->second) : void();
+    return there;
+}
+
 std::shared_ptr<Bot::Ask> WayOn::Next(const Bot::Answer* answer)
 {
     const std::unique_ptr<WorldView> now = mPort->Look();
@@ -151,6 +179,7 @@ std::shared_ptr<Bot::Ask> WayOn::Next(const Bot::Answer* answer)
         {
             mCantStay.push_back(mLast);
         }
+        NoteWhoEndedHim(*answer);
         mLastEnd = std::max(mLastEnd, LastFrameOf(*answer));
         mHarmed = mHarmed || std::any_of(answer->mStops.begin(), answer->mStops.end(), [](const Bot::Answer::Stop& stop) { return stop.Harms(); });
         mPort->Say("[core] looked from f=" + std::to_string(mPort->WorldOf()) + ": " + EndsText(*answer));
@@ -160,7 +189,7 @@ std::shared_ptr<Bot::Ask> WayOn::Next(const Bot::Answer* answer)
     {
         for (s32 i = 0; i < kTurnsForAnAsk && mRunner->Step(*now) == Turn::eAsking; i++)
         {
-            if (std::shared_ptr<Bot::Ask> ask = mPort->Taken())
+            if (std::shared_ptr<Bot::Ask> ask = mPort->Taken(); ask && !AnsweredAsItEndedThere(*now))
             {
                 // (the last one said before the line is played is the one that passed)
                 const std::string by = FactText(mWanted[mAt].mFact) + " by " + mRunner->InHand();

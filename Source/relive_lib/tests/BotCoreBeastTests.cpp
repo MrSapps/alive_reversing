@@ -470,6 +470,47 @@ TEST(BotCoreBeast, HeDoesNotChantForABeastLyingInATunnel)
     EXPECT_TRUE(std::any_of(map.Nodes().begin(), map.Nodes().end(), [](const NavNode& node) { return node.mLow; }));
 }
 
+// A Paramite hangs in its web high over the floor of a Fleech, and a switch brings it down: the kill is on offer at once, it needs that switch on, and its line waits
+// until the game shows the Paramite on a floor before the chant. One that stands on the floor needs neither
+TEST(BotCoreBeast, AParamiteUpItsWebIsPlannedWithOnceItsSwitchBringsItDown)
+{
+    NavGraph map;
+    map.Build(AFloorWithAWeb());
+    for (const bool hangs : {true, false})
+    {
+        World world;
+        world.mBeastsAreTaken = true;
+        Entity paramite = MakeEntity(EntityKind::eParamite, 7, 540, hangs ? 20 : 220, 560, hangs ? 60 : 260);
+        paramite.mInputs[0] = 1;
+        paramite.mInputs[1] = 107;
+        Entity fleech = MakeEntity(EntityKind::eFleech, 8, 440, 240, 460, 260);
+        paramite.mGuid = Guid::NewGuid();
+        fleech.mGuid = Guid::NewGuid();
+        world.mEntities = {paramite, fleech};
+        AbeState abe;
+        abe.mValid = true;
+        abe.mOnGround = true;
+        abe.mMove = Move::eIdle;
+        abe.mPath = 1;
+        abe.mX = 465;
+        abe.mY = 260;
+        const BotCore::WorldView view(world, abe, map);
+        BotCore::PossibleActions offers;
+        BotCore::SetItOn::Find(view, offers);
+        ASSERT_EQ(offers.All().size(), 1u) << hangs;
+        const BotCore::Action& kill = *offers.All()[0];
+        EXPECT_EQ(kill.Text(), "Have hunter#7 kill #8");
+        const BotCore::Facts needs = kill.Preconditions();
+        EXPECT_EQ(std::find(needs.begin(), needs.end(), BotCore::SwitchIs(107, 1)) != needs.end(), hangs);
+        const BotCore::Lines lines = kill.InputToPerform(view);
+        ASSERT_FALSE(lines.empty());
+        for (const BotCore::Line& line : lines)
+        {
+            EXPECT_EQ(line[0].mKind == BotCore::Step::Kind::eUntil && line[0].mFact == BotCore::BeastIsDown(7), hangs);
+        }
+    }
+}
+
 // Two Fleeches on a Scrab's floor behind a gate (Mudanchee's vault, path 4): he takes it over, has it howl and go through them in a spin, or run or walk in to the one or the other and
 // stamp until both are dead. The gate has to be open. One at half size at the back is not reached, nor is one on another floor; and no offer where no beast is taken over
 TEST(BotCoreBeast, AScrabIsSetOnTheFleechesOfItsFloor)

@@ -14,6 +14,7 @@ static const s32 kOneFloor = 60;   // search: a gate and a floor no further apar
 Facts SetItOn::Preconditions() const
 {
     Facts needs = mGates;
+    needs.insert(needs.end(), mComesDownBy != 0 ? 1 : 0, SwitchIs(mComesDownBy, 1)); // (up its web it is no use to him: what brings it down is turned first)
     needs.push_back(In(Who::Abe(), {PlaceKind::eSligScreen, mBeast}));
     return needs;
 }
@@ -64,13 +65,21 @@ Line SetItOn::ThenItIsLetGo(Line line, u32 keys, bool home) const
     return line;
 }
 
+// One that hangs in its web comes down by itself once its switch is on: the chant begins when the game shows it on a floor, however long that takes it
+Line SetItOn::TakesIt() const
+{
+    Line line = BeastErrand::TakeIt(mBeast);
+    mComesDownBy != 0 ? void(line.insert(line.begin(), Step::Until(BeastIsDown(mBeast), kGetsThere))) : void();
+    return line;
+}
+
 // It howls, is charged when the game says so, runs up to some cells before the nearest of them and goes through them all in the spin
 void SetItOn::Spins(Lines& lines, bool home) const
 {
     const u32 there = static_cast<u32>(mLeft ? Bot::Btn::eLeft : Bot::Btn::eRight) | Bot::Btn::eRun;
     for (const s32 cells : kSpinsFrom)
     {
-        Line line = BeastErrand::TakeIt(mBeast);
+        Line line = TakesIt();
         line.push_back(Step::Hold(Bot::Btn::eSpeak1, kHowls));
         line.push_back(Step::Until(BeastIsCharged(), kKillsFor));
         line.push_back(Step::Until(HoldsBeast(mBeast), kKillsFor));
@@ -85,7 +94,7 @@ void SetItOn::Stamps(Lines& lines, bool home) const
     {
         for (const s32 to : mAt)
         {
-            Line line = BeastErrand::TakeIt(mBeast);
+            Line line = TakesIt();
             line.push_back(Step::HoldUntil(static_cast<u32>(mLeft ? Bot::Btn::eLeft : Bot::Btn::eRight) | fast, BeastReaches(to, mLeft), kGetsThere));
             lines.push_back(ThenItIsLetGo(line, Bot::Btn::eAction, home));
         }
