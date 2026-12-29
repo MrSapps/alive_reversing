@@ -10,7 +10,7 @@ namespace BotCore {
 
 static const std::size_t kKept = 8; // search: the worlds kept, each some megabytes
 
-s32 WayBack::PassageOf(const View& view, Cell before, Cell now, bool* blind)
+s32 WayBack::PassageOf(const View& view, Cell before, Cell now, bool* blind, bool played)
 {
     const auto goes = [&view](Cell from, Cell to) {
         const s32 frames = from == to ? 0 : view.WalkFrames(from, to);
@@ -23,8 +23,8 @@ s32 WayBack::PassageOf(const View& view, Cell before, Cell now, bool* blind)
     // (the last of the way: it is the one he is shut in by. On a floor he can always turn round)
     const bool back = goes(now, before);
     const std::vector<s32> asItIs = view.WayEdges(before, now);
-    // (the way he came by may be none any more: the lift he rode stands elsewhere now, a door has shut behind him. It is looked for through such things then)
-    const std::vector<s32> way = back || !asItIs.empty() ? asItIs : view.WayEdges(before, now, false, false, true);
+    // (played: the way he came by may be none any more, the lift he rode stands elsewhere now, a door has shut behind him. It is looked for through such things then)
+    const std::vector<s32> way = back || !asItIs.empty() || !played ? asItIs : view.WayEdges(before, now, false, false, true);
     // (blind: there is a way back, but a well or a drop took him where he could not look first. Asked for only by who can tell the two apart)
     const auto last = std::find_if(way.rbegin(), way.rend(), [&](s32 at) {
         const Bot::NavEdge& edge = view.Map().Edges()[static_cast<std::size_t>(at)];
@@ -40,7 +40,7 @@ s32 WayBack::PassageOf(const View& view, Cell before, Cell now, bool* blind)
 void WayBack::Note(const View& view, Cell before, Cell now, const std::string& action, const std::function<Bot::Checkpoint()>& world)
 {
     bool blind = false;
-    const s32 edge = PassageOf(view, before, now, &blind);
+    const s32 edge = PassageOf(view, before, now, &blind, true);
     mOwing = before < 0 ? mOwing : Owing(); // (he was put there: that is nothing he did)
     Never took;
     took.mAction = action;

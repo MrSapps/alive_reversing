@@ -158,7 +158,9 @@ TEST(BotCoreShaft, TheWayHeCameByIsFoundThoughTheLiftHeRodeIsAwayNow)
     const BotCore::View viewAfter = ViewOf(map, after);
     EXPECT_TRUE(viewAfter.WayEdges(ledge, pit).empty());
     EXPECT_FALSE(viewAfter.WayEdges(ledge, pit, false, false, true).empty());
-    EXPECT_EQ(BotCore::WayBack::PassageOf(viewAfter, ledge, pit), drop);
+    EXPECT_EQ(BotCore::WayBack::PassageOf(viewAfter, ledge, pit, nullptr, true), drop);
+    // (a way he has not gone is judged by the map as it is, as before)
+    EXPECT_EQ(BotCore::WayBack::PassageOf(viewAfter, ledge, pit), -1);
     // (beside the lift at the bottom he can ride up again: no passage)
-    EXPECT_EQ(BotCore::WayBack::PassageOf(viewAfter, ledge, left), -1);
+    EXPECT_EQ(BotCore::WayBack::PassageOf(viewAfter, ledge, left, nullptr, true), -1);
 }
