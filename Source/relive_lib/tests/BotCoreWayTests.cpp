@@ -503,6 +503,67 @@ TEST_F(BotCoreWays, AWayRoundAMineComesBeforeTheOneThroughItAndIsStraightOnceThe
     EXPECT_TRUE(std::all_of(way.begin(), way.end(), [&map](s32 e) { return map.Edges()[static_cast<std::size_t>(e)].mKind == EdgeKind::eWalk; }));
 }
 
+// A stretch of floor that Slogs walk is theirs while one is after him on that floor. One that is after him on another floor at the same height does not come there
+// (Bonewerkz 4: the Slogs of the third and fourth boilers hunted, and the room of the fifth, at their height and two screens on, was shut to him for good)
+TEST_F(BotCoreWays, ASlogAfterHimOnAnotherFloorAtThatHeightIsNotOnThisOne)
+{
+    World world;
+    World::SlogFloor stretch;
+    stretch.mSwitch = World::SlogFloorSwitch(1240, 6);
+    stretch.mX1 = 2250;
+    stretch.mX2 = 2624;
+    stretch.mFloorX1 = 2175;
+    stretch.mFloorX2 = 3000;
+    stretch.mFloorY = 1240;
+    world.mSlogFloors.push_back(stretch);
+    SlogAt slog;
+    slog.mX = 1843;
+    slog.mY = 1239;
+    slog.mChasing = true;
+    world.mSlogs.push_back(slog);
+    EXPECT_EQ(world.Switch(stretch.mSwitch), 1);
+    world.mSlogs[0].mX = 2900; // (on that floor, a screen on from the stretch: it comes along it)
+    EXPECT_EQ(world.Switch(stretch.mSwitch), 0);
+}
+
+// A door that its switch keeps shut lets him out where a mine lies: the mine and the door both bar the way, and both are named (Bonewerkz 4: the door of the fifth
+// boiler opens on a floor where Slogs come, and only that floor was named, so the wheels that open the door were never asked for)
+TEST_F(BotCoreWays, AShutDoorIsNamedWithWhatStandsWhereItLetsHimOut)
+{
+    NavInput in;
+    in.mLines.push_back(Line(0, 100, 800, 100, 0));
+    in.mLines.push_back(Line(0, 300, 800, 300, 0));
+    NavFeature door = Feature(FeatureKind::eDoor, 400, 80, 424, 100);
+    door.mA = 1;
+    door.mB = 2;
+    door.mDestCamera = 0;
+    door.mSwitch = 152;
+    door.mStartClosed = true;
+    door.mGuid = Guid::NewGuid();
+    NavFeature out = Feature(FeatureKind::eDoor, 400, 280, 424, 300);
+    out.mA = 2;
+    out.mB = 1;
+    out.mDestCamera = 0;
+    NavFeature mine = Feature(FeatureKind::eHazard, 402, 280, 422, 302);
+    mine.mSwitch = 88;
+    in.mFeatures = {door, out, mine};
+    NavGraph map;
+    map.Build(in);
+    const BotCore::Cell from = map.NodeAt(300, 100, false);
+    const BotCore::Cell to = map.NodeAt(550, 300, false);
+    ASSERT_GE(from, 0);
+    ASSERT_GE(to, 0);
+    const auto through = std::find_if(map.Edges().begin(), map.Edges().end(), [](const NavEdge& e) { return e.mKind == EdgeKind::eDoor && e.mFeature == 0; });
+    ASSERT_NE(through, map.Edges().end());
+    ASSERT_EQ(through->mClear, 2);
+    BotCore::WorldView view(map);
+    std::vector<s32> things = view.ThingsBefore(from, {to});
+    std::sort(things.begin(), things.end());
+    EXPECT_EQ(things, (std::vector<s32>{0, 2}));
+    view.SetTrue(BotCore::SwitchIs(152, 1));
+    EXPECT_EQ(view.ThingsBefore(from, {to}), std::vector<s32>{2});
+}
+
 // A door of the path that a switch keeps shut is no way while it is: the map names it as what bars the way, and what hangs on the switch two levers set
 // between them (a syncer of their two switches) hangs on each of them (Exoddus' Mines, Tunnel 3)
 TEST_F(BotCoreWays, AShutDoorOfThePathBarsTheWayAndHangsOnTheLeversThatOpenItTogether)

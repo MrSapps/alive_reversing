@@ -121,7 +121,6 @@ bool Runner::AnotherWay(const Action& action, const WorldView& view)
             const Bot::NavNode& from = view.Map().Nodes()[static_cast<std::size_t>(edge.mFrom)];
             names += names.size() > kNamesShown ? std::string() : std::string(names.empty() ? "" : ", ") + Bot::EdgeKindName(edge.mKind) + " at " + std::to_string(from.mX) + "," + std::to_string(from.mY) + (dear.mStopper.mType == ReliveTypes::eNone ? "" : std::string(" by ") + ReliveTypeName(dear.mStopper.mType));
             dear.mInForce = true;
-            dear.mFresh = true;
         }
     }
     if (names.empty())
@@ -130,21 +129,15 @@ bool Runner::AnotherWay(const Action& action, const WorldView& view)
     }
     view.SetDearEdges(DearEdges());
     const bool another = !SameLines(before, mLines.Of(action, view));
-    // (the edges that were dear before have a way round them, the one that has just failed somewhere else: they stay, and it is that way that has its later starts)
-    const bool wentRound = std::any_of(mDearEdges.begin(), mDearEdges.end(), [](const DearEdge& dear) { return dear.mInForce && !dear.mFresh; });
-    mAsk.Log("[core] " + action.Text() + ": no start gets past: " + names + (another ? ": another way" : wentRound ? ": there is no way round these: this one again, with later starts" : ": there is no other way: the first one again, with later starts"));
-    for (DearEdge& dear : mDearEdges)
+    mAsk.Log("[core] " + action.Text() + ": no start gets past: " + names + (another ? ": another way" : ": there is no other way: the first one again, with later starts"));
+    if (!another)
     {
-        // (those have failed at the first widths: which way it is does not decide it, so when does)
-        if (!another && dear.mFresh)
+        // (all of them have failed at the first widths: which way it is does not decide it, so when does, and the first is the quickest)
+        for (DearEdge& dear : mDearEdges)
         {
             dear.mInForce = false;
             dear.mGoneRound.push_back(action.Text());
         }
-        dear.mFresh = false;
-    }
-    if (!another)
-    {
         view.SetDearEdges(DearEdges());
     }
     if (another)
@@ -178,6 +171,41 @@ bool Runner::TheFirstWayLater(const Action& action, const WorldView& view, s32 f
     }
     mAsk.Log("[core] " + action.Text() + ": the other way fails at every start too: the first one again, with later starts");
     mStage = from;
+    mVariant = 0;
+    mBadVariants.clear();
+    mAlike = true;
+    mAlikeLater = false;
+    mAlikeHits.clear();
+    mHits.clear();
+    mNearest.clear();
+    return true;
+}
+
+// The first way has failed at every start, in edges that were let go because another action's way round them failed somewhere else. That way got past them, and
+// this action may not go where it failed: it is asked by the way round before the never. Once for each action
+bool Runner::TheWayRoundAfterAll(const Action& action, const WorldView& view)
+{
+    const Lines before = mLines.Of(action, view);
+    const std::string text = action.Text();
+    bool any = false;
+    for (DearEdge& dear : mDearEdges)
+    {
+        if (!dear.mInForce && !dear.mGoneRound.empty() && std::find(dear.mGoneRound.begin(), dear.mGoneRound.end(), text) == dear.mGoneRound.end())
+        {
+            dear.mInForce = true;
+            dear.mGoneRound.push_back(text);
+            any = true;
+        }
+    }
+    view.SetDearEdges(DearEdges());
+    if (!any || SameLines(before, mLines.Of(action, view)))
+    {
+        std::for_each(mDearEdges.begin(), mDearEdges.end(), [](DearEdge& dear) { dear.mInForce = false; });
+        view.SetDearEdges(DearEdges());
+        return false;
+    }
+    mAsk.Log("[core] " + text + ": the first way fails at every start: the way round that another action went, before the never");
+    mStage = 0;
     mVariant = 0;
     mBadVariants.clear();
     mAlike = true;

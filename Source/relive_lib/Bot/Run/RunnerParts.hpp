@@ -24,7 +24,6 @@ struct DearEdge final
     Never::Stopper mStopper;
     bool mInForce = false;
     std::vector<std::string> mGoneRound; // the actions that every way round it has failed for too: it is let go
-    bool mFresh = false; // put in force by the question in hand (Runner::AnotherWay)
     // (one that is ridden, or where he gets on the beast, only for those: another action goes elsewhere, and has its own way round on foot)
     bool IsLetGoFor(const std::string& action, bool ridden) const { return ridden ? std::find(mGoneRound.begin(), mGoneRound.end(), action) != mGoneRound.end() : !mGoneRound.empty(); }
 };

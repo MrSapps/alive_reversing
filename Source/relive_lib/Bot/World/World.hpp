@@ -1030,6 +1030,9 @@ struct World final
         s32 mX2 = 0;
         s32 mFloorY = 0;
         bool mHalf = false;
+        // (the whole floor it is a stretch of, over the lines that join end to end: a Slog after him on another floor at that height does not come here)
+        s32 mFloorX1 = 0;
+        s32 mFloorX2 = 0;
         // (Brewery, save_all, mOpenGatesPen: the slam doors across that floor, {x, switch, starts shut}: a Slog after
         // him behind one that is shut is no Slog of this stretch's)
         std::vector<std::array<s32, 3>> mGates;
@@ -1228,7 +1231,7 @@ struct World final
                             const s32 mid = (floor.mX1 + floor.mX2) / 2;
                             shutOff = shutOff || ((Switch(gate[1]) != 0) != (gate[2] != 0) && gate[0] > std::min(slog.mX, mid) && gate[0] < std::max(slog.mX, mid));
                         }
-                        after = after || (slog.mChasing && std::abs(slog.mY - floor.mFloorY) <= 30 && !shutOff);
+                        after = after || (slog.mChasing && std::abs(slog.mY - floor.mFloorY) <= 30 && slog.mX >= floor.mFloorX1 && slog.mX <= floor.mFloorX2 && !shutOff);
                     }
                     // (or he is at a run from them: the floor they are after him on is where he runs)
                     return !after || mFleeing || BoneShownOn(floor.mFloorY, floor.mHalf) ? 1 : 0;

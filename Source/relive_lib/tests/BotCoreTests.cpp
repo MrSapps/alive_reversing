@@ -6622,8 +6622,8 @@ TEST(BotCoreRunner, ADropThatCameDownOnAFloorBetweenIsTheWayFromThenOn)
 }
 
 // The first way is his end at every start, in the drop off the upper floor (Bonewerkz 4: the hop down the shaft of drills). The way round it, down a hoist to a floor
-// between, gets past that and is his end further on, at a door both ways go through: there is no way round that. The drop stays dear: it is the way over the floor
-// between that has the later starts, not the first one again
+// between, gets past that and is his end further on, at a door: there is no way round that, and the drop is let go. The next errand, which need not go through that
+// door, is stopped in the drop at every start too: before the never it is asked by the way round, down the hoist
 TEST(BotCoreRunner, TheWayRoundStaysWhenItFailsSomewhereElse)
 {
     Bot::NavInput in;
@@ -6662,15 +6662,21 @@ TEST(BotCoreRunner, TheWayRoundStaysWhenItFailsSomewhereElse)
     mud.mCell = to;
     mud.mTalkCells = {to};
     view.Add(mud);
+    BotCore::Mudokon other;
+    other.mId = 8;
+    other.mCell = door; // (this side of the door)
+    other.mTalkCells = {door};
+    view.Add(other);
     view.SetTrue(BotCore::At(BotCore::Who::Abe(), from));
     view.Refresh();
+    bool second = false;
     std::vector<bool> overTheFloorBetween; // of each ask: whether its line goes down the hoist
     port.mRespond = [&](const Bot::Ask& ask, Bot::Answer& answer) {
         const auto waitsFor = [&ask](const BotCore::Fact& fact) { return std::find_if(ask.mLine.begin(), ask.mLine.end(), [&fact](const Bot::LineStep& step) { return step.mUntilName == BotCore::FactText(fact); }); };
         const bool hoist = waitsFor(BotCore::At(BotCore::Who::Abe(), between)) != ask.mLine.end();
         // (his end is in the first drop, hop or jump off the upper floor; down the hoist he comes as far as the door, and it is there)
         const auto drop = std::find_if(ask.mLine.begin(), ask.mLine.end(), [](const Bot::LineStep& step) { return step.mUntilName.rfind("ComesUpOn", 0) == 0 || step.mUntilName.rfind("OnFloorOf", 0) == 0; });
-        const auto end = hoist ? waitsFor(BotCore::At(BotCore::Who::Abe(), to)) : drop;
+        const auto end = hoist ? (second ? ask.mLine.end() : waitsFor(BotCore::At(BotCore::Who::Abe(), to))) : drop;
         overTheFloorBetween.push_back(hoist);
         answer = {};
         answer.mVerdict = end == ask.mLine.end() ? Bot::Verdict::ePass : Bot::Verdict::eNoWay;
@@ -6688,19 +6694,24 @@ TEST(BotCoreRunner, TheWayRoundStaysWhenItFailsSomewhereElse)
         }
     };
     runner.Begin(view, {BotCore::In(BotCore::Who::Abe(), BotCore::Place{BotCore::PlaceKind::eHello, 7})});
-    std::size_t saidAt = 0;
-    for (int i = 0; i < 200 && (saidAt == 0 || overTheFloorBetween.size() < saidAt + 4); i++)
+    for (int i = 0; i < 200 && !Logged(port, "there is no other way: the first one again"); i++)
     {
         runner.Step(view);
-        saidAt = saidAt == 0 && Logged(port, "there is no way round these: this one again") ? overTheFloorBetween.size() : saidAt;
+    }
+    ASSERT_TRUE(Logged(port, "Go to place 0#7: no start gets past: fall at 390,110, hop at 390,110: another way")) << port.Said();
+    ASSERT_TRUE(Logged(port, "there is no other way: the first one again")) << port.Said();
+    second = true;
+    overTheFloorBetween.clear();
+    runner.Begin(view, {BotCore::In(BotCore::Who::Abe(), BotCore::Place{BotCore::PlaceKind::eHello, 8})});
+    for (int i = 0; i < 2000 && !Logged(port, "[core] passed"); i++)
+    {
+        runner.Step(view);
     }
     SCOPED_TRACE(port.Said());
-    ASSERT_TRUE(Logged(port, ": another way"));
-    ASSERT_TRUE(Logged(port, "there is no way round these: this one again"));
-    EXPECT_FALSE(Logged(port, "the first one again"));
-    ASSERT_GT(overTheFloorBetween.size(), saidAt);
-    EXPECT_TRUE(std::all_of(overTheFloorBetween.begin() + static_cast<std::ptrdiff_t>(saidAt), overTheFloorBetween.end(), [](bool over) { return over; }));
+    EXPECT_TRUE(Logged(port, "Go to place 0#8: the first way fails at every start: the way round that another action went"));
+    ASSERT_FALSE(overTheFloorBetween.empty());
     EXPECT_FALSE(overTheFloorBetween.front());
+    EXPECT_TRUE(overTheFloorBetween.back());
 }
 
 // Who ends him on the way could be dealt with: that comes before a stop on the way, but not where he goes to what he rides, in which nobody gets at him
