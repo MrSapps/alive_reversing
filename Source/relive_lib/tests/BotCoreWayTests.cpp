@@ -2,7 +2,6 @@
 #include "Bot/Planner/WaysAlike.hpp"
 #include "Bot/Moves/ReckonedWays.hpp"
 #include "Bot/Run/WayBack.hpp"
-#include "Bot/Run/WayOn.hpp"
 #include "Bot/Run/Film.hpp"
 #include "Bot/Actions/Action.hpp"
 #include "Bot/Actions/Sligs/Shoot.hpp"
@@ -3118,31 +3117,6 @@ TEST_F(BotCoreWays, APassageWithNoWayBackIsFoundAndCanBeShut)
     map.OpenAgain();   // (he left the path and comes in anew)
     const BotCore::WorldView anew(map);
     EXPECT_FALSE(anew.WayEdges(from, to).empty());
-}
-
-// Shut in where no way leads back from, a line that only takes him to another cell he can walk back from is no way on by itself (Bonewerkz' path 4: between two lots of mines
-// he had "a way on", one step along the ledge to the next place to throw from, where every throw was the end of him too). A line over a drop he can not come back up is not such a one
-TEST_F(BotCoreWays, ALineThatOnlyMovesHimAboutIsToldFromOneThatTakesHimElsewhere)
-{
-    NavGraph map;
-    map.Build(TwoFloors());
-    BotCore::WorldView view(World(), AbeState(), map);
-    BotCore::Lever beside;
-    beside.mId = 1;
-    beside.mStands.push_back({map.NodeAt(350, 160, false), true});
-    view.Add(beside);
-    BotCore::Lever below;
-    below.mId = 2;
-    below.mStands.push_back({map.NodeAt(500, 260, false), true});
-    view.Add(below);
-    view.PretendAt(BotCore::Who::Abe(), map.NodeAt(300, 160, false));
-    const BotCore::Go along(BotCore::Who::Abe(), {BotCore::PlaceKind::eLeverStand, 1});
-    const BotCore::Go down(BotCore::Who::Abe(), {BotCore::PlaceKind::eLeverStand, 2});
-    ASSERT_FALSE(along.InputToPerform(view).empty());
-    ASSERT_FALSE(down.InputToPerform(view).empty());
-    EXPECT_TRUE(BotCore::WayOn::OnlyMovesHimAbout(&along, 0, view));
-    EXPECT_FALSE(BotCore::WayOn::OnlyMovesHimAbout(&down, 0, view)); // (off the end of the upper floor: no way back up)
-    EXPECT_FALSE(BotCore::WayOn::OnlyMovesHimAbout(nullptr, 0, view));
 }
 
 // Beyond a passage with no way back he goes to and fro over a drop he can climb back up from: that drop is one passage however often he takes it, and the one he is shut in

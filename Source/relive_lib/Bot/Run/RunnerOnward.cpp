@@ -25,7 +25,7 @@ bool Runner::SomebodyIsAfterHim() const
 
 // What is wanted from here: the rest of the goal in hand, then what comes after it (playedOn: the way that passes is played on with the line before it; whenHunted: if a
 // hunter is with him there)
-std::unique_ptr<WayOn> Runner::WayOnFromHere(bool playedOn, bool whenHunted, bool shutIn)
+std::unique_ptr<WayOn> Runner::WayOnFromHere(bool playedOn, bool whenHunted)
 {
     const std::unique_ptr<WorldView> now = mAsk.Look();
     if (!now)
@@ -47,7 +47,6 @@ std::unique_ptr<WayOn> Runner::WayOnFromHere(bool playedOn, bool whenHunted, boo
     const std::string also = done ? done->DoesAlso() : std::string();
     auto on = std::make_unique<WayOn>(mAsk, wanted, *this, also.empty() ? std::vector<std::string>{done ? done->Text() : InHand()} : std::vector<std::string>{done->Text(), also}, playedOn, over, !mGoesOnWithoutAStay ? WayOn::kLastLinkThatGoesOn : mChainAction ? 2 : 1);
     on->SetKeen(mLandsRunning);
-    on->SetShutIn(shutIn && !mChainAction);
     return on;
 }
 
@@ -122,8 +121,7 @@ void Runner::Put(const WorldView& view, const Action& action)
     const bool leaves = Leaves(action); // (what is wanted here ends with it)
     if (!ask.mThen && !mNoWayOnAsked && (forGood || (action.WhoDoes().mKind == Who::Kind::eAbe && !action.WaitsThere() && !leaves)))
     {
-        const bool oneWay = OneWayEdge(action, view) >= 0;
-        ask.mMakeThen = WayOnFromTheEnd(forGood || oneWay, false, false, oneWay); // (beyond a drop he can not go back over he is for good as well, and shut in)
+        ask.mMakeThen = WayOnFromTheEnd(forGood || OneWayEdge(action, view) >= 0, false); // (beyond a drop he can not go back over he is for good as well)
     }
     if (mEndsBeforeTheWait)
     {

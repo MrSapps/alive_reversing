@@ -180,11 +180,6 @@ void Runner::CheckBudget(const Bot::Answer& answer, const WorldView& view)
 }
 
 // The action of the plan he is at
-const Action* Runner::StepInHand() const
-{
-    return mHavePlan && mAt < mPlan.mSteps.size() ? mOffers.All()[static_cast<std::size_t>(mPlan.mSteps[mAt])].get() : nullptr;
-}
-
 std::string Runner::InHand() const
 {
     return mHavePlan && mAt < mPlan.mSteps.size() ? mOffers.All()[static_cast<std::size_t>(mPlan.mSteps[mAt])]->Text() : std::string();
