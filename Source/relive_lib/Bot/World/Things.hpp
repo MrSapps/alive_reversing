@@ -112,6 +112,7 @@ struct Hunter final
     bool mEatsMeat = false; // a Paramite: meat is all it wants, while there is some
     bool mEatsBones = false; // a Slog that is awake, where the sacks give bones
     bool mCanBeTaken = false; // a chant takes it over (Exoddus' Scrabs and Paramites)
+    bool mOrbWatches = false; // an orb of the screen it stands on is still there: no chant of his takes it from there
     bool mComesOver = false; // it goes over a floor's end after him, and down (Exoddus' Scrabs and Fleeches)
     bool mAsleep = false;   // a Slog that sleeps: to go to it is to wake it, so it is not drawn off
 };

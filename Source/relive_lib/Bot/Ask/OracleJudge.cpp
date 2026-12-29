@@ -164,6 +164,11 @@ s32 Oracle::KilledBefore(s32 killedAtStart, s32 rescuedAtStart, bool cameIn, s32
     return cameIn && accounts > 0 ? std::max(killedAtStart, accounts - rescuedAtStart) : killedAtStart;
 }
 
+bool Oracle::BittenByOneHeMinds(const std::vector<Guid>& minded, bool named, const Guid& by, s32 healthNow, s32 healthBefore)
+{
+    return named && healthNow < healthBefore && std::find(minded.begin(), minded.end(), by) != minded.end();
+}
+
 StopKind Oracle::Judge(bool abeValid, bool abeDead, s32 healthNow, s32 healthAtStart, s32 killedNow, s32 killedAtStart, bool mindsMudokons)
 {
     if (!abeValid || abeDead || healthNow <= 0)

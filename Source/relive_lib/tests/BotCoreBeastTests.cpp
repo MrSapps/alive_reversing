@@ -524,8 +524,21 @@ TEST(BotCoreBeast, AScrabIsSetOnTheFleechesOfItsFloor)
     }
     EXPECT_FALSE(has(kill.ExpectedResult(), BotCore::Dead(10)));
     EXPECT_TRUE(has(kill.ExpectedResult(), BotCore::Fact{BotCore::CanVanish().mKey, 0}));
-    const BotCore::Lines lines = kill.InputToPerform(view);
-    ASSERT_EQ(lines.size(), 6u); // (two spins, then to each of the two by a run and by a walk)
+    const BotCore::Lines all = kill.InputToPerform(view);
+    ASSERT_EQ(all.size(), 12u); // (two spins, then to each of the two by a run and by a walk: first all of them with the way back to where it stood, then as they were)
+    const BotCore::Lines lines(all.begin() + 6, all.end());
+    for (std::size_t i = 0; i < 6; i++)
+    {
+        // (after the last of them is dead it runs back the other way, to where it stood, and is let go there)
+        const BotCore::Line& back = all[i];
+        ASSERT_EQ(back.size(), lines[i].size() + 3) << i;
+        const s32 home = map.Nodes()[static_cast<std::size_t>(view.Hunters()[0].mCell)].mX; // (no other of its kind is there: where it stood)
+        EXPECT_EQ(back[back.size() - 5].mBits, Btn::eLeft | Btn::eRun) << i;
+        EXPECT_EQ(back[back.size() - 5].mFact, BotCore::BeastReaches(home, true)) << i;
+        EXPECT_EQ(back[back.size() - 4].mBits, Btn::eRight | Btn::eRun) << i;
+        EXPECT_EQ(back[back.size() - 4].mFact, BotCore::BeastReaches(home, false)) << i;
+        EXPECT_EQ(back[back.size() - 3].mFact, BotCore::HoldsBeast(7)) << i;
+    }
     for (std::size_t i = 0; i < lines.size(); i++)
     {
         const bool spins = i < 2;

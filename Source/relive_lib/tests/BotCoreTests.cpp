@@ -4721,6 +4721,56 @@ TEST(BotCoreRunner, WhatIsOwedToAHunterByAGateHangsOnTheGatesSwitch)
     }
 }
 
+// He does not go through the bites of what he can have killed first: the ask of an action names those that another action on offer kills, not the others, and the
+// action that kills them is asked without that
+TEST(BotCoreRunner, AnAskMindsTheBitesOfThoseAnotherActionOnOfferKills)
+{
+    Bot::NavGraph map;
+    const BotCore::Fact there = BotCore::SwitchIs(5, 1);
+    LookingPort port(map);
+    BotCore::Hunter fleech;
+    fleech.mId = 8;
+    fleech.mGuid = Guid::NewGuid();
+    BotCore::Hunter other;
+    other.mId = 9;
+    other.mGuid = Guid::NewGuid();
+    BotCore::PossibleActions offers;
+    BotCore::Runner runner(port, offers, [&](const BotCore::WorldView&, BotCore::PossibleActions& o) {
+        o.Add<FakeAction>("Go", BotCore::Facts{}, BotCore::Facts{there}, 4u);
+        o.Add<FakeAction>("Kill", BotCore::Facts{}, BotCore::Facts{BotCore::Dead(8)}, 4u);
+    });
+    std::vector<Guid> minded;
+    bool asked = false;
+    port.mRespond = [&](const Bot::Ask& ask, Bot::Answer& answer) {
+        minded = asked ? minded : ask.mMindsBitesOf;
+        asked = true;
+        answer = Bot::Answer();
+        answer.mVerdict = Bot::Verdict::ePass;
+    };
+    BotCore::WorldView view(map);
+    view.Add(fleech);
+    view.Add(other);
+    view.PretendAt(BotCore::Who::Abe(), 5);
+    runner.Begin(view, {there});
+    for (int i = 0; i < 20 && !asked; i++)
+    {
+        runner.Step(view);
+    }
+    ASSERT_TRUE(asked);
+    EXPECT_EQ(minded, std::vector<Guid>{fleech.mGuid});
+    BotCore::PossibleActions kills;
+    BotCore::Runner killer(port, kills, [&](const BotCore::WorldView&, BotCore::PossibleActions& o) { o.Add<FakeAction>("Kill", BotCore::Facts{}, BotCore::Facts{BotCore::Dead(8)}, 4u); });
+    asked = false;
+    minded = {fleech.mGuid};
+    killer.Begin(view, {BotCore::Dead(8)});
+    for (int i = 0; i < 20 && !asked; i++)
+    {
+        killer.Step(view);
+    }
+    ASSERT_TRUE(asked);
+    EXPECT_TRUE(minded.empty());
+}
+
 // Two ways of the pull, and only from where the second ends is there a way on: when the first has none at any moment the second is asked, and no never is said
 TEST(BotCoreRunner, ASwitchWithNoWayOnFromWhereOneWayEndsIsTurnedByAnother)
 {

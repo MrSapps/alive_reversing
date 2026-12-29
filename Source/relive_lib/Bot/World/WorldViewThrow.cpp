@@ -220,6 +220,12 @@ void WorldView::NoteThrowing(const Bot::World& world, const Bot::AbeState& abe)
         if (CanBeBlownUp(e) || IsOrb(e) || e.mKind == Bot::EntityKind::eHoneySack)
         {
             Put(Dead(e.mId).mKey, IsOrb(e) ? OrbGone(world, abe, e) : e.mGone);
+            // (an orb that is still there ends every chant of his on its screen, SecurityOrb::VUpdate: what stands there is not taken over)
+            const bool watches = IsOrb(e) && !OrbGone(world, abe, e);
+            std::for_each(mHunters.begin(), mHunters.end(), [&](Hunter& hunter) {
+                const Bot::NavNode* at = hunter.mCell >= 0 ? &mMap.Nodes()[static_cast<std::size_t>(hunter.mCell)] : nullptr;
+                hunter.mOrbWatches = hunter.mOrbWatches || (watches && at && mMap.CameraOf(e.CentreX(), e.mY2) == mMap.CameraOf(at->mX, at->mY));
+            });
         }
         if (e.mKind == Bot::EntityKind::eTimedMine ? !e.mGone : e.mKind == Bot::EntityKind::eUxb && (!e.mGone || IsOnlyOff(world, i)))
         {

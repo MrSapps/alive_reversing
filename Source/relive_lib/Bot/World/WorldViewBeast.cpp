@@ -186,11 +186,16 @@ bool WorldView::LiveBeast(const Bot::World& world, const Bot::AbeState& abe, con
     return cell == fact.mValue - 1 && abe.mMove == Bot::Move::eIdle && std::abs(beast.mX - abe.mX) <= kOnTheSpot && std::abs(beast.mY - abe.mY) <= kOnTheSpot;
 }
 
-// The cells of its screen from which the chant takes this one and no other (Abe::FindObjectToPossess: the nearest to him). None: they stand together, and every cell may do
+// The cells of its screen from which the chant takes this one and no other (Abe::FindObjectToPossess: the nearest to him). None of them where an orb of that screen is
+// still there (Hunter::mOrbWatches): nothing is taken from that screen, and he does not go there for it
 std::vector<Cell> WorldView::WhereItIsTheNearest(u32 beast, const std::vector<Cell>& cells) const
 {
     const std::vector<Bot::NavNode>& nodes = mMap.Nodes();
     const auto its = std::find_if(mHunters.begin(), mHunters.end(), [beast](const Hunter& h) { return h.mId == beast; });
+    if (its->mOrbWatches)
+    {
+        return {};
+    }
     const auto away = [&nodes](Cell from, Cell to) {
         const s64 x = nodes[static_cast<std::size_t>(from)].mX - nodes[static_cast<std::size_t>(to)].mX;
         const s64 y = nodes[static_cast<std::size_t>(from)].mY - nodes[static_cast<std::size_t>(to)].mY;
