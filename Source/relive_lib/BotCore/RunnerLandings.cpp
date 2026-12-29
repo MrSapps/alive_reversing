@@ -12,7 +12,7 @@ static const s32 kSameLevel = 5; // packing: the pixels a floor's height is out 
 // The game's word is a way of the map from then on. Rolled off a floor's end he may come over the hole to a floor of the same height: that is a roll
 void Runner::NoteLandings(const Action& action, const View& view, const Bot::Answer& answer)
 {
-    const Lines lines = action.Do(view);
+    const Lines lines = mLines.Of(action, view);
     if (action.WhoDoes().mKind != Who::Kind::eAbe || mVariant >= lines.size())
     {
         return;
@@ -59,6 +59,7 @@ void Runner::NoteLandings(const Action& action, const View& view, const Bot::Ans
     {
         if (map.Learn(edge))
         {
+            mLines.Forget(); // (they were made without this way)
             const auto at = [&map](Cell cell) { return std::to_string(map.Nodes()[static_cast<std::size_t>(cell)].mX) + "," + std::to_string(map.Nodes()[static_cast<std::size_t>(cell)].mY); };
             mAsk.Log(std::string("[core] the map learns: ") + Bot::EdgeKindName(edge.mKind) + " " + at(edge.mFrom) + " -> " + at(edge.mTo));
         }

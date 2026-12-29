@@ -942,6 +942,7 @@ SET(relive_lib_src
     BotCore/Maps.cpp
     BotCore/RunnerMoments.cpp
     BotCore/RunnerSame.cpp
+    BotCore/LinesOnce.cpp
     BotCore/Actions/Fry.cpp
     BotCore/Actions/Lure.cpp
     BotCore/Actions/Crush.cpp

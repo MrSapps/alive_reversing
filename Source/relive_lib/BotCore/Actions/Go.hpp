@@ -37,6 +37,7 @@ public:
         return true;
     }
     Lines Do(const View& view) const override;
+    bool LinesAreOfTheViewAlone() const override { return true; }
     std::size_t GaitsPerWay() const override;
     Cell EndCell(const View& view, std::size_t variant) const override;
     std::string WhyNoLine(const View& view) const override;

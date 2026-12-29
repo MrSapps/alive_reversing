@@ -154,10 +154,7 @@ public:
     {
         mState.Set(fact.mKey, fact.mValue);
     }
-    void SetFalse(const Fact& fact)
-    {
-        mState.Set(fact.mKey, 0);
-    }
+    void SetFalse(const Fact& fact) { mState.Set(fact.mKey, 0); }
     void Add(const Sligger& slig) { mSligs.push_back(slig); }
     void Add(const Mudokon& mud) { mMuds.push_back(mud); }
     void Add(const Portal& portal) { mPortals.push_back(portal); }
@@ -199,10 +196,11 @@ public:
     void SetBars(const std::vector<std::pair<Place, Cell>>& bars) const;
     std::vector<Cell> BarredIn(Place place) const;
     // Edges of the map a way takes only when there is no other (Runner::AnotherWay)
-    void SetDearEdges(const std::vector<s32>& edges) const { mDearEdges = edges; }
+    void SetDearEdges(const std::vector<s32>& edges) const { mLearnedTimes += mDearEdges != edges; mDearEdges = edges; }
+    u32 LearnedTimes() const { return mLearnedTimes; } // how often what the Runner teaches it (bars, dear edges, places apart or nearer) has changed
     const std::vector<s32>& DearEdges() const { return mDearEdges; }
     // Pairs of places the game has shown to be apart though they share cells: no way into the first ended in the second (Runner::GiveUpTheWishes)
-    void SetApart(const std::vector<std::pair<Place, Place>>& apart) const { mApart = apart; }
+    void SetApart(const std::vector<std::pair<Place, Place>>& apart) const { mLearnedTimes += mApart != apart; mApart = apart; }
     // Whether some cell is in both places
     bool Shares(const Place& one, const Place& other) const;
     // Every place that shares no cell with this one: who comes into it is in none of them
@@ -269,7 +267,7 @@ private:
     mutable std::vector<std::pair<Place, Cell>> mBarred;
     mutable std::vector<std::vector<Cell>> mNearer;
     mutable std::vector<s32> mDearEdges;
-    mutable std::vector<std::pair<Place, Place>> mApart;
+    mutable std::vector<std::pair<Place, Place>> mApart; mutable u32 mLearnedTimes = 0;
     std::string mConflict;
     Cell mHeldCell = -1; // the cell of the Slig Abe holds, when he holds one
     const Bot::NavGraph& mMap;

@@ -104,10 +104,11 @@ u64 Runner::KeyOfLive(const View& view, const Fact& fact)
     return key.Value();
 }
 
-std::vector<Bot::LineStep> Runner::AskLineOf(const View& view, const Action& action, std::size_t variant)
+std::vector<Bot::LineStep> Runner::AskLineOf(const View& view, const Action& action, std::size_t variant, const Lines* made)
 {
-    const Lines lines = action.Do(view);
-    Line line = variant < lines.size() ? lines[variant] : Line(); // (they are made anew each time, from where he stands and what was learned: there may be fewer)
+    const Lines lines = made ? Lines() : mLines.Of(action, view);
+    const Lines& all = made ? *made : lines;
+    Line line = variant < all.size() ? all[variant] : Line(); // (they are made anew each time, from where he stands and what was learned: there may be fewer; or handed on, made from this very view)
     const bool waits = !line.empty() && (line.front().mKind == Step::Kind::eUntil || (view.Ducks() && line.front().mGait == Bot::Gait::eRoll)); // (he goes on hanging, or rolls from his crouch)
     const Line up = line.empty() || waits ? Line() : Hang::PullUp(view, action.WhoDoes());
     if (mStood && action.WaitsThere() && !line.empty() && !line.back().mHangs)
@@ -147,7 +148,7 @@ void Runner::NoteFailedLine(const Bot::Answer& answer)
     }
 }
 
-bool Runner::BeginsAsAFailedOne(const View& view, const Action& action, std::size_t variant)
+bool Runner::BeginsAsAFailedOne(const View& view, const Action& action, std::size_t variant, const Lines& lines)
 {
     const std::string how = AskedHow();
     if (std::none_of(mFailedLines.begin(), mFailedLines.end(), [&how](const FailedLine& failed) { return failed.mHow == how; }))
@@ -155,7 +156,7 @@ bool Runner::BeginsAsAFailedOne(const View& view, const Action& action, std::siz
         return false;
     }
     std::vector<u64> steps;
-    for (const Bot::LineStep& step : AskLineOf(view, action, variant))
+    for (const Bot::LineStep& step : AskLineOf(view, action, variant, &lines))
     {
         steps.push_back(step.Key());
     }

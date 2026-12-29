@@ -138,6 +138,7 @@ std::vector<Cell> View::CellsOf(Place place) const
 
 void View::SetBars(const std::vector<std::pair<Place, Cell>>& bars) const
 {
+    mLearnedTimes += mBarred != bars;
     std::vector<std::pair<Place, Cell>> changed = mBarred; // (a cell that is free again is in its place again)
     changed.insert(changed.end(), bars.begin(), bars.end());
     mBarred = bars;
@@ -151,7 +152,7 @@ void View::SetBars(const std::vector<std::pair<Place, Cell>>& bars) const
 
 void View::SetNearer(const std::vector<std::vector<Cell>>& cells) const
 {
-    mNearer = cells;
+    mLearnedTimes += mNearer != cells; mNearer = cells;
     mPlaces.erase(std::remove_if(mPlaces.begin(), mPlaces.end(), [](const Place& p) { return p.mKind == PlaceKind::eNearer; }), mPlaces.end());
     const Cell here = CellOf(Who::Abe());
     for (std::size_t i = 0; i < mNearer.size(); i++)

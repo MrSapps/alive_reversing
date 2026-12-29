@@ -163,7 +163,7 @@ void Runner::CheckBudget(const Bot::Answer& answer, const View& view)
         return;
     }
     const Action& action = *mOffers.All()[static_cast<std::size_t>(mPlan.mSteps[mAt])];
-    const std::size_t variants = action.Do(view).size();
+    const std::size_t variants = mLines.Of(action, view).size();
     const std::string spent = "BUDGET: " + action.Text() + ", ways x gaits = " + std::to_string(variants) + " x widths " + std::to_string(Widen::Stages()) + ", so far " + std::to_string(mStepTries) + " tries, " +
            std::to_string(mStepFrames) + " frames played, at width " + std::to_string(mStage) + ", variant " + std::to_string(mVariant) + ", wishes " + (mWishes ? "kept" : "given up");
     mAsk.Log("[core] " + spent);

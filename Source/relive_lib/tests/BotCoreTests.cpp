@@ -1025,6 +1025,114 @@ static Bot::Answer FaultAnswer()
     return answer;
 }
 
+// An action with many ways that all begin alike, which counts how often its lines are made
+class DoManyWays final : public BotCore::Action
+{
+public:
+    DoManyWays(std::size_t ways, s32* made) : mWays(ways), mMade(made) {}
+    BotCore::Who WhoDoes() const override { return BotCore::Who::Abe(); }
+    BotCore::Facts Needs() const override { return {}; }
+    BotCore::Facts Changes() const override { return {BotCore::Rescued(7)}; }
+    BotCore::Lines Do(const BotCore::View&) const override
+    {
+        ++*mMade;
+        BotCore::Lines lines;
+        for (std::size_t way = 0; way < mWays; way++)
+        {
+            lines.push_back(BotCore::Line(2 + way, BotCore::Step::Press(Bot::Btn::eChant)));
+        }
+        return lines;
+    }
+    s32 Cost(const Bot::NavGraph&) const override { return 10; }
+    std::string Text() const override { return "Do many ways"; }
+    bool LinesAreOfTheViewAlone() const override { return true; }
+
+private:
+    std::size_t mWays;
+    s32* mMade;
+};
+
+// The first way failed at its first step, and every other way begins with that step: they are passed over without an ask. The lines are made once for all of them, not
+// once more for each (Paramonia's path 8: with some hundred ways a single answer took minutes, and nothing was written meanwhile)
+TEST(BotCoreRunner, TheLinesAreMadeOnceForAllTheWaysThatArePassedOver)
+{
+    const auto madeForTheAnswer = [](std::size_t ways, std::size_t& asked) {
+        Bot::NavGraph map;
+        TablePort port;
+        BotCore::Offers offers;
+        s32 made = 0;
+        BotCore::Runner runner(port, offers, [ways, &made](const BotCore::View&, BotCore::Offers& o) { o.Add<DoManyWays>(ways, &made); });
+        const BotCore::View view(map);
+        runner.Begin(view, {BotCore::Rescued(7)});
+        port.mAnswer.mVerdict = Bot::Verdict::eNoWay;
+        for (int start = 0; start < 4; start++)
+        {
+            Bot::Answer::Stop stop;
+            stop.mStart = start * 8;
+            stop.mKind = Bot::StopKind::eAbeDead;
+            stop.mBy = ReliveTypes::eSlig;
+            stop.mFrame = 3 + start;
+            stop.mPrim = 0;
+            port.mAnswer.mStops.push_back(stop);
+            port.mAnswer.mTried.push_back({start * 8, false});
+        }
+        runner.Step(view); // asks the first way
+        const s32 before = made;
+        const s32 same = runner.Count().mSame;
+        runner.Step(view); // its answer: the other ways begin as the one that failed
+        asked = static_cast<std::size_t>(runner.Count().mSame - same);
+        return made - before;
+    };
+    std::size_t fewPassed = 0;
+    std::size_t manyPassed = 0;
+    const s32 few = madeForTheAnswer(4, fewPassed);
+    const s32 many = madeForTheAnswer(40, manyPassed);
+    EXPECT_EQ(fewPassed, 3u);
+    EXPECT_EQ(manyPassed, 39u);
+    EXPECT_EQ(many, few) << "the lines were made " << many << " times for 40 ways and " << few << " times for 4";
+    EXPECT_LE(few, 2) << "one answer: the lines are made once, and once more when the answer has taught the view something";
+}
+
+// The lines that are kept are of one view as the Runner has taught it: made anew when a dear edge is taught, for another view, and after the turn
+TEST(BotCoreRunner, TheLinesKeptAreMadeAnewWhenWhatTheViewWasTaughtChangesAndForAnotherView)
+{
+    Bot::NavGraph map;
+    s32 made = 0;
+    const DoManyWays action(3, &made);
+    const BotCore::View view(map);
+    const BotCore::View other(map);
+    BotCore::LinesOnce once;
+    once.Of(action, view);
+    once.Of(action, view);
+    EXPECT_EQ(made, 2); // (no turn is under way: nothing is kept)
+    {
+        const BotCore::LinesOnce::Turn turn(once, view);
+        EXPECT_EQ(once.Of(action, view).size(), 3u);
+        EXPECT_EQ(once.Of(action, view).size(), 3u);
+        EXPECT_EQ(made, 3);
+        view.SetDearEdges({});
+        once.Of(action, view);
+        EXPECT_EQ(made, 3); // (taught what it knew already)
+        view.SetDearEdges({4});
+        once.Of(action, view);
+        EXPECT_EQ(made, 4);
+        view.SetDearEdges({});
+        once.Of(action, view);
+        EXPECT_EQ(made, 5); // (and untaught again)
+        once.Of(action, other);
+        once.Of(action, other);
+        EXPECT_EQ(made, 7); // (another view is not the turn's)
+        once.Forget();
+        once.Of(action, view);
+        EXPECT_EQ(made, 8);
+        const DoTwoWays notOfTheViewAlone;
+        EXPECT_EQ(once.Of(notOfTheViewAlone, view).size(), 2u); // (an action that does not say so is asked each time)
+    }
+    once.Of(action, view);
+    once.Of(action, view);
+    EXPECT_EQ(made, 10); // (the turn is over)
+}
+
 TEST(BotCoreRunner, AVariantThatFailsAloneDropsOutAndTheOtherIsAskedTheFaultIsWhenNoneIsLeft)
 {
     Bot::NavGraph map;

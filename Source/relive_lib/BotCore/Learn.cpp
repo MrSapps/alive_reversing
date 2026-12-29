@@ -170,7 +170,7 @@ bool Runner::BarThisFloor(const Action& action, const View& view, Cell from, boo
         }
         const Bot::NavNode& at = nodes[static_cast<std::size_t>(here)];
         const std::vector<Cell> cells = view.CellsOf(place);
-        const s32 reach = wholeLevel || from >= 0 ? 0 : ReachOf(view.Map(), action.Do(view), here);
+        const s32 reach = wholeLevel || from >= 0 ? 0 : ReachOf(view.Map(), mLines.Of(action, view), here);
         const auto elsewhere = [&](Cell cell) {
             const Bot::NavNode& node = nodes[static_cast<std::size_t>(cell)];
             return node.mLine != at.mLine || node.mHalf != at.mHalf || (!wholeLevel && view.ScreenOfCell(cell) != view.ScreenOfCell(here)) || (reach > 0 && std::abs(node.mX - at.mX) > reach);

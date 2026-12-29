@@ -165,6 +165,7 @@ void Runner::MakePlan(const View& view, bool spendsTheLast)
 {
     const auto t0 = std::chrono::steady_clock::now();
     mOffers = Offers();
+    mLines.Forget(); // (they were of the actions that are gone)
     mFind(view, mOffers);
     if (!spendsTheLast)
     {
