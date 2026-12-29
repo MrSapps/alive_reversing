@@ -3982,8 +3982,10 @@ public:
     {
         auto view = std::make_unique<BotCore::WorldView>(mMap);
         view->PretendAt(BotCore::Who::Abe(), 5);
+        std::for_each(mTrue.begin(), mTrue.end(), [&view](const BotCore::Fact& fact) { view->SetTrue(fact); });
         return view;
     }
+    BotCore::Facts mTrue; // what the look-ahead's world has besides
 
 private:
     const Bot::NavGraph& mMap;
@@ -7807,6 +7809,56 @@ TEST(BotCoreRunner, WhatWasSeenToPassIsDoneNext)
         runner.Step(view);
     }
     EXPECT_TRUE(Logged(port, "ask Seen to pass"));
+}
+
+// The same after a switch that is turned for good, where the next action has more than one way: the way on is found by a look at large, and it is the next step of the plan. (Mudanchee,
+// vault 5: the lever opened the gates and the Scrab was seen to kill the Fleeches behind them; the plan made anew was cheaper by turning the lever back)
+TEST(BotCoreRunner, TheWayOnFromASwitchThatIsTheNextStepOfThePlanIsDoneNext)
+{
+    Bot::NavGraph map;
+    LookingPort port(map);
+    BotCore::PossibleActions offers;
+    const BotCore::Fact open = BotCore::SwitchIs(5, 1);
+    bool pulled = false;
+    BotCore::Runner runner(port, offers, [&](const BotCore::WorldView&, BotCore::PossibleActions& o) {
+        o.Add<FakeAction>("Pull", BotCore::Facts{}, BotCore::Facts{open}, 4u);
+        o.Add<FakeAction>("Seen to pass", BotCore::Facts{open}, BotCore::Facts{BotCore::Rescued(7)}, 5u, 2u);
+        if (pulled)
+        {
+            o.Add<DoIt>(); // (cheaper)
+        }
+    });
+    port.mRespond = [&port, &open](const Bot::Ask& ask, Bot::Answer& answer) {
+        answer = Bot::Answer();
+        answer.mVerdict = Bot::Verdict::ePass;
+        port.mTrue = {open};
+        if (ask.mMakeThen && ask.mMakeThen(nullptr)) // (after the last step there is nothing more to ask)
+        {
+            Bot::Answer no;
+            no.mVerdict = Bot::Verdict::eNoWay;
+            no.mTried.push_back({0, false});
+            no.mStops.push_back({});
+            ASSERT_TRUE(ask.mMakeThen(&no)); // (the second way is the one that passes)
+            answer.mThenAnswer = std::make_shared<Bot::Answer>();
+            answer.mThenAnswer->mVerdict = Bot::Verdict::ePass;
+        }
+    };
+    BotCore::WorldView view(map);
+    view.PretendAt(BotCore::Who::Abe(), 5);
+    runner.Begin(view, {BotCore::Rescued(7)});
+    for (int i = 0; i < 4 && !Logged(port, "the next action passes from the end of this line"); i++)
+    {
+        runner.Step(view);
+    }
+    ASSERT_TRUE(Logged(port, "the next action passes from the end of this line")) << port.Said();
+    pulled = true;
+    view.SetTrue(open);
+    for (int i = 0; i < 4 && !Logged(port, "ask Seen to pass"); i++)
+    {
+        runner.Step(view);
+        EXPECT_FALSE(Logged(port, "ask Do it"));
+    }
+    EXPECT_TRUE(Logged(port, "ask Seen to pass way 1 "));
 }
 
 // Two variants with the same steps, and one with other ones: when the first fails in its first step, the second is not asked (it would fail alike), the third is

@@ -71,7 +71,7 @@ public:
     const std::vector<Never>& Nevers() const { return mNevers; }
     // What a way back left owed (WayBack): nevers that only another screen of their creature ends, or its death
     void Owe(const std::vector<Never>& owed) { mNevers.insert(mNevers.end(), owed.begin(), owed.end()); }
-    std::string InHand() const; // the action of the plan's step in hand (none: empty)
+    std::string InHand() const; std::size_t WayInHand() const { return mVariant; } // the action of the plan's step in hand (none: empty), and the way and gait it is asked by
     void ForgetNevers() { mNevers.clear(); mSleeping.clear(); mDearEdges.clear(); }
     void ForgetNoLines() { mNoLine.clear(); } // (what the game was asked about meanwhile gives some of them a line)
     const std::string& Why() const { return mWhy; }
@@ -278,7 +278,7 @@ private:
     std::set<std::pair<std::string, Cell>> mSafeEnds; // (an action, a cell it is asked from): he comes to no harm there, so the line to it is played without asking first
     Who mChainWho;
     std::string mProven; // the next action, seen to pass from the end of the line that is played, and the start it passed at
-    s32 mProvenAt = 0;
+    s32 mProvenAt = 0; std::size_t mProvenWay = 0; void NoteWhatWasProven(const Bot::Answer& answer); // (and by which way and gait)
     u32 mTicket = 0;
     bool mVerify = false;
     std::vector<Never> mNevers; std::vector<Never> mSleeping; // (the second: over by the turn of a switch, which may be turned back)

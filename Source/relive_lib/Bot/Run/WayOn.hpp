@@ -29,6 +29,9 @@ public:
     const Bot::Answer& Ended(const Bot::Answer& last) const { return mEnded ? *mEnded : last; }
     const JumpedThings& Jumped() const { return mJumped; } // under the jumps of the ways on that failed
     const std::vector<Bot::LineStep>& LastLine() const { return mLine; }
+    // The first step of the way on that was asked last, and by which way and gait: the one that passed, when it did (none where that look went on past a step he can not stay at)
+    std::string ItsAction() const { return mGoesOn > 0 ? std::string() : mLast.mAction; }
+    std::size_t ItsWay() const { return mLast.mWay; }
 
 private:
     class Port; // the asks of its Runner, kept for the look-ahead that is under way
@@ -39,6 +42,7 @@ private:
     {
         std::shared_ptr<Bot::Ask> mAsk;
         std::string mAction;
+        std::size_t mWay = 0;
     };
     std::unique_ptr<Port> mPort;
     std::vector<Runner::Wanted> mWanted;

@@ -174,7 +174,7 @@ std::shared_ptr<Bot::Ask> WayOn::Next(const Bot::Answer* answer)
                     ask->mLine[0].mPrim.mKeen = true;
                 }
                 mLine = ask->mLine;
-                mLast = {ask, mRunner->InHand()};
+                mLast = {ask, mRunner->InHand(), mRunner->WayInHand()};
                 return ask;
             }
         }

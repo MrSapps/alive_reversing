@@ -1,5 +1,6 @@
 #include <algorithm>
 #include "../Run/Runner.hpp"
+#include "../Run/WayOn.hpp"
 #include "../Run/Widen.hpp"
 
 // What the Runner learns from the answers and from a step that was played.
@@ -38,6 +39,16 @@ void Runner::GiveWhatIsLearned(const WorldView& view) const
     view.SetApart(mApart);
     view.SetNearer(mNearer);
     view.SetDearEdges(DearEdges());
+}
+
+// The next action that was seen to pass from the end of the line that is played. One found by the look at large counts after a switch alone: a plan made anew may turn that
+// back. After a walk there may be a better one from where he is then
+void Runner::NoteWhatWasProven(const Bot::Answer& answer)
+{
+    const bool atLarge = !mFromStop.mAction && !mChainAction && mWayOn && TurnsASwitch(*mOffers.All()[static_cast<std::size_t>(mPlan.mSteps[mAt])]);
+    mProven = !answer.mThenAnswer ? "" : mFromStop.mAction ? mFromStop.mAction->Text() : mChainAction ? mChainAction->Text() : atLarge ? mWayOn->ItsAction() : "";
+    mProvenWay = mFromStop.mAction ? mFromStop.mVariant : atLarge ? mWayOn->ItsWay() : 0;
+    mProvenAt = answer.mThenAnswer ? answer.mThenAnswer->mStart : 0;
 }
 
 static const s32 kFramesOff = 16; // search: he is a few frames later there than the look-ahead was
@@ -91,7 +102,7 @@ bool Runner::VerifyPassedLine(const WorldView& view, Turn& turn)
         BeginStep();
         // (and asked again from here with all that comes after it: he is not there at the very frame the look-ahead was, and what is for good is never played unasked)
         mLater = std::max(0, mProvenAt - kFramesOff);
-        mVariant = mFromStop.mAction ? mFromStop.mVariant : 0; // (by the way and gait it was seen to pass by)
+        mVariant = mProvenWay; // (it was seen to pass by that one)
         mSeenAt = mProvenAt + (mFromStop.mAction ? Widen::Stay() : 0); // (from a stop it was asked after the turns he is to stay there, which are not played)
     }
     mProven.clear();
