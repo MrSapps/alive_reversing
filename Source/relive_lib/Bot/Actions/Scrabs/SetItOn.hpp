@@ -10,11 +10,19 @@
 // May know: the hunters and the floor each is on (WorldView), the map's gates, the chant of an errand (BeastErrand).
 namespace BotCore {
 
+// Those of another screen it goes on to when the ones before are dead
+struct MorePrey final
+{
+    std::vector<Hunter> mPrey;
+    s32 mTo = 0;        // where the nearest of them is
+    bool mLeft = false; // that is to the left of where it was before
+};
+
 class SetItOn final : public Action
 {
 public:
     // prey: those of one screen on the beast's floor, the farthest from it first; gates: what has to be so for it to come to them
-    SetItOn(const Hunter& beast, const std::vector<Hunter>& prey, const std::vector<s32>& at, const Facts& gates, bool left) : mBeast(beast.mId), mHowls(!beast.mEatsMeat), mPrey(prey), mAt(at), mGates(gates), mLeft(left) {}
+    SetItOn(const Hunter& beast, const std::vector<Hunter>& prey, const std::vector<s32>& at, const Facts& gates, bool left, s32 home = -1, const std::vector<MorePrey>& then = {}) : mBeast(beast.mId), mHowls(!beast.mEatsMeat), mComesDownBy(beast.mComesDownBy), mPrey(prey), mAt(at), mGates(gates), mLeft(left), mHome(home), mThen(then) {}
     Who WhoDoes() const override { return Who::Abe(); }
     Facts Preconditions() const override; // (it is on his screen, and nothing is shut between it and them)
     Facts ExpectedResult() const override; // they are dead; and the chant spends the power to be unseen, if he has it
@@ -26,15 +34,20 @@ public:
     static void Find(const WorldView& view, PossibleActions& offers);
 
 private:
-    void Spins(Lines& lines) const;
-    void Stamps(Lines& lines) const;
-    Line ThenItIsLetGo(Line line, u32 keys) const; // they are dead one after the other while the keys are held
+    void Spins(Lines& lines, bool home) const;
+    void Stamps(Lines& lines, bool home) const;
+    std::vector<Hunter> AllOfThem() const;
+    Line ThenItIsLetGo(Line line, u32 keys, bool home) const; // they are dead one after the other while the keys are held; home: it is brought back first
     u32 mBeast;
     bool mHowls; // a Scrab
+    s32 mComesDownBy; // the switch that brings it down its web first (0: it is on its floor)
+    Line TakesIt() const; // the chant, once the game shows it on a floor
     std::vector<Hunter> mPrey;
     std::vector<s32> mAt; // where each of them is
     Facts mGates;
     bool mLeft; // they are to the left of it
+    s32 mHome; // where it is brought to when they are dead: beside the other of its kind, else where it stood (none: it is let go where the last of them died)
+    std::vector<MorePrey> mThen; // all it can come to in one go: those of the other screens, the nearest first
 };
 
 } // namespace BotCore

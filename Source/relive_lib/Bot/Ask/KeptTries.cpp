@@ -41,10 +41,17 @@ static u64 NumberOf(const Guid& id)
     return std::hash<std::string>()(id.ToString());
 }
 
+static u64 NumberOf(const std::vector<Guid>& ids)
+{
+    Mix all(ids.size());
+    std::for_each(ids.begin(), ids.end(), [&all](const Guid& id) { all.Add(NumberOf(id)); });
+    return all.Value();
+}
+
 // What has a say in every turn of a try, whatever the line
 u64 KeptTries::KeyOf(u64 world, const Ask& ask, s32 start, s32 from)
 {
-    return Mix(world).Add(static_cast<u32>(start)).Add(static_cast<u32>(from)).Add(static_cast<u32>(ask.mHorizon)).Add((ask.mWatchMudokons ? 1u : 0u) | (ask.mMayLeavePath ? 2u : 0u) | (ask.mEndsPossession ? 4u : 0u)).Add(NumberOf(ask.mDriven)).Value();
+    return Mix(world).Add(static_cast<u32>(start)).Add(static_cast<u32>(from)).Add(static_cast<u32>(ask.mHorizon)).Add((ask.mWatchMudokons ? 1u : 0u) | (ask.mMayLeavePath ? 2u : 0u) | (ask.mEndsPossession ? 4u : 0u)).Add(NumberOf(ask.mDriven)).Add(NumberOf(ask.mMindsBitesOf)).Value();
 }
 
 // And what has one once the line is over

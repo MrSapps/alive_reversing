@@ -91,6 +91,7 @@ enum class OfTheBeast : u8
     eStays,
     eCharged,
     eLives,
+    eDown,
 };
 // How far a talk is with a sentry, a Mudokon that sings or a door's lock, read from the game now (TalkFacts)
 enum class Talking : u8
@@ -235,6 +236,7 @@ inline Fact HoldsBeast(u32 hunterId) { return OfBeast(OfTheBeast::eHeld, static_
 inline Fact HeReaches(s32 x, bool left) { return OfBeast(OfTheBeast::eHeReaches, x * 2 + (left ? 1 : 0)); } // packing: Abe himself has come to x, going that way
 inline Fact HeStands() { return OfBeast(OfTheBeast::eHeStands); } // packing: Abe himself is idle, he neither walks nor slides
 inline Fact BeastIsCharged() { return OfBeast(OfTheBeast::eCharged); } // packing: the Scrab he holds has howled, and its next attack is the spin
+inline Fact BeastIsDown(u32 hunterId) { return OfBeast(OfTheBeast::eDown, static_cast<s32>(hunterId)); } // that Paramite is on a floor: it has come down its web
 // The one he holds has come to x, going that way
 inline Fact BeastReaches(s32 x, bool left) { return OfBeast(OfTheBeast::eReaches, x * 2 + (left ? 1 : 0)); } // packing
 Fact Through(u32 leverId);               // Abe stands on the floor under the trap door that lever opens

@@ -210,6 +210,8 @@ struct Ask final
     bool mPlay = false;
     // The Mudokons alive when the ask is made must all be alive (or rescued) in every frame of a try: one gone is a failed try
     bool mWatchMudokons = true;
+    // Health that one of these takes from him ends the try as hurt, also where nobody has to be saved (their TLVs): something on offer kills them, so he does not go through their bites
+    std::vector<Guid> mMindsBitesOf;
     // The first start tried is "go now": if it passes it is the answer, one try (the later starts are only for when it fails)
     bool mGoNow = false;
     // False: a try that takes him to another path or level fails (eLeftPath). True: the ask is about leaving (an exit), and the path

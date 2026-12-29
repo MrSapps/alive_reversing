@@ -192,7 +192,7 @@ private:
     bool TakeAnswer(const WorldView& view, Turn& turn);
     void SkipStep(const Action& action);
     void AskOrPlanAgain(const WorldView& view, const Action& action);
-    bool LiftEarlyNevers();
+    bool LiftEarlyNevers(); std::vector<Guid> WhoseBitesHeMinds(const Action& action, const WorldView& view) const; // (the second: RunnerBitten.cpp)
     void NoteStoppers(const Bot::Answer& answer, const WorldView& view); void NoteTheScreenOfItsSlig(const Action& action, const WorldView& view); void NoteTheRow(const WorldView& view);
     void NoteWhatLiesBeyond(const WorldView& view); void NoteWhatHeJumps(const Action& action, const WorldView& view); void PlanWithoutWhatHeJumps(const WorldView& view);
     static std::vector<Guid> Beyond(const Never& never, const Action& action, const WorldView& view);

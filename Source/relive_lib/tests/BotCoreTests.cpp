@@ -4094,6 +4094,32 @@ TEST(BotCoreWayOn, AStepHeCanNotStayAtTheEndOfIsAWayOnWhenTheNextOneLeaves)
     EXPECT_TRUE(Logged(game.mPort, "by Step 2"));
 }
 
+// One gait got him where the way on ends and the hunter there was the end of him at every start: with something on offer that kills it no other gait of that way is
+// tried, he does not go there while it lives. With nothing to kill it by the next gait is asked as before
+TEST(BotCoreWayOn, HeDoesNotGoWhereHeDiedAtEveryStartWhileWhoDidItCanBeKilled)
+{
+    for (const bool killable : {true, false})
+    {
+        StepsWithAHunter game;
+        const BotCore::Fact wanted = BotCore::Rescued(7);
+        const auto find = [&](const BotCore::WorldView&, BotCore::PossibleActions& o) {
+            o.Add<FakeAction>("Go down", BotCore::Facts{}, BotCore::Facts{wanted}, 4u, 2u);
+            killable ? void(o.Add<FakeAction>("Have it killed", BotCore::Facts{BotCore::SwitchIs(3, 1)}, BotCore::Facts{BotCore::Dead(9)}, 4u)) : void();
+        };
+        const BotCore::Runner learned(game.mPort, game.mOffers, find);
+        BotCore::WayOn look(game.mPort, {{wanted, find}}, learned, {}, true);
+        ASSERT_NE(look.Next(nullptr), nullptr);
+        Bot::Answer answer;
+        answer.mVerdict = Bot::Verdict::eCantStay;
+        answer.mTried.push_back({0, false});
+        Bot::Answer::Stop died;
+        died.mKind = Bot::StopKind::eAbeDead;
+        died.mInTail = true;
+        answer.mStops.push_back(died); // (by the hunter of the fixture: its TLV is the one a stop names when none is set)
+        EXPECT_EQ(look.Next(&answer) == nullptr, killable) << game.mPort.Said();
+    }
+}
+
 // Nothing passes from the door: it is no way on, and what is said of it is how the ones he was to stay after had ended
 TEST(BotCoreWayOn, AStepHeCanNotStayAtTheEndOfIsNoWayOnWhenNothingComesAfterIt)
 {
@@ -4719,6 +4745,86 @@ TEST(BotCoreRunner, WhatIsOwedToAHunterByAGateHangsOnTheGatesSwitch)
         using Gates = std::vector<std::pair<s32, bool>>;
         EXPECT_EQ(owed.mGates, gate == Gate::eNone ? Gates{} : (Gates{{161, false}, {162, false}})) << static_cast<s32>(gate);
     }
+}
+
+// He does not go through the bites of what he can have killed first: the ask of an action names those that another action on offer kills, not the others, and the
+// action that kills them is asked without that
+TEST(BotCoreRunner, AnAskMindsTheBitesOfThoseAnotherActionOnOfferKills)
+{
+    Bot::NavGraph map;
+    const BotCore::Fact there = BotCore::SwitchIs(5, 1);
+    LookingPort port(map);
+    BotCore::Hunter fleech;
+    fleech.mId = 8;
+    fleech.mGuid = Guid::NewGuid();
+    BotCore::Hunter other;
+    other.mId = 9;
+    other.mGuid = Guid::NewGuid();
+    BotCore::PossibleActions offers;
+    BotCore::Runner runner(port, offers, [&](const BotCore::WorldView&, BotCore::PossibleActions& o) {
+        o.Add<FakeAction>("Go", BotCore::Facts{}, BotCore::Facts{there}, 4u);
+        o.Add<FakeAction>("Kill", BotCore::Facts{}, BotCore::Facts{BotCore::Dead(8)}, 4u);
+    });
+    std::vector<Guid> minded;
+    bool asked = false;
+    port.mRespond = [&](const Bot::Ask& ask, Bot::Answer& answer) {
+        minded = asked ? minded : ask.mMindsBitesOf;
+        asked = true;
+        answer = Bot::Answer();
+        answer.mVerdict = Bot::Verdict::ePass;
+    };
+    BotCore::WorldView view(map);
+    view.Add(fleech);
+    view.Add(other);
+    view.PretendAt(BotCore::Who::Abe(), 5);
+    runner.Begin(view, {there});
+    for (int i = 0; i < 20 && !asked; i++)
+    {
+        runner.Step(view);
+    }
+    ASSERT_TRUE(asked);
+    EXPECT_EQ(minded, std::vector<Guid>{fleech.mGuid});
+    BotCore::PossibleActions kills;
+    BotCore::Runner killer(port, kills, [&](const BotCore::WorldView&, BotCore::PossibleActions& o) { o.Add<FakeAction>("Kill", BotCore::Facts{}, BotCore::Facts{BotCore::Dead(8)}, 4u); });
+    asked = false;
+    minded = {fleech.mGuid};
+    killer.Begin(view, {BotCore::Dead(8)});
+    for (int i = 0; i < 20 && !asked; i++)
+    {
+        killer.Step(view);
+    }
+    ASSERT_TRUE(asked);
+    EXPECT_TRUE(minded.empty());
+    // (a kill that cannot begin where he stands, here for a switch: he goes through the bites as before)
+    BotCore::PossibleActions shut;
+    BotCore::Runner waits(port, shut, [&](const BotCore::WorldView&, BotCore::PossibleActions& o) {
+        o.Add<FakeAction>("Go", BotCore::Facts{}, BotCore::Facts{there}, 4u);
+        o.Add<FakeAction>("Kill", BotCore::Facts{BotCore::SwitchIs(7, 1)}, BotCore::Facts{BotCore::Dead(8)}, 4u);
+    });
+    asked = false;
+    minded = {fleech.mGuid};
+    waits.Begin(view, {there});
+    for (int i = 0; i < 20 && !asked; i++)
+    {
+        waits.Step(view);
+    }
+    ASSERT_TRUE(asked);
+    EXPECT_TRUE(minded.empty());
+    // (a kill by a beast that is taken from a screen he is not on: no way to it is made for the bites)
+    BotCore::PossibleActions far;
+    BotCore::Runner away(port, far, [&](const BotCore::WorldView&, BotCore::PossibleActions& o) {
+        o.Add<FakeAction>("Go", BotCore::Facts{}, BotCore::Facts{there}, 4u);
+        o.Add<FakeAction>("Kill", BotCore::Facts{BotCore::In(BotCore::Who::Abe(), {BotCore::PlaceKind::eSligScreen, 9})}, BotCore::Facts{BotCore::Dead(8)}, 4u);
+    });
+    asked = false;
+    minded = {fleech.mGuid};
+    away.Begin(view, {there});
+    for (int i = 0; i < 20 && !asked; i++)
+    {
+        away.Step(view);
+    }
+    ASSERT_TRUE(asked);
+    EXPECT_TRUE(minded.empty());
 }
 
 // Two ways of the pull, and only from where the second ends is there a way on: when the first has none at any moment the second is asked, and no never is said
