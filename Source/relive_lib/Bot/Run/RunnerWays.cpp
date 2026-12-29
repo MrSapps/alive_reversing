@@ -121,6 +121,7 @@ bool Runner::AnotherWay(const Action& action, const WorldView& view)
             const Bot::NavNode& from = view.Map().Nodes()[static_cast<std::size_t>(edge.mFrom)];
             names += names.size() > kNamesShown ? std::string() : std::string(names.empty() ? "" : ", ") + Bot::EdgeKindName(edge.mKind) + " at " + std::to_string(from.mX) + "," + std::to_string(from.mY) + (dear.mStopper.mType == ReliveTypes::eNone ? "" : std::string(" by ") + ReliveTypeName(dear.mStopper.mType));
             dear.mInForce = true;
+            dear.mFresh = true;
         }
     }
     if (names.empty())
@@ -129,15 +130,21 @@ bool Runner::AnotherWay(const Action& action, const WorldView& view)
     }
     view.SetDearEdges(DearEdges());
     const bool another = !SameLines(before, mLines.Of(action, view));
-    mAsk.Log("[core] " + action.Text() + ": no start gets past: " + names + (another ? ": another way" : ": there is no other way: the first one again, with later starts"));
-    if (!another)
+    // (the edges that were dear before have a way round them, the one that has just failed somewhere else: they stay, and it is that way that has its later starts)
+    const bool wentRound = std::any_of(mDearEdges.begin(), mDearEdges.end(), [](const DearEdge& dear) { return dear.mInForce && !dear.mFresh; });
+    mAsk.Log("[core] " + action.Text() + ": no start gets past: " + names + (another ? ": another way" : wentRound ? ": there is no way round these: this one again, with later starts" : ": there is no other way: the first one again, with later starts"));
+    for (DearEdge& dear : mDearEdges)
     {
-        // (all of them have failed at the first widths: which way it is does not decide it, so when does, and the first is the quickest)
-        for (DearEdge& dear : mDearEdges)
+        // (those have failed at the first widths: which way it is does not decide it, so when does)
+        if (!another && dear.mFresh)
         {
             dear.mInForce = false;
             dear.mGoneRound.push_back(action.Text());
         }
+        dear.mFresh = false;
+    }
+    if (!another)
+    {
         view.SetDearEdges(DearEdges());
     }
     if (another)

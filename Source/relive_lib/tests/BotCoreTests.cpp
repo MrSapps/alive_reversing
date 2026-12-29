@@ -6621,6 +6621,88 @@ TEST(BotCoreRunner, ADropThatCameDownOnAFloorBetweenIsTheWayFromThenOn)
     EXPECT_FALSE(Logged(port, "there is no other way"));
 }
 
+// The first way is his end at every start, in the drop off the upper floor (Bonewerkz 4: the hop down the shaft of drills). The way round it, down a hoist to a floor
+// between, gets past that and is his end further on, at a door both ways go through: there is no way round that. The drop stays dear: it is the way over the floor
+// between that has the later starts, not the first one again
+TEST(BotCoreRunner, TheWayRoundStaysWhenItFailsSomewhereElse)
+{
+    Bot::NavInput in;
+    in.mCamW = 1024;
+    in.mCamH = 480;
+    in.mLines = {Line(250, 110, 400, 110, 0), Line(250, 160, 330, 160, 0), Line(250, 210, 610, 210, 0), Line(1300, 40, 1600, 40, 0)}; // (the last on another screen and far above: no jump comes to it)
+    in.mMeasured = true;
+    Bot::NavGraph map;
+    map.Build(in);
+    const BotCore::Cell from = map.NodeAt(275, 110, false);
+    const BotCore::Cell between = map.NodeAt(300, 160, false);
+    const BotCore::Cell door = map.NodeAt(600, 210, false);
+    const BotCore::Cell to = map.NodeAt(1400, 40, false);
+    ASSERT_GE(from, 0);
+    ASSERT_GE(between, 0);
+    ASSERT_GE(door, 0);
+    ASSERT_GE(to, 0);
+    Bot::NavEdge down;
+    down.mFrom = from;
+    down.mTo = between;
+    down.mKind = Bot::EdgeKind::eHoistDown;
+    down.mCost = 300; // (dearer than the drop off the floor's end)
+    ASSERT_TRUE(map.Learn(down));
+    Bot::NavEdge through;
+    through.mFrom = door;
+    through.mTo = to;
+    through.mKind = Bot::EdgeKind::eDoor;
+    through.mCost = 80;
+    ASSERT_TRUE(map.Learn(through));
+    TablePort port;
+    BotCore::PossibleActions offers;
+    BotCore::Runner runner(port, offers, [](const BotCore::WorldView& view, BotCore::PossibleActions& o) { BotCore::Go::Find(view, o); });
+    BotCore::WorldView view(map);
+    BotCore::Mudokon mud;
+    mud.mId = 7;
+    mud.mCell = to;
+    mud.mTalkCells = {to};
+    view.Add(mud);
+    view.SetTrue(BotCore::At(BotCore::Who::Abe(), from));
+    view.Refresh();
+    std::vector<bool> overTheFloorBetween; // of each ask: whether its line goes down the hoist
+    port.mRespond = [&](const Bot::Ask& ask, Bot::Answer& answer) {
+        const auto waitsFor = [&ask](const BotCore::Fact& fact) { return std::find_if(ask.mLine.begin(), ask.mLine.end(), [&fact](const Bot::LineStep& step) { return step.mUntilName == BotCore::FactText(fact); }); };
+        const bool hoist = waitsFor(BotCore::At(BotCore::Who::Abe(), between)) != ask.mLine.end();
+        // (his end is in the first drop, hop or jump off the upper floor; down the hoist he comes as far as the door, and it is there)
+        const auto drop = std::find_if(ask.mLine.begin(), ask.mLine.end(), [](const Bot::LineStep& step) { return step.mUntilName.rfind("ComesUpOn", 0) == 0 || step.mUntilName.rfind("OnFloorOf", 0) == 0; });
+        const auto end = hoist ? waitsFor(BotCore::At(BotCore::Who::Abe(), to)) : drop;
+        overTheFloorBetween.push_back(hoist);
+        answer = {};
+        answer.mVerdict = end == ask.mLine.end() ? Bot::Verdict::ePass : Bot::Verdict::eNoWay;
+        for (int i = 0; i < 3 && end != ask.mLine.end(); i++)
+        {
+            Bot::Answer::Stop stop;
+            stop.mStart = ask.mStarts.mFirst + i * 8;
+            stop.mKind = Bot::StopKind::eAbeDead;
+            stop.mPrim = static_cast<s32>(end - ask.mLine.begin());
+            stop.mX = hoist ? 900 : 420;
+            stop.mY = hoist ? 100 : 150; // (in the air: no way of the map covers the spot)
+            stop.mFrame = 40 + i * i * 20;
+            answer.mStops.push_back(stop);
+            answer.mTried.push_back({stop.mStart, false});
+        }
+    };
+    runner.Begin(view, {BotCore::In(BotCore::Who::Abe(), BotCore::Place{BotCore::PlaceKind::eHello, 7})});
+    std::size_t saidAt = 0;
+    for (int i = 0; i < 200 && (saidAt == 0 || overTheFloorBetween.size() < saidAt + 4); i++)
+    {
+        runner.Step(view);
+        saidAt = saidAt == 0 && Logged(port, "there is no way round these: this one again") ? overTheFloorBetween.size() : saidAt;
+    }
+    SCOPED_TRACE(port.Said());
+    ASSERT_TRUE(Logged(port, ": another way"));
+    ASSERT_TRUE(Logged(port, "there is no way round these: this one again"));
+    EXPECT_FALSE(Logged(port, "the first one again"));
+    ASSERT_GT(overTheFloorBetween.size(), saidAt);
+    EXPECT_TRUE(std::all_of(overTheFloorBetween.begin() + static_cast<std::ptrdiff_t>(saidAt), overTheFloorBetween.end(), [](bool over) { return over; }));
+    EXPECT_FALSE(overTheFloorBetween.front());
+}
+
 // Who ends him on the way could be dealt with: that comes before a stop on the way, but not where he goes to what he rides, in which nobody gets at him
 TEST(BotCoreRunner, HeComesNearerToHisRideBeforeAnythingIsDoneAboutWhoIsInTheWay)
 {
