@@ -2,6 +2,8 @@
 
 #include "../Action.hpp"
 #include "../../World/Things.hpp"
+#include "../Use/PullLever.hpp"
+#include <optional>
 
 // He takes over a Scrab or a Paramite, sends it along its floor to the creatures that stand there on one screen, has it kill each of them, and is himself again. A Scrab howls
 // first, where he took it over (those on another screen do not hear that), and goes through them in a spin, which kills in every turn of it; or, as any of the two, it stamps until
@@ -23,6 +25,10 @@ class SetItOn final : public Action
 public:
     // prey: those of one screen on the beast's floor, the farthest from it first; gates: what has to be so for it to come to them
     SetItOn(const Hunter& beast, const std::vector<Hunter>& prey, const std::vector<s32>& at, const Facts& gates, bool left, s32 home = -1, const std::vector<MorePrey>& then = {}) : mBeast(beast.mId), mHowls(!beast.mEatsMeat), mComesDownBy(beast.mComesDownBy), mPrey(prey), mAt(at), mGates(gates), mLeft(left), mHome(home), mThen(then) {}
+    // The same, begun at the lever of its own gate, as that one stands once the gate is open: it is walked back in to the end of its pen, and he shuts it in as soon as he is himself
+    void ShutItInBy(const Lever& lever, u32 beast) { mShuts = lever; mBeastsNumber = beast; }
+    // It can be shut in by a lever, and this is the one that leaves it loose
+    void LeavesItLoose() { mLoose = true; }
     Who WhoDoes() const override { return Who::Abe(); }
     Facts Preconditions() const override; // (it is on his screen, and nothing is shut between it and them)
     Facts ExpectedResult() const override; // they are dead; and the chant spends the power to be unseen, if he has it
@@ -47,6 +53,11 @@ private:
     Facts mGates;
     bool mLeft; // they are to the left of it
     s32 mHome; // where it is brought to when they are dead: beside the other of its kind, else where it stood (none: it is let go where the last of them died)
+    Line WalkedBackAndShutIn(Line line, const Line& pull) const;
+    Lines Kills(const WorldView& view, bool home) const;
+    std::optional<Lever> mShuts;
+    u32 mBeastsNumber = 0; // (of its guid)
+    bool mLoose = false;
     std::vector<MorePrey> mThen; // all it can come to in one go: those of the other screens, the nearest first
 };
 

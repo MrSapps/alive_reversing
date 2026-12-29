@@ -628,6 +628,68 @@ TEST(BotCoreBeast, AScrabIsSetOnTheFleechesOfItsFloor)
     EXPECT_TRUE(none.All().empty());
 }
 
+// Mudanchee's vault, path 4: the Scrab that has killed the Fleeches was let go behind its open gate, and stood in his way from then on. Where a lever turns the gate of its pen, by itself or
+// by a timer after it, the kill is on offer from that lever with an end of its own: it is walked back in and shut in. That is cheaper than to leave it loose, whether the gate is open yet or not
+TEST(BotCoreBeast, AScrabThatHasKilledIsShutInAgainByTheLeverOfItsPen)
+{
+    NavInput in = AFloorWithAWeb();
+    NavFeature gate = Feature(FeatureKind::eBarrier, 400, 230, 424, 260);
+    gate.mSwitch = 167;
+    gate.mSolid = true;
+    gate.mStartClosed = true;
+    in.mFeatures.push_back(gate);
+    NavGraph map;
+    map.Build(in);
+    World world;
+    world.mBeastsAreTaken = true;
+    Entity scrab = MakeEntity(EntityKind::eScrab, 7, 540, 220, 560, 260);
+    Entity fleech = MakeEntity(EntityKind::eFleech, 8, 290, 240, 310, 260);
+    scrab.mGuid = Guid::NewGuid();
+    fleech.mGuid = Guid::NewGuid();
+    world.mEntities = {scrab, fleech};
+    AbeState abe;
+    abe.mValid = true;
+    abe.mOnGround = true;
+    abe.mMove = Move::eIdle;
+    abe.mPath = 1;
+    abe.mX = 465;
+    abe.mY = 260;
+    const auto has = [](const BotCore::Facts& facts, const BotCore::Fact& fact) { return std::find(facts.begin(), facts.end(), fact) != facts.end(); };
+    for (const bool open : {true, false})
+    {
+        BotCore::WorldView view(world, abe, map);
+        BotCore::Lever lever;
+        lever.mId = 3003;
+        lever.mSwitch = 166;
+        lever.mValueAfterPull = open ? 0 : 1;
+        lever.mFollow = {BotCore::SwitchIs(167, open ? 0 : 1)};
+        lever.mStands = {{view.CellOf(BotCore::Who::Abe()), true}};
+        view.Add(lever);
+        BotCore::PossibleActions offers;
+        BotCore::SetItOn::Find(view, offers);
+        ASSERT_EQ(offers.All().size(), 2u) << open;
+        const BotCore::Action& shuts = *offers.All()[0];
+        const BotCore::Action& leaves = *offers.All()[1];
+        EXPECT_EQ(shuts.Text(), "Have hunter#7 kill #8 and shut it in by lever#3003");
+        EXPECT_EQ(leaves.Text(), "Have hunter#7 kill #8");
+        EXPECT_LT(shuts.Cost(map), leaves.Cost(map));
+        EXPECT_TRUE(has(shuts.Preconditions(), BotCore::In(BotCore::Who::Abe(), {BotCore::PlaceKind::eLeverStand, 3003})));
+        EXPECT_TRUE(has(shuts.Preconditions(), BotCore::SwitchIs(167, 1)));
+        EXPECT_TRUE(has(shuts.ExpectedResult(), BotCore::SwitchIs(167, 0))) << open;
+        EXPECT_TRUE(has(shuts.ExpectedResult(), BotCore::Dead(8)));
+        EXPECT_TRUE(has(shuts.ExpectedResult(), BotCore::Changed(BotCore::NumberOfGuid(scrab.mGuid))));
+        const BotCore::Lines lines = shuts.InputToPerform(view);
+        ASSERT_FALSE(lines.empty()) << open;
+        for (const BotCore::Line& line : lines)
+        {
+            const auto at = [&line](const BotCore::Fact& fact) { return std::find_if(line.begin(), line.end(), [&fact](const BotCore::Step& step) { return step.mFact == fact; }) - line.begin(); };
+            EXPECT_LT(at(BotCore::Dead(8)), at(BotCore::HoldsBeast(0)));
+            EXPECT_LT(at(BotCore::HoldsBeast(0)), at(BotCore::SwitchIs(166, 0)));
+            EXPECT_LT(at(BotCore::SwitchIs(166, 0)), static_cast<std::ptrdiff_t>(line.size()));
+        }
+    }
+}
+
 // Two floors, a Scrab on the upper one, he on the lower: he hangs from the ledge at its end until it is below
 TEST(BotCoreBeast, AScrabIsDrawnOverTheLedgeHeHangsFrom)
 {

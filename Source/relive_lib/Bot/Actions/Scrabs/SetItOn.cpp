@@ -9,6 +9,7 @@ static const s32 kKillsFor = 300;  // search: turns it is at them at most until 
 static const s32 kHowls = 4;       // search: the turns the key of the howl is held
 static const s32 kSpinsFrom[] = {2, 4}; // search: the cells before the nearest of them where the spin begins: it does not last long
 static const s32 kTimes = 2;       // search: dearer than to be off or to draw one away: he may lose the beast
+static const s32 kLeftLoose = 4;   // search: dearer than to shut it in again, by the pulls that open and shut its gate
 static const s32 kOneFloor = 60;   // search: a gate and a floor no further apart than this belong together
 
 Facts SetItOn::Preconditions() const
@@ -16,6 +17,7 @@ Facts SetItOn::Preconditions() const
     Facts needs = mGates;
     needs.insert(needs.end(), mComesDownBy != 0 ? 1 : 0, SwitchIs(mComesDownBy, 1)); // (up its web it is no use to him: what brings it down is turned first)
     needs.push_back(In(Who::Abe(), {PlaceKind::eSligScreen, mBeast}));
+    needs.insert(needs.end(), mShuts ? 1 : 0, In(Who::Abe(), {PlaceKind::eLeverStand, mShuts ? mShuts->mId : 0}));
     return needs;
 }
 
@@ -26,6 +28,12 @@ Facts SetItOn::ExpectedResult() const
     {
         changes.push_back(Dead(prey.mId));
         changes.push_back(Changed(NumberOfGuid(prey.mGuid)));
+    }
+    if (mShuts)
+    {
+        const Facts shut = PullLever(Who::Abe(), *mShuts).ExpectedResult();
+        changes.insert(changes.end(), shut.begin(), shut.end());
+        changes.push_back(Changed(mBeastsNumber));
     }
     return changes;
 }
@@ -54,6 +62,10 @@ Line SetItOn::ThenItIsLetGo(Line line, u32 keys, bool home) const
         dead(more.mPrey, Bot::Btn::eAction);
     }
     line.push_back(Step::Until(HoldsBeast(mBeast), kGetsThere)); // (out of the spin it runs on: it hears the chant when it stands)
+    if (mShuts)
+    {
+        return line; // (WalkedBackAndShutIn)
+    }
     if (home)
     {
         runs(mHome, true); // (from whichever side of it the last of them died)
@@ -101,12 +113,38 @@ void SetItOn::Stamps(Lines& lines, bool home) const
     }
 }
 
-Lines SetItOn::InputToPerform(const WorldView&) const
+// Away from those it has killed as far as it goes: the end of its pen. The turns between the end of the chant and the pull are part of every try
+Line SetItOn::WalkedBackAndShutIn(Line line, const Line& pull) const
+{
+    const u32 back = static_cast<u32>(mLeft ? Bot::Btn::eRight : Bot::Btn::eLeft);
+    for (const Line& part : {Line{Step::HoldUntil(back | Bot::Btn::eRun, BeastReaches(mHome, !mLeft), kGetsThere), Step::Until(HoldsBeast(mBeast), kGetsThere)}, BeastErrand::TheLeg(mBeast, {back, -1, false}), BeastErrand::LetItGo(), pull})
+    {
+        line.insert(line.end(), part.begin(), part.end());
+    }
+    return line;
+}
+
+Lines SetItOn::InputToPerform(const WorldView& view) const
+{
+    Lines lines;
+    if (!mShuts)
+    {
+        return Kills(view, true);
+    }
+    const Lines kills = Kills(view, false);
+    for (const Line& pull : PullLever(Who::Abe(), *mShuts).InputToPerform(view))
+    {
+        std::transform(kills.begin(), kills.end(), std::back_inserter(lines), [&](const Line& kill) { return WalkedBackAndShutIn(kill, pull); });
+    }
+    return lines;
+}
+
+Lines SetItOn::Kills(const WorldView&, bool bringsItHome) const
 {
     Lines lines;
     for (const bool home : {true, false})
     {
-        if (home && mHome < 0)
+        if (home && (mHome < 0 || !bringsItHome))
         {
             continue;
         }
@@ -118,7 +156,7 @@ Lines SetItOn::InputToPerform(const WorldView&) const
 
 s32 SetItOn::Cost(const Bot::NavGraph&) const
 {
-    return kTimes * kRoughCost - (mThen.empty() ? 0 : 1); // (all it can come to in one go, before those of one screen alone)
+    return (kTimes + (mLoose ? kLeftLoose : 0)) * kRoughCost - (mThen.empty() ? 0 : 1); // (all it can come to in one go, before those of one screen alone)
 }
 
 std::string SetItOn::Text() const
@@ -129,7 +167,7 @@ std::string SetItOn::Text() const
     std::transform(all.begin(), all.end(), std::back_inserter(ids), [](const Hunter& prey) { return prey.mId; });
     std::sort(ids.begin(), ids.end());
     std::for_each(ids.begin(), ids.end(), [&text](u32 id) { text += " #" + std::to_string(id); });
-    return text;
+    return text + (mShuts ? " and shut it in by lever#" + std::to_string(mShuts->mId) : "");
 }
 
 // What has to be so for a beast to come from the one place to the other: each gate between them is open. False when one is and no switch opens it
@@ -179,6 +217,35 @@ static void OfferThemAll(const Hunter& beast, s32 from, s32 home, std::vector<Gr
     offers.Add<SetItOn>(beast, groups[0].mPrey, groups[0].mAt, gates, groups[0].mLeft, home, then);
 }
 
+// The lever that turns the first gate between it and them, its own, which is the last of these it goes through on its way back; as that lever stands when the gate is open (it may be
+// shut now: then the pull that opens it is a step before this one). None when it is no lever's, or the gate is not the beast's alone
+static std::optional<Lever> LeverOfItsPen(const WorldView& view, const Bot::NavNode& its, bool left)
+{
+    const Bot::NavFeature* pen = nullptr;
+    for (const Bot::NavFeature& gate : view.Map().Input().mFeatures)
+    {
+        const s32 x = (gate.mX1 + gate.mX2) / 2;
+        const bool there = gate.mKind == Bot::FeatureKind::eBarrier && gate.mSolid && gate.mSwitch > 1 && gate.mHalf == its.mHalf && std::abs(gate.mY2 - its.mY) <= kOneFloor && (left ? x < its.mX : x > its.mX);
+        pen = there && (!pen || std::abs(x - its.mX) < std::abs((pen->mX1 + pen->mX2) / 2 - its.mX)) ? &gate : pen;
+    }
+    for (Lever lever : pen ? view.Levers() : std::vector<Lever>())
+    {
+        const Fact shut = SwitchIs(pen->mSwitch, pen->mStartClosed ? 0 : 1);
+        const auto turned = std::find_if(lever.mFollow.begin(), lever.mFollow.end(), [&shut](const Fact& fact) { return fact.mKey == shut.mKey; });
+        const bool itself = lever.mSwitch == pen->mSwitch;
+        if (lever.mKind != Lever::Kind::eLever || (!itself && turned == lever.mFollow.end()))
+        {
+            continue;
+        }
+        const bool turns = (itself ? lever.mValueAfterPull : turned->mValue) != shut.mValue;
+        lever.mValueAfterPull = turns ? 1 - lever.mValueAfterPull : lever.mValueAfterPull;
+        std::for_each(lever.mFollow.begin(), lever.mFollow.end(), [turns](Fact& fact) { fact.mValue = turns ? 1 - fact.mValue : fact.mValue; });
+        lever.mLetsOut.clear();
+        return lever;
+    }
+    return std::nullopt;
+}
+
 void SetItOn::Find(const WorldView& view, PossibleActions& offers)
 {
     const std::vector<Bot::NavNode>& nodes = view.Map().Nodes();
@@ -212,7 +279,16 @@ void SetItOn::Find(const WorldView& view, PossibleActions& offers)
             group.mAt.erase(std::unique(group.mAt.begin(), group.mAt.end()), group.mAt.end());
             if (GatesBetween(view.Map(), its, x(prey[0]), group.mGates))
             {
-                offers.Add<SetItOn>(beast, prey, group.mAt, group.mGates, group.mLeft, home);
+                const std::optional<Lever> pen = LeverOfItsPen(view, its, group.mLeft);
+                SetItOn kill(beast, prey, group.mAt, group.mGates, group.mLeft, home);
+                if (pen && !group.mGates.empty())
+                {
+                    SetItOn shuts(beast, prey, group.mAt, group.mGates, group.mLeft, its.mX);
+                    shuts.ShutItInBy(*pen, NumberOfGuid(beast.mGuid));
+                    offers.Add<SetItOn>(shuts);
+                    kill.LeavesItLoose();
+                }
+                offers.Add<SetItOn>(kill);
                 groups.push_back(group);
             }
         }
