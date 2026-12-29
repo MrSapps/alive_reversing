@@ -9,11 +9,12 @@ TEST(BotCoreHunt, HealthTakenByOneHeCanHaveKilledEndsTheTry)
 {
     const Guid fleech = Guid::NewGuid();
     const Guid other = Guid::NewGuid();
-    EXPECT_TRUE(Oracle::BittenByOneHeMinds({other, fleech}, true, fleech, 50, 100));
-    EXPECT_FALSE(Oracle::BittenByOneHeMinds({other}, true, fleech, 50, 100)); // (nothing on offer kills that one: a bite or two is nothing)
-    EXPECT_FALSE(Oracle::BittenByOneHeMinds({}, true, fleech, 50, 100));
-    EXPECT_FALSE(Oracle::BittenByOneHeMinds({fleech}, true, fleech, 100, 100)); // (it took nothing in this turn)
-    EXPECT_FALSE(Oracle::BittenByOneHeMinds({fleech}, false, fleech, 50, 100)); // (the game named nobody since the try began)
+    EXPECT_TRUE(Oracle::BittenByOneHeMinds({other, fleech}, true, fleech, 50, 100, false));
+    EXPECT_FALSE(Oracle::BittenByOneHeMinds({other}, true, fleech, 50, 100, false)); // (nothing on offer kills that one: a bite or two is nothing)
+    EXPECT_FALSE(Oracle::BittenByOneHeMinds({}, true, fleech, 50, 100, false));
+    EXPECT_FALSE(Oracle::BittenByOneHeMinds({fleech}, true, fleech, 100, 100, false)); // (it took nothing in this turn)
+    EXPECT_FALSE(Oracle::BittenByOneHeMinds({fleech}, false, fleech, 50, 100, false)); // (the game named nobody since the try began)
+    EXPECT_FALSE(Oracle::BittenByOneHeMinds({fleech}, true, fleech, 50, 100, true)); // (after the line is done: a bite while he stands there does not undo it)
 }
 
 // (an orb on a beast's screen ends every chant of his there: the beast has no place to be taken from, and he does not go there for it; once the orb is gone it has)

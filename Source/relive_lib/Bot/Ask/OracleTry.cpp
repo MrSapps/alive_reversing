@@ -202,7 +202,7 @@ bool Oracle::StopsFor(BaseMap& map, const AbeState& abe)
     {
         mTry.mStung += before - abe.mHealthFp;
     }
-    const bool bitten = BittenByOneHeMinds(mAsk.mMindsBitesOf, by.mSet && by.mFrame >= mBase.mFrame, by.mTlvId, abe.mHealthFp, before);
+    const bool bitten = BittenByOneHeMinds(mAsk.mMindsBitesOf, by.mSet && by.mFrame >= mBase.mFrame, by.mTlvId, abe.mHealthFp, before, InTail(mTry.mLine.mGoalDone, mTry.mLine.mOver));
     mTry.mHealthSeen = abe.mHealthFp;
     if (by.mSet && StruckNow(by.mType, by.mFrame, sGnFrame))
     {

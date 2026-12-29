@@ -4769,6 +4769,21 @@ TEST(BotCoreRunner, AnAskMindsTheBitesOfThoseAnotherActionOnOfferKills)
     }
     ASSERT_TRUE(asked);
     EXPECT_TRUE(minded.empty());
+    // (a kill that still waits for a switch: the beast is shut in, and he goes through the bites as before)
+    BotCore::PossibleActions shut;
+    BotCore::Runner waits(port, shut, [&](const BotCore::WorldView&, BotCore::PossibleActions& o) {
+        o.Add<FakeAction>("Go", BotCore::Facts{}, BotCore::Facts{there}, 4u);
+        o.Add<FakeAction>("Kill", BotCore::Facts{BotCore::SwitchIs(7, 1)}, BotCore::Facts{BotCore::Dead(8)}, 4u);
+    });
+    asked = false;
+    minded = {fleech.mGuid};
+    waits.Begin(view, {there});
+    for (int i = 0; i < 20 && !asked; i++)
+    {
+        waits.Step(view);
+    }
+    ASSERT_TRUE(asked);
+    EXPECT_TRUE(minded.empty());
 }
 
 // Two ways of the pull, and only from where the second ends is there a way on: when the first has none at any moment the second is asked, and no never is said
