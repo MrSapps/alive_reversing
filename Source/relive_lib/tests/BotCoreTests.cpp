@@ -2,6 +2,7 @@
 #include "Bot/Ask/LinePlayer.hpp"
 #include "Bot/Run/Runner.hpp"
 #include "Bot/Planner/Explain.hpp"
+#include "Bot/Planner/WaysAlike.hpp"
 #include "Bot/Run/WayBack.hpp"
 #include "Bot/Run/WayOn.hpp"
 #include "Bot/Ask/Oracle.hpp"
@@ -6538,6 +6539,86 @@ TEST(BotCoreRunner, AShadowOnTheWayIsTheFirstPlaceToStopIn)
     EXPECT_GE(x(stops[0]), 510);
     EXPECT_LE(x(stops[0]), 570);
     EXPECT_LT(x(stops[1]), 500);
+}
+
+// The map has a drop off a floor's end to the floor far below and one to a floor between (Bonewerkz 3, rolled off 2128,109: to 2154,209 and to 2154,149). The cheaper one is
+// asked, and at every start he stands unharmed on the floor between when the wait for the lower one runs out. Only the drop that the game did not make is dear then: the one
+// to where he stood is the other way, and it is asked next
+TEST(BotCoreRunner, ADropThatCameDownOnAFloorBetweenIsTheWayFromThenOn)
+{
+    Bot::NavInput in;
+    in.mLines = {Line(250, 110, 400, 110, 0), Line(250, 160, 330, 160, 0), Line(250, 210, 610, 210, 0)}; // (the floor between is under the upper one: no jump the map reckons comes to it)
+    in.mMeasured = true; // (as on a path with a table: the ways alike are those of the same order, and those that cover the spot he stopped at)
+    Bot::NavGraph map;
+    map.Build(in);
+    const auto y = [&map](BotCore::Cell cell) { return map.Nodes()[static_cast<std::size_t>(cell)].mY; };
+    const auto far = std::find_if(map.Edges().begin(), map.Edges().end(), [&](const Bot::NavEdge& e) { return e.mKind == Bot::EdgeKind::eFall && !e.mLeft && y(e.mFrom) == 110 && y(e.mTo) == 210; });
+    ASSERT_NE(far, map.Edges().end());
+    const Bot::NavEdge off = *far;
+    const BotCore::Cell between = map.NodeAt(300, 160, false);
+    const BotCore::Cell to = map.NodeAt(600, 210, false);
+    ASSERT_GE(between, 0);
+    ASSERT_GE(to, 0);
+    Bot::NavEdge near = off;
+    near.mTo = between;
+    near.mCost = off.mCost + 5;
+    ASSERT_TRUE(map.Learn(near));
+    const Bot::NavNode& stood = map.Nodes()[static_cast<std::size_t>(between)];
+    EXPECT_TRUE(BotCore::WaysAlike::SameOrder(map, near, off));
+    EXPECT_TRUE(BotCore::WaysAlike::CameDownOn(map, near, off, stood.mX, stood.mY, false));
+    EXPECT_FALSE(BotCore::WaysAlike::CameDownOn(map, off, off, stood.mX, stood.mY, false));
+    EXPECT_FALSE(BotCore::WaysAlike::CameDownOn(map, near, near, stood.mX, stood.mY, false)); // (he stands where it was to bring him: something else is the matter)
+    EXPECT_FALSE(BotCore::WaysAlike::CameDownOn(map, near, off, map.Nodes()[static_cast<std::size_t>(off.mFrom)].mX, 110, false)); // (he never left the floor)
+    EXPECT_FALSE(BotCore::WaysAlike::CameDownOn(map, near, off, stood.mX, 135, false)); // (in no cell)
+    TablePort port;
+    BotCore::PossibleActions offers;
+    BotCore::Runner runner(port, offers, [](const BotCore::WorldView& view, BotCore::PossibleActions& o) { BotCore::Go::Find(view, o); });
+    BotCore::WorldView view(map);
+    BotCore::Mudokon mud;
+    mud.mId = 7;
+    mud.mCell = to;
+    mud.mTalkCells = {to};
+    view.Add(mud);
+    view.SetTrue(BotCore::At(BotCore::Who::Abe(), map.NodeAt(275, 110, false)));
+    view.Refresh();
+    s32 overTheFloorBetween = 0;
+    s32 straightDown = 0;
+    port.mRespond = [&](const Bot::Ask& ask, Bot::Answer& answer) {
+        const auto waitsFor = [&ask](BotCore::Cell cell) { return std::find_if(ask.mLine.begin(), ask.mLine.end(), [cell](const Bot::LineStep& step) { return step.mUntilName == BotCore::FactText(BotCore::ComesUpOn(cell)); }); };
+        answer = {};
+        answer.mVerdict = Bot::Verdict::ePass;
+        overTheFloorBetween += waitsFor(between) != ask.mLine.end();
+        // (whatever takes him off the upper floor, a drop, a hop or a jump, he comes down on the floor between)
+        const auto lands = std::find_if(ask.mLine.begin(), ask.mLine.end(), [](const Bot::LineStep& step) { return step.mUntilName.rfind("ComesUpOn", 0) == 0; });
+        if (waitsFor(between) != ask.mLine.end() || lands == ask.mLine.end())
+        {
+            return;
+        }
+        straightDown++;
+        answer.mVerdict = Bot::Verdict::eNoWay;
+        for (int i = 0; i < 3; i++)
+        {
+            Bot::Answer::Stop stop;
+            stop.mStart = ask.mStarts.mFirst + i * 8;
+            stop.mKind = Bot::StopKind::eFactNotTrue;
+            stop.mPrim = static_cast<s32>(lands - ask.mLine.begin());
+            stop.mX = stood.mX;
+            stop.mY = stood.mY;
+            stop.mFrame = 840 + i * 8;
+            answer.mStops.push_back(stop);
+            answer.mTried.push_back({stop.mStart, false});
+        }
+    };
+    runner.Begin(view, {BotCore::In(BotCore::Who::Abe(), BotCore::Place{BotCore::PlaceKind::eHello, 7})});
+    for (int i = 0; i < 60 && overTheFloorBetween == 0; i++)
+    {
+        runner.Step(view);
+    }
+    SCOPED_TRACE(port.Said());
+    EXPECT_GT(straightDown, 0);
+    EXPECT_GT(overTheFloorBetween, 0);
+    EXPECT_TRUE(Logged(port, ": another way"));
+    EXPECT_FALSE(Logged(port, "there is no other way"));
 }
 
 // Who ends him on the way could be dealt with: that comes before a stop on the way, but not where he goes to what he rides, in which nobody gets at him
