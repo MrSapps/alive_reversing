@@ -26,6 +26,8 @@ public:
     virtual Facts ExpectedResult() const = 0;
     // Those of its changes that come by themselves after it, whatever he does then: not looked for at the line's end (the plan reckons with them)
     virtual Facts ComesLater() const { return {}; }
+    // What it changes lasts only a while (he is unseen for some frames): in a plan it stands directly before the first step that does not hold without it (Plan::Make)
+    virtual bool Lapses() const { return false; }
     virtual Lines InputToPerform(const WorldView& view) const = 0;     // the variants, cheapest first, from where he stands now; the game's answer picks one and a start
     // Its lines come from the view and the map alone and making them changes nothing: the Runner makes them once a view (LinesOnce.hpp)
     virtual bool LinesAreOfTheViewAlone() const { return false; }

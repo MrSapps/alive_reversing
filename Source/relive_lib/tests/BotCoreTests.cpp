@@ -5367,6 +5367,107 @@ TEST(BotCoreRunner, AWayOnFromALeverHeGoesToIsAskedBeforeHeSetsOutAndWhenThereIs
     }
 }
 
+// The pull at the end of his way opens the trap door under him, and every way on from where he stands below is the end of him: the chain is asked again from the moment his feet
+// touch the floor. With nothing to ask from there the pull counts only with a way on (as the Oracle has it: he can not stay), so nothing is played and the pull is a never
+TEST(BotCoreRunner, ADropAmongHuntersWithNothingToAskFromWhereHeLandsIsNotPlayed)
+{
+    Bot::NavInput in;
+    in.mCamW = 1024;
+    in.mCamH = 480;
+    in.mLines.push_back(Line(256, 100, 400, 100, 0));
+    in.mLines.push_back(Line(450, 100, 624, 100, 0));
+    in.mLines.push_back(Line(256, 200, 624, 200, 0));
+    Bot::NavFeature door;
+    door.mKind = Bot::FeatureKind::eTrapDoor;
+    door.mX1 = 400;
+    door.mY1 = 100;
+    door.mX2 = 450;
+    door.mY2 = 120;
+    door.mSwitch = 200;
+    door.mStartClosed = true;
+    in.mFeatures = {door};
+    Bot::NavGraph map;
+    map.Build(in);
+    const s32 on = map.NodeAt(425, 100, false);
+    ASSERT_GE(on, 0);
+    ASSERT_GE(map.Nodes()[static_cast<std::size_t>(on)].mTrapDoor, 0);
+    const BotCore::Fact opened = BotCore::SwitchIs(200, 1);
+    const BotCore::Place place{BotCore::PlaceKind::eHello, 3001};
+    BotCore::Hunter fleech;
+    fleech.mId = 1010;
+    fleech.mGuid = Guid::NewGuid();
+    LookingPort port(map);
+    BotCore::PossibleActions offers;
+    BotCore::Runner runner(port, offers, [&](const BotCore::WorldView&, BotCore::PossibleActions& o) {
+        o.Add<FakeGo>(place);
+        o.Add<FakeAction>("Pull", BotCore::Facts{BotCore::In(BotCore::Who::Abe(), place)}, BotCore::Facts{opened}, 4u);
+    });
+    bool somethingToAsk = true;
+    runner.SetAfterwards([&somethingToAsk](const BotCore::WorldView&) {
+        const BotCore::Runner::Wanted on{BotCore::Rescued(7), [](const BotCore::WorldView&, BotCore::PossibleActions& o) { o.Add<FakeAction>("On", BotCore::Facts{}, BotCore::Facts{BotCore::Rescued(7)}, 2u); }};
+        return somethingToAsk ? std::vector<BotCore::Runner::Wanted>{on} : std::vector<BotCore::Runner::Wanted>();
+    });
+    int fromTheLanding = 0;
+    int chains = 0;
+    port.mRespond = [&](const Bot::Ask& ask, Bot::Answer& answer) {
+        answer = Bot::Answer();
+        answer.mVerdict = Bot::Verdict::ePass;
+        answer.mStart = ask.mStarts.mFirst;
+        if (!ask.mThen)
+        {
+            return;
+        }
+        ASSERT_TRUE(ask.mThen->mMakeThen);
+        auto pull = std::make_shared<Bot::Answer>();
+        pull->mVerdict = Bot::Verdict::ePass;
+        answer.mThenAnswer = pull;
+        chains++;
+        if (Logged(port, "asked from the moment he comes down"))
+        {
+            // (from the moment his feet touch: the look at the world there finds nothing to do. As the Oracle has it, the pull passes only if it counts without a way on)
+            fromTheLanding++;
+            somethingToAsk = false;
+            EXPECT_TRUE(ask.mThen->mOnlyWithThen);
+            EXPECT_TRUE(ask.mThen->mPlayOn);
+            EXPECT_EQ(ask.mThen->mMakeThen(nullptr), nullptr);
+            pull->mVerdict = ask.mThen->mOnlyWithThen ? Bot::Verdict::eCantStay : Bot::Verdict::ePass;
+            return;
+        }
+        EXPECT_FALSE(ask.mThen->mOnlyWithThen);
+        auto ended = std::make_shared<Bot::Answer>();
+        Bot::Answer::Stop stop;
+        stop.mKind = Bot::StopKind::eAbeDead;
+        stop.mFrame = 40;
+        stop.mByTlv = fleech.mGuid;
+        ended->mStops.push_back(stop);
+        ended->mTried.push_back({0, false});
+        std::shared_ptr<Bot::Ask> then = ask.mThen->mMakeThen(nullptr);
+        ASSERT_TRUE(then);
+        for (int asks = 0; then; asks++)
+        {
+            ASSERT_LT(asks, 100);
+            then = ask.mThen->mMakeThen(ended.get());
+        }
+        pull->mThenAnswer = ended;
+    };
+    BotCore::WorldView view(map);
+    BotCore::Mudokon mud;
+    mud.mId = 3001;
+    mud.mTalkCells = {on};
+    view.Add(mud);
+    view.Add(fleech);
+    view.Refresh();
+    runner.Begin(view, {opened});
+    for (int i = 0; i < 120 && !Logged(port, "never: Pull") && runner.Count().mSteps == 0; i++)
+    {
+        runner.Step(view);
+    }
+    EXPECT_TRUE(Logged(port, "asked from the moment he comes down")) << port.Said();
+    EXPECT_GT(fromTheLanding, 0);
+    EXPECT_EQ(runner.Count().mSteps, 0) << port.Said(); // nothing was played
+    EXPECT_TRUE(Logged(port, "never: Pull")) << port.Said();
+}
+
 // Where a hunter is with him at the pulled lever the way on is played on with the pull: the gap it goes through is shut a few turns later. Where there is none, he pulls
 // and what comes after is asked from there
 TEST(BotCoreRunner, TheWayOnFromALeverIsPlayedOnWithThePullWhenAHunterIsWithHimThere)

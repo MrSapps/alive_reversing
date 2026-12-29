@@ -978,6 +978,52 @@ TEST(BotCoreVault, ToBeUnseenOwesNoCreatureAMove)
     EXPECT_EQ(later.size() + 1, changes.size());
 }
 
+// He has the power and a Fleech sleeps by the lock at the far end of the floor: the chant lasts a while only, so it stands in the plan after the way there, directly before the slap
+// that owes the Fleech. Where the way itself owes it, the chant comes first as the search had it
+TEST(BotCoreVault, TheChantStandsDirectlyBeforeTheFirstStepThatOwesIt)
+{
+    NavInput in = OneFloor();
+    in.mLines = {Line(250, 260, 760, 260, 0)};
+    NavGraph map;
+    map.Build(in);
+    World world;
+    Entity fleech = LockAt(map.Nodes()[map.Nodes().size() - 2].mX, 7, 0, false);
+    fleech.mKind = EntityKind::eFleech;
+    world.mEntities = {LockAt(map.Nodes()[map.Nodes().size() - 3].mX, 22, 41, false), fleech};
+    world.mInvisCharge = true;
+    const BotCore::WorldView view(world, HeStandsAt(map.Nodes()[1].mX), map);
+    // (in whichever order the search comes by them: the chant first, or the way)
+    BotCore::PossibleActions chantFirst;
+    BotCore::Vanish::Find(view, chantFirst);
+    BotCore::PullLever::Find(view, chantFirst);
+    BotCore::Go::Find(view, chantFirst);
+    BotCore::PossibleActions wayFirst;
+    BotCore::Go::Find(view, wayFirst);
+    BotCore::PullLever::Find(view, wayFirst);
+    BotCore::Vanish::Find(view, wayFirst);
+    const auto planWithANeverOf = [&](const BotCore::PossibleActions& offers, const std::string& action) {
+        BotCore::Never never;
+        never.mAction = action;
+        BotCore::Never::Stopper stopper;
+        stopper.mType = ReliveTypes::eFleech;
+        stopper.mTlv = fleech.mGuid;
+        never.mStoppers = {stopper};
+        never.mStopperId = BotCore::NumberOfGuids({fleech.mGuid});
+        const Goap::Plan plan = BotCore::Plan().Make(view, {BotCore::SwitchIs(41, 1)}, offers, {never});
+        std::vector<std::string> texts;
+        for (const s32 step : plan.mSteps)
+        {
+            texts.push_back(offers.All()[static_cast<std::size_t>(step)]->Text());
+        }
+        return texts;
+    };
+    for (const BotCore::PossibleActions* offers : {&chantFirst, &wayFirst})
+    {
+        EXPECT_EQ(planWithANeverOf(*offers, "Slap lock#22"), (std::vector<std::string>{"Go to place 2#22", "Be unseen", "Slap lock#22"}));
+        EXPECT_EQ(planWithANeverOf(*offers, "Go to place 2#22"), (std::vector<std::string>{"Be unseen", "Go to place 2#22", "Slap lock#22"}));
+    }
+}
+
 // The last lock is slapped with a Scrab on his floor: he waits for the door on another floor, or here where nobody is about
 TEST(BotCoreVault, WithAHunterAboutHeWaitsForTheDoorOnAnotherFloor)
 {

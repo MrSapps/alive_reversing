@@ -80,6 +80,26 @@ static void ByTheWayFirst(const WorldView& view, const Facts& goal, const Possib
     steps = best;
 }
 
+// What lasts only a while is spent last: such an action is moved back to stand directly before the first step that does not hold without it. The search knows no better: a way is a
+// step whatever its length, and to it the power he chants with at one end of the path is still his at the other
+static void WhatLapsesLast(const WorldView& view, const Facts& goal, const PossibleActions& offers, const std::vector<Bot::Goap::Action>& actions, std::vector<s32>& steps)
+{
+    const auto lapses = [&](std::size_t i) { return offers.All()[static_cast<std::size_t>(actions[static_cast<std::size_t>(steps[i])].mTag)]->Lapses(); };
+    for (std::size_t i = steps.size(); i-- > 0;)
+    {
+        for (std::size_t at = i; lapses(at) && at + 1 < steps.size(); at++)
+        {
+            std::vector<s32> later = steps;
+            std::swap(later[at], later[at + 1]);
+            if (!Holds(view, goal, actions, later))
+            {
+                break;
+            }
+            steps = later;
+        }
+    }
+}
+
 Bot::Goap::Plan Plan::Make(const WorldView& view, const Facts& goal, const PossibleActions& offers, const std::vector<Never>& nevers) const
 {
     std::vector<Bot::Goap::Action> actions = offers.ForSearch(view, nevers, true);
@@ -91,6 +111,7 @@ Bot::Goap::Plan Plan::Make(const WorldView& view, const Facts& goal, const Possi
         plan = Bot::Goap::Planner::Find(view.Now(), goal, actions);
     }
     ByTheWayFirst(view, goal, offers, actions, plan.mSteps);
+    WhatLapsesLast(view, goal, offers, actions, plan.mSteps);
     // (a copy of an action made for a place is the action: its step is the offer it came from)
     for (s32& step : plan.mSteps)
     {

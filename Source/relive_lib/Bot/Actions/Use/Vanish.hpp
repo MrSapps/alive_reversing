@@ -24,6 +24,7 @@ public:
         std::copy_if(mChanges.begin(), mChanges.end(), std::back_inserter(later), [](const Fact& fact) { return KindOf(fact) == FactKind::eChanged; });
         return later;
     }
+    bool Lapses() const override { return true; }
     Lines InputToPerform(const WorldView&) const override { return {{Step::HoldUntil(Bot::Btn::eChant, Unseen()), Step::Until(ChantOver())}}; }
     s32 Cost(const Bot::NavGraph&) const override { return kRoughCost; }
     std::string Text() const override { return "Be unseen"; }
