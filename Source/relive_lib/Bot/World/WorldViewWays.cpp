@@ -293,8 +293,7 @@ std::vector<Cell> WorldView::WithAClearWay(const std::vector<Cell>& cells, const
 
 bool WorldView::BarrierOf(const Bot::NavEdge& edge, s32& switchId, s32& value) const
 {
-    const bool gone = edge.mFeature >= 0 && mMap.Input().mFeatures[static_cast<std::size_t>(edge.mFeature)].mSolid && IsGone(edge.mFeature); // (a gate that went as it opened)
-    return !gone && mMap.Condition(edge, &switchId, &value, false);
+    return !(edge.mFeature >= 0 && mMap.Input().mFeatures[static_cast<std::size_t>(edge.mFeature)].mSolid && IsGone(edge.mFeature)) && mMap.Condition(edge, &switchId, &value, false); // (a gate that went as it opened is none)
 }
 
 } // namespace BotCore
