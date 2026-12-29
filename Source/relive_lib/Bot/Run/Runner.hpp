@@ -229,8 +229,8 @@ private:
     std::set<std::string> mNothingToChange; // the actions whose early never left no plan, from where he stands
     std::set<std::string> mNoOtherLevel; // actions whose place has no way to a cell on another level (Bar::mGuess), until a line is played
     struct LastResort { std::size_t mVariant; s32 mStage; std::vector<s32> mDear; }; std::map<std::string, LastResort> mLastResorts; std::set<std::string> mBehindTheOthers; std::map<std::pair<Cell, Cell>, s32> mOneWay; // an action -> the way and the width of it that pass, and then every way on is the end of him: from where he stands
-    std::map<std::string, s32> mResumeStage; // an action whose early never was let go: the width it goes on at
-    std::map<std::string, std::vector<Bot::Answer::Stop>> mResumeHits; // and where its tries had ended on the way
+    // An action whose early never was let go: the width it goes on at, where its tries had ended on the way, and where he stood. Elsewhere it begins at the first width
+    struct Resume { s32 mStage; std::vector<Bot::Answer::Stop> mHits; Cell mFrom; }; std::map<std::string, Resume> mResume;
     std::map<std::pair<std::string, u32>, u64> mLeverTried; // (action, stopper) -> the stopper's state key then: planned around once; tried for good only once changed since (and still stopping)
     std::map<u32, s32> mTurnedAway; // a creature (Action::TurnsAway) -> how often it was fed or drawn off on this path
     PossibleActions::Gates mGates;

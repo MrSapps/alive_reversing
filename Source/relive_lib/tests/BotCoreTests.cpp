@@ -1397,9 +1397,16 @@ public:
     }
 };
 
-TEST(BotCoreRunner, AnEarlyNeverThatLeavesNoPlanIsLetGoAndTheActionGoesOnAtTheNextWidth)
+// The first starts of the asks for the way to the lever: its never comes after the second one, and then he stands in that cell
+static std::vector<s32> WidthsAskedAt(BotCore::Cell then)
 {
+    Bot::NavInput in; // (a floor of one screen, for the two cells)
+    in.mPath = 5;
+    in.mCamW = 1024;
+    in.mCamH = 480;
+    in.mLines = {Line(250, 260, 610, 260, 0)};
     Bot::NavGraph map;
+    map.Build(in);
     TablePort port;
     BotCore::PossibleActions offers;
     const Guid tlv = Guid::NewGuid();
@@ -1415,6 +1422,7 @@ TEST(BotCoreRunner, AnEarlyNeverThatLeavesNoPlanIsLetGoAndTheActionGoesOnAtTheNe
     lever.mValueAfterPull = 1;
     lever.mHangs.push_back(BotCore::NumberOfGuid(tlv));
     view.Add(lever);
+    view.PretendAt(BotCore::Who::Abe(), 5);
     port.mPassAt = 209; // the way to the lever is free of the saw only after waiting for it
     Bot::Answer::Stop stop;
     stop.mKind = Bot::StopKind::eAbeHurt;
@@ -1430,16 +1438,28 @@ TEST(BotCoreRunner, AnEarlyNeverThatLeavesNoPlanIsLetGoAndTheActionGoesOnAtTheNe
         port.mAnswer.mTried.push_back({i * 8 + 1, false});
     }
     runner.Begin(view, {BotCore::Rescued(7)});
+    std::vector<s32> widths;
     for (int i = 0; i < 20 && port.mAsked.size() < 4; i++)
     {
         runner.Step(view);
+        port.mAsked.size() == 2 ? view.PretendAt(BotCore::Who::Abe(), then) : void();
     }
-    ASSERT_EQ(port.mAsked.size(), 4u);
-    EXPECT_EQ(port.mAsked[0].mFirst, 0);   // the first width
-    EXPECT_EQ(port.mAsked[1].mFirst, 41);  // the second
-    EXPECT_EQ(port.mAsked[2].mFirst, 81);  // let go of the early never: it goes on, not from the start
-    EXPECT_EQ(port.mAsked[3].mFirst, 161); // and passes in the width of 209
     EXPECT_NE(runner.Step(view), BotCore::Turn::eStuck);
+    std::transform(port.mAsked.begin(), port.mAsked.end(), std::back_inserter(widths), [](const auto& ask) { return ask.mFirst; });
+    widths.resize(std::min<std::size_t>(widths.size(), 4));
+    return widths;
+}
+
+TEST(BotCoreRunner, AnEarlyNeverThatLeavesNoPlanIsLetGoAndTheActionGoesOnAtTheNextWidth)
+{
+    // (it goes on, not from the start, and passes in the width of 209)
+    EXPECT_EQ(WidthsAskedAt(5), (std::vector<s32>{0, 41, 81, 161}));
+}
+
+// FeeCo, terminal 2: he had waited long for a way at the top, and on the ledge below, where a flying Slig leaves him two seconds, the same way was asked only after a longer wait
+TEST(BotCoreRunner, WhereHeStandsNowTheWaitsBeginAnew)
+{
+    EXPECT_EQ(WidthsAskedAt(6), (std::vector<s32>{0, 41, 0, 41}));
 }
 
 // An action made of its parts: what it needs, what it changes, how long its line is (to tell it from the others)

@@ -100,8 +100,7 @@ bool Runner::LiftEarlyNevers()
     {
         if (never.mEarly)
         {
-            mResumeStage[never.mAction] = never.mAtStage;
-            mResumeHits[never.mAction] = never.mHits;
+            mResume[never.mAction] = {never.mAtStage, never.mHits, never.mSaidIn};
             mNothingToChange.insert(never.mAction);
             mAsk.Log("[core] the early never of " + never.mAction + " leaves no plan: let go, it goes on at width " + std::to_string(never.mAtStage));
             lifted = true;
@@ -250,12 +249,16 @@ void Runner::BeginStep()
     mKinds.clear();
     if (mHavePlan && mAt < mPlan.mSteps.size())
     {
-        const auto resume = mResumeStage.find(mOffers.All()[static_cast<std::size_t>(mPlan.mSteps[mAt])]->Text());
-        if (resume != mResumeStage.end())
+        const auto resume = mResume.find(mOffers.All()[static_cast<std::size_t>(mPlan.mSteps[mAt])]->Text());
+        if (resume != mResume.end())
         {
-            mStage = resume->second;
-            mHits = mResumeHits[resume->first]; // (the wider starts may all come after what ends him where he waits)
-            mResumeStage.erase(resume);
+            // (what he has waited for elsewhere says nothing of the starts from here: a hunter may leave him no time for the wider ones)
+            if (resume->second.mFrom == mAtCell)
+            {
+                mStage = resume->second.mStage;
+                mHits = resume->second.mHits; // (the wider starts may all come after what ends him where he waits)
+            }
+            mResume.erase(resume);
             // (it was only behind the others, and none of them is of use)
             const Action& action = *mOffers.All()[static_cast<std::size_t>(mPlan.mSteps[mAt])];
             mBehindTheOthers.count(action.Text()) != 0 ? void(TakesTheLastResort(action)) : void();
