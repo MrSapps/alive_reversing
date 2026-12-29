@@ -1,6 +1,7 @@
 #include "../Moves/PortalWay.hpp"
 #include "WorldViewPlaces.hpp"
 #include <algorithm>
+#include <iterator>
 
 // Where a way out of the path is taken from, and the doors, gates and wells inside it that their switches keep shut
 namespace BotCore {
@@ -167,6 +168,75 @@ bool WorldView::ShutOffFrom(Cell here, Cell theirs) const
         });
         return gate.mSolid && gate.mSwitch > 1 && !stepped && !IsTrue(SwitchIs(gate.mSwitch, gate.mStartClosed ? 1 : 0));
     });
+}
+
+// The cells from which each lever or plate that turns a gate is used (its things: Lever::mHangs)
+static std::vector<std::vector<Cell>> StandsThatTurn(const WorldView& view, const Bot::NavFeature& gate)
+{
+    std::vector<std::vector<Cell>> all;
+    const u32 number = NumberOfGuid(gate.mGuid);
+    for (const std::vector<Lever>* some : {&view.Levers(), &view.Steps()})
+    {
+        for (const Lever& lever : *some)
+        {
+            if (std::find(lever.mHangs.begin(), lever.mHangs.end(), number) != lever.mHangs.end())
+            {
+                all.emplace_back();
+                std::transform(lever.mStands.begin(), lever.mStands.end(), std::back_inserter(all.back()), [](const Lever::Stand& stand) { return stand.mCell; });
+            }
+        }
+    }
+    return all;
+}
+
+// The things that bar the map's cheapest way from a cell to the nearest of others. A shut gate on it is no way where what opens it is the very place he goes to, or is
+// reached only through that gate: the cheapest way round the gates of its switch is looked at then, and that way's things are the ones (no way round: the first way's)
+std::vector<s32> WorldView::ThingsBefore(Cell from, const std::vector<Cell>& to, bool trapDoors) const
+{
+    const std::vector<Bot::NavFeature>& features = mMap.Input().mFeatures;
+    std::vector<s32> first;
+    std::vector<s32> round;
+    const auto among = [](const std::vector<Cell>& cells) { return [&cells](s32 node) { return std::find(cells.begin(), cells.end(), node) != cells.end(); }; };
+    const auto cost = [&, over = LineCost(false, true)](const Bot::NavEdge& edge) {
+        const bool gate = edge.mFeature >= 0 && features[static_cast<std::size_t>(edge.mFeature)].mKind == Bot::FeatureKind::eBarrier;
+        return gate && std::count(round.begin(), round.end(), features[static_cast<std::size_t>(edge.mFeature)].mSwitch) != 0 ? -1 : over(edge);
+    };
+    const auto noWay = [&](s32 thing) {
+        const Bot::NavFeature& gate = features[static_cast<std::size_t>(thing)];
+        const std::vector<std::vector<Cell>> turn = gate.mKind == Bot::FeatureKind::eBarrier && gate.mSwitch > 1 ? StandsThatTurn(*this, gate) : std::vector<std::vector<Cell>>();
+        round.push_back(gate.mSwitch);
+        const bool fromHere = std::any_of(turn.begin(), turn.end(), [&](const std::vector<Cell>& stands) {
+            std::vector<s32> edges;
+            s32 total = 0;
+            return std::none_of(stands.begin(), stands.end(), among(to)) && FindWay(from, among(stands), cost, edges, total);
+        });
+        round.pop_back();
+        return !turn.empty() && !fromHere;
+    };
+    for (std::size_t ways = 0; ways <= round.size(); ways++)
+    {
+        std::vector<s32> edges;
+        std::vector<s32> things;
+        s32 total = 0;
+        if (!FindWay(from, among(to), cost, edges, total))
+        {
+            return first;
+        }
+        for (const s32 at : edges)
+        {
+            const Bot::NavEdge& edge = mMap.Edges()[static_cast<std::size_t>(at)];
+            const s32 thing = PortalIsNotThere(edge) ? edge.mFeature : edge.mKind == Bot::EdgeKind::ePortal ? PortalWay::ThingBefore(mMap, edge, mGoneFeatures) : GoesElsewhereNow(edge) ? edge.mWell : edge.mKind == Bot::EdgeKind::eDoor && edge.mClear >= 0 && !IsGone(edge.mClear) ? edge.mClear : GateIsShut(edge, trapDoors) ? (trapDoors ? edge.GateOn() : edge.mFeature) : DoorIsShut(edge) ? edge.mFeature : LiftIsAway(edge) ? (edge.mShaft >= 0 ? edge.mShaft : LiftStopOf(edge)) : -1;
+            things.insert(things.end(), thing >= 0 ? 1 : 0, thing);
+        }
+        first = ways == 0 ? things : first;
+        const auto gate = std::find_if(things.begin(), things.end(), noWay);
+        if (gate == things.end())
+        {
+            return things;
+        }
+        round.push_back(features[static_cast<std::size_t>(*gate)].mSwitch);
+    }
+    return first;
 }
 
 } // namespace BotCore

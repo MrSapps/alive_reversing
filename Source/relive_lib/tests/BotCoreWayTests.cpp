@@ -550,6 +550,57 @@ TEST_F(BotCoreWays, AShutDoorOfThePathBarsTheWayAndHangsOnTheLeversThatOpenItTog
     EXPECT_FALSE(open.WayEdges(from, to).empty());
 }
 
+// The gate on the short way to a lever is the one that lever opens: that is no way. The way round it, over the ledge, has another gate, with its lever on his side: that
+// gate is what bars him. Where nothing known turns the first gate it stays the thing before him
+TEST_F(BotCoreWays, AGateThatOnlyTheLeverBehindItOpensIsNoWayToThatLever)
+{
+    NavInput in;
+    in.mCamW = 1024;
+    in.mCamH = 480;
+    in.mLines.push_back(Line(250, 260, 610, 260, 0));
+    in.mLines.push_back(Line(300, 160, 560, 160, 0));
+    NavFeature up = Feature(FeatureKind::eHoist, 300, 160, 324, 260);
+    up.mDir = 2;
+    NavFeature down = Feature(FeatureKind::eHoist, 536, 160, 560, 260);
+    down.mDir = 2;
+    NavFeature below = Feature(FeatureKind::eBarrier, 450, 200, 474, 260);
+    below.mSwitch = 9;
+    NavFeature above = Feature(FeatureKind::eBarrier, 450, 100, 474, 160);
+    above.mSwitch = 8;
+    for (NavFeature* gate : {&below, &above})
+    {
+        gate->mStartClosed = true;
+        gate->mSolid = true;
+        gate->mGuid = Guid::NewGuid();
+    }
+    in.mFeatures = {up, down, below, above};
+    NavGraph map;
+    map.Build(in);
+    AbeState abe;
+    abe.mValid = true;
+    abe.mOnGround = true;
+    abe.mX = 340;
+    abe.mY = 260;
+    for (const bool known : {true, false})
+    {
+        World world;
+        Entity far = MakeEntity(EntityKind::eLever, 1, 560, 240, 614, 260);
+        far.mSwitch = known ? 9 : 7;
+        Entity near = MakeEntity(EntityKind::eLever, 2, 250, 240, 299, 260);
+        near.mSwitch = 8;
+        world.mEntities = {far, near};
+        const BotCore::WorldView view(world, abe, map);
+        ASSERT_EQ(view.Levers().size(), 2u);
+        std::vector<BotCore::Cell> to;
+        for (const BotCore::Lever::Stand& stand : view.Levers()[0].mStands)
+        {
+            to.push_back(stand.mCell);
+        }
+        ASSERT_FALSE(to.empty());
+        EXPECT_EQ(view.ThingsBefore(view.CellOf(BotCore::Who::Abe()), to), std::vector<s32>{known ? 3 : 2});
+    }
+}
+
 // A mine in the cell of a door that stands open: the mine is what bars the way, and once it is gone nothing does (FeeCo's Terminal 1)
 TEST_F(BotCoreWays, AMineInADoorsCellIsWhatBarsTheWay)
 {
