@@ -15,7 +15,7 @@ void Owner::NoteWhereHeStands(const View& view)
     }
 }
 
-std::vector<Never::Stopper> Owner::StoppedBy(const View& view)
+std::vector<Never::Stopper> Owner::StoppedBy(const View& view, bool things)
 {
     std::vector<Never::Stopper> alive;
     for (const Never& never : mRunner ? mRunner->Nevers() : std::vector<Never>())
@@ -24,7 +24,7 @@ std::vector<Never::Stopper> Owner::StoppedBy(const View& view)
     }
     for (const Never::Stopper& stopper : mStoppedBy)
     {
-        if (stopper.mHurts == 0 || view.ScreenOfCreature(stopper.mTlv) < 0)
+        if (stopper.mHurts == 0 || (!things && view.ScreenOfCreature(stopper.mTlv) < 0))
         {
             continue;
         }

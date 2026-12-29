@@ -117,8 +117,8 @@ public:
     s32 WalkFrames(Cell from, Cell to) const;
     std::vector<s32> FramesFrom(Cell from) const; // the same to every cell of the map, by one search (empty: he is in no cell)
     static bool GoesThroughAThing(s32 frames); // a way of that cost leads over what has to be gone first (a mine, a live wall)
-    // By a run the way is a runner's: a running jump costs no more than the ground it covers, a hop the stop it needs
-    std::vector<s32> WayEdges(Cell from, Cell to, bool byRun = false, bool onFoot = false) const;
+    // By a run the way is a runner's: a running jump costs no more than the ground it covers, a hop the stop it needs. Over things: also through what bars it now (a lift that is away)
+    std::vector<s32> WayEdges(Cell from, Cell to, bool byRun = false, bool onFoot = false, bool overThings = false) const;
     std::vector<s32> SligsWay(Cell from, Cell to) const; // the same for a Slig he holds: by lifts and off the ends of floors too (none: empty)
     bool ByWalksAlone(Cell from, Cell to) const; // a creature gets there and does not leave its floor on the way
     // The things (mines, by their index in the map's features) before the portals of the way to the nearest of the cells: no line goes there while they are

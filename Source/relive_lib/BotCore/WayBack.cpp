@@ -22,7 +22,9 @@ s32 WayBack::PassageOf(const View& view, Cell before, Cell now, bool* blind)
     }
     // (the last of the way: it is the one he is shut in by. On a floor he can always turn round)
     const bool back = goes(now, before);
-    const std::vector<s32> way = view.WayEdges(before, now);
+    const std::vector<s32> asItIs = view.WayEdges(before, now);
+    // (the way he came by may be none any more: the lift he rode stands elsewhere now, a door has shut behind him. It is looked for through such things then)
+    const std::vector<s32> way = back || !asItIs.empty() ? asItIs : view.WayEdges(before, now, false, false, true);
     // (blind: there is a way back, but a well or a drop took him where he could not look first. Asked for only by who can tell the two apart)
     const auto last = std::find_if(way.rbegin(), way.rend(), [&](s32 at) {
         const Bot::NavEdge& edge = view.Map().Edges()[static_cast<std::size_t>(at)];
@@ -119,7 +121,7 @@ bool WayBack::ShutsWhatOwes(Bot::NavGraph& nav, std::string& what)
     return true;
 }
 
-bool WayBack::Choose(Bot::NavGraph& nav, const std::vector<Never::Stopper>& stoppedBy, std::string& what)
+bool WayBack::Choose(Bot::NavGraph& nav, const std::vector<Never::Stopper>& stoppedBy, std::string& what, const std::vector<Never::Stopper>& hurtBy)
 {
     if (ShutsWhatOwes(nav, what))
     {
@@ -138,6 +140,10 @@ bool WayBack::Choose(Bot::NavGraph& nav, const std::vector<Never::Stopper>& stop
     auto last = std::find_if(mPassages.rbegin(), mPassages.rend(), trap);
     const bool none = last == mPassages.rend();
     last = none ? std::find_if(mPassages.rbegin(), mPassages.rend(), did) : last;
+    if (none && ChooseWalledIn(hurtBy, what))
+    {
+        return true;
+    }
     if (last == mPassages.rend())
     {
         return ChooseAnotherAction(nav, what);
@@ -189,15 +195,7 @@ static const s32 kDeathsAtMost = 5; // search: how often he is put back from his
 bool WayBack::ChooseAfterHisEnd(const View& view, const Bot::Answer::Stop& by, std::string& what)
 {
     what = ", ended by " + (by.mBy == ReliveTypes::eNone ? std::string("nobody the game names") : std::string(ReliveTypeName(by.mBy))) + " in: " + mLine.mAction;
-    const bool passage = !mLine.mHere && !mPassages.empty() && mPassages.back().mTook.mAction == mLine.mAction;
-    if (mLine.mAction.empty() || !(mLine.mHere || passage) || mDeaths >= kDeathsAtMost)
-    {
-        return false;
-    }
-    mDeaths++;
-    Never never;
-    never.mAction = mLine.mAction;
-    never.mWayFrom = mLine.mFrom;
+    std::vector<Never::Stopper> under;
     if (by.mBy != ReliveTypes::eNone)
     {
         Never::Stopper stopper;
@@ -206,12 +204,13 @@ bool WayBack::ChooseAfterHisEnd(const View& view, const Bot::Answer::Stop& by, s
         stopper.mTlv = by.mByTlv;
         stopper.mSwitch = view.SwitchOfThing(NumberOfGuid(by.mByTlv));
         stopper.mHurts = 1;
-        never.mStoppers = {stopper};
+        under = {stopper};
     }
-    mOwed.push_back(never);
-    mLoaded = passage ? std::move(mPassages.back().mWorld) : TakeLine();
-    passage ? mPassages.pop_back() : void();
-    mLine = {};
+    if (mDeaths >= kDeathsAtMost || !TakeBackTheLine(under))
+    {
+        return false;
+    }
+    mDeaths++;
     what += ": back to before it, and it is a never from there";
     return true;
 }

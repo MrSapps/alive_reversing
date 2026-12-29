@@ -44,10 +44,10 @@ public:
     // The choice of it alone, with nothing loaded (public for the unit tests)
     bool ChooseAfterHisEnd(const View& view, const Bot::Answer::Stop& by, std::string& what);
     // Nothing goes on: the world from before the last passage is loaded; who stopped him beyond it is owed, or the passage shut in the map, or what took him through it
-    // is a never. False when there is none
-    bool GoBack(BaseMap& map, Bot::NavGraph& nav, const std::vector<Never::Stopper>& stoppedBy, std::string& what) { return Load(map, Choose(nav, stoppedBy, what)); }
+    // is a never. With no passage to blame and things that hurt all around him since the last line (hurtBy: creatures or not), that line is taken back. False when there is none
+    bool GoBack(BaseMap& map, Bot::NavGraph& nav, const std::vector<Never::Stopper>& stoppedBy, const std::vector<Never::Stopper>& hurtBy, std::string& what) { return Load(map, Choose(nav, stoppedBy, what, hurtBy)); }
     // The choice of it alone, with nothing loaded (public for the unit tests)
-    bool Choose(Bot::NavGraph& nav, const std::vector<Never::Stopper>& stoppedBy, std::string& what);
+    bool Choose(Bot::NavGraph& nav, const std::vector<Never::Stopper>& stoppedBy, std::string& what, const std::vector<Never::Stopper>& hurtBy = {});
     // What is owed on this path: a never each, with the screen each creature is on in the world he was put back to
     std::vector<Never> Owed(const View& view);
     // Who is owed and is on no screen (a thing, not a creature) is known by its state from here on (public for the unit tests)
@@ -76,6 +76,8 @@ private:
     };
     bool Load(BaseMap& map, bool chosen);
     bool ChooseAnotherAction(Bot::NavGraph& nav, std::string& what);
+    bool ChooseWalledIn(const std::vector<Never::Stopper>& hurtBy, std::string& what);
+    bool TakeBackTheLine(const std::vector<Never::Stopper>& under);
     bool ShutsWhatOwes(Bot::NavGraph& nav, std::string& what);
     std::string DropTheDebtsSince(const Passage& door);
     // The last line that was played
@@ -100,6 +102,7 @@ private:
     s32 mTimesOwed = 0; // on this path
     s32 mShut = 0; // on this path: the passages that are shut
     s32 mOthers = 0; // on this path: how often what he did was the trap, not the passage
+    s32 mWalledIn = 0; // on this path: how often a line was taken back for what walled him in
     std::vector<Passage> mPassages;
     Bot::Checkpoint mLoaded;
     Never mTookFrom; // what he did first in the world that is in mLoaded, before it was
