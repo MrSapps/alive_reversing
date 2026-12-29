@@ -51,7 +51,9 @@ void WayBack::Note(const WorldView& view, Cell before, Cell now, const std::stri
     }
     if (edge >= 0)
     {
+        const s32 line = mLine.mHere ? mLine.mNumber : 0;
         mPassages.push_back({edge, blind, took, world()});
+        mPassages.back().mOfLine = line;
         mPassages.erase(mPassages.begin(), mPassages.begin() + (mPassages.size() > kKept ? 1 : 0)); // (the way he came long ago)
     }
 }

@@ -95,6 +95,7 @@ std::shared_ptr<Bot::Ask> Runner::NextOfThePlan(const WorldView& view, const Act
         const bool stays = next.EndCell(there, 0) == end; // (where the line left him: the pull is played on with it, at the moment the way on was seen from)
         then.mPlayOn = mPlaysAll || stays;
         then.mMakeThen = WayOnFromTheEnd(true, mPlaysAll, stays);
+        then.mOnlyWithThen = mLandsRunning; // (they have him where he comes down: with nothing to ask from there it is no way on)
         mLandsRunning ? WithoutTheWait(then, next, there) : void();
     }
     return std::make_shared<Bot::Ask>(std::move(then));
@@ -171,7 +172,7 @@ bool Runner::FirstWhoHadHim(const Action& action, const Bot::Answer& then, const
 void Runner::WayOnFailed(const Bot::Answer& then, const WorldView& view, s32 start)
 {
     const Action& action = mChainAction ? *mChainAction : *mOffers.All()[static_cast<std::size_t>(mPlan.mSteps[mAt])];
-    const bool harmed = mWayOn->Harmed() || mEndsBeforeTheWait; // (where staying is the end of him, having nowhere to go is too)
+    const bool harmed = mWayOn->Harmed() || mEndsBeforeTheWait || mLandsRunning; // (where staying is the end of him, having nowhere to go is too)
     if (BodyHasNoWayOn(action, view, then, harmed))
     {
         return;

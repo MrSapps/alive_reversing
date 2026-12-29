@@ -3410,6 +3410,41 @@ TEST_F(BotCoreWays, WhatEndsHimBeyondTheDoorIsOwedByTheFirstActionAfterIt)
     EXPECT_TRUE(back.Owed(view).empty());
 }
 
+// The line that was his end was played on into the next action of the plan and took him through two passages: by the second the action in hand is that next one. The world he is put
+// back to is still the one from before the line, and the never is the line's
+TEST_F(BotCoreWays, TheLineOfHisEndIsTakenBackAlsoWhenItWasPlayedOnIntoTheNextAction)
+{
+    NavGraph map;
+    map.Build(TwoFloors());
+    Guid paramite;
+    const World world = WithAPlateAndAParamite(paramite);
+    const BotCore::WorldView view(world, AbeAt(300, 160), map);
+    const BotCore::Cell up = map.NodeAt(300, 160, false);
+    const BotCore::Cell down = map.NodeAt(300, 260, false);
+    ASSERT_GE(BotCore::WayBack::PassageOf(view, up, map.NodeAt(425, 260, false)), 0); // (off the end of the upper floor: no way back up)
+    Bot::Answer::Stop by;
+    by.mBy = ReliveTypes::eParamite;
+    by.mById = paramite;
+    by.mByTlv = paramite;
+    for (const bool older : {false, true})
+    {
+        BotCore::WayBack back;
+        std::string what;
+        back.Keep(Bot::Checkpoint(), "Go to place 2#9000", up);
+        back.Note(view, up, map.NodeAt(425, 260, false), "Go to place 2#9000", [&back]() { return back.TakeLine(); });
+        ASSERT_FALSE(back.KeepsALine()); // (the passage has it)
+        back.Note(view, up, map.NodeAt(450, 260, false), "Slap lock#9000", []() { return Bot::Checkpoint(); });
+        if (older)
+        {
+            back.Keep(Bot::Checkpoint(), "Wait", down); // (another line since: that one is taken back)
+        }
+        ASSERT_TRUE(back.ChooseAfterHisEnd(view, by, what));
+        EXPECT_EQ(back.Owed(view)[0].mAction, older ? "Wait" : "Go to place 2#9000");
+        EXPECT_EQ(back.Owed(view)[0].mWayFrom, older ? down : up);
+        EXPECT_FALSE(back.ChooseAfterHisEnd(view, by, what));
+    }
+}
+
 // He is dead at the end of a line that was played: that line is a never from where he stood, under who ended him, whether it took him through a passage or not;
 // nothing is put back that was not kept, and not for ever
 TEST_F(BotCoreWays, TheLineThatWasHisEndIsANeverFromWhereHeStoodUnderWhoEndedHim)

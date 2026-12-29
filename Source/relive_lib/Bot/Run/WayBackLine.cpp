@@ -5,11 +5,18 @@
 // The last line that was played is taken back: after his end, and where it left him alive with nothing to do.
 namespace BotCore {
 
+// (by the line, not by what the passage says took him: a line that was played on into the next action is that one's by the time he has come through, and may have gone through two)
+std::vector<WayBack::Passage>::iterator WayBack::PassageOfTheLine()
+{
+    return std::find_if(mPassages.begin(), mPassages.end(), [this](const Passage& passage) { return !mLine.mHere && mLine.mNumber > 0 && passage.mOfLine == mLine.mNumber; });
+}
+
 // The world from before that line is the one to load, and the line is a never from where he stood, under each of those (with none: for good). False when no such world is kept
 bool WayBack::TakeBackTheLine(const std::vector<Never::Stopper>& under)
 {
-    const bool passage = !mLine.mHere && !mPassages.empty() && mPassages.back().mTook.mAction == mLine.mAction;
-    if (mLine.mAction.empty() || !(mLine.mHere || passage))
+    const auto passage = PassageOfTheLine();
+    const bool passed = passage != mPassages.end();
+    if (mLine.mAction.empty() || !(mLine.mHere || passed))
     {
         return false;
     }
@@ -21,9 +28,11 @@ bool WayBack::TakeBackTheLine(const std::vector<Never::Stopper>& under)
         never.mStoppers = under.empty() ? std::vector<Never::Stopper>() : std::vector<Never::Stopper>{under[i]};
         mOwed.push_back(never);
     }
-    mLoaded = passage ? std::move(mPassages.back().mWorld) : TakeLine();
-    passage ? mPassages.pop_back() : void();
+    mLoaded = passed ? std::move(passage->mWorld) : TakeLine();
+    mPassages.erase(passage, mPassages.end());
+    const s32 number = mLine.mNumber;
     mLine = {};
+    mLine.mNumber = number;
     return true;
 }
 
@@ -33,8 +42,8 @@ static const s32 kWalledInAtMost = 3; // search: how often on one path a line is
 // It is taken back as the line of his end is (ChooseAfterHisEnd), a never under each of them until one has changed
 bool WayBack::ChooseWalledIn(const std::vector<Never::Stopper>& hurtBy, std::string& what)
 {
-    const bool passage = !mLine.mHere && !mPassages.empty() && mPassages.back().mTook.mAction == mLine.mAction;
-    const u32 began = mLine.mHere ? mLine.mWorld.mFrame : passage ? mPassages.back().mWorld.mFrame : 0;
+    const auto passage = PassageOfTheLine();
+    const u32 began = mLine.mHere ? mLine.mWorld.mFrame : passage != mPassages.end() ? passage->mWorld.mFrame : 0;
     std::vector<Never::Stopper> since;
     for (const Never::Stopper& by : hurtBy)
     {

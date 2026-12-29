@@ -36,7 +36,7 @@ public:
     // The same with the world as it is now, and what is owed there
     std::vector<Never> Begin(BaseMap& map, const WorldView& view, AskPort& game);
     // A line was played: the world from before it, what it was of and where he stood, kept until the next one is
-    void Keep(Bot::Checkpoint world, const std::string& action, Cell from) { mLine = {std::move(world), action, from, true}; mOwing = {}; }
+    void Keep(Bot::Checkpoint world, const std::string& action, Cell from) { mLine = {std::move(world), action, from, true, mLine.mNumber + 1}; mOwing = {}; }
     bool KeepsALine() const { return mLine.mHere; }
     Bot::Checkpoint TakeLine();
     // He is dead: the world from before the last line that was played is loaded, and that line is a never from there under who ended him. False when there is none
@@ -74,6 +74,7 @@ private:
         Bot::Checkpoint mWorld;
         s32 mShutThen = 0; // (a door) how many passages were shut when its world was kept
         std::size_t mOwedThen = 0; // and how many debts there were
+        s32 mOfLine = 0; // its world is the one from before that line (Line::mNumber; 0: another moment's)
     };
     bool Load(BaseMap& map, bool chosen);
     bool ChooseAnotherAction(Bot::NavGraph& nav, std::string& what);
@@ -87,9 +88,12 @@ private:
         Bot::Checkpoint mWorld;
         std::string mAction;
         Cell mFrom = -1;
-        bool mHere = false; // (else its world is the last passage's: it took him through one)
+        bool mHere = false; // (else its world is a passage's: it took him through one)
+        s32 mNumber = 0;
     };
     Line mLine;
+    // The passage that has the world from before the last line (end: the line has it itself, or it is kept no more)
+    std::vector<Passage>::iterator PassageOfTheLine();
     // The passage he was put back before for the creatures owed beyond it, while he has done nothing since
     struct Owing final
     {
