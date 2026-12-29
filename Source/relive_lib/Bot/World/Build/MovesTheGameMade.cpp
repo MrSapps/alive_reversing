@@ -255,8 +255,10 @@ bool NavGraph::EdgeOfAMove(const MadeMove& move, const std::map<s32, std::vector
     const NavNode& from = mNodes[static_cast<std::size_t>(edge.mFrom)];
     const NavNode& to = mNodes[static_cast<std::size_t>(edge.mTo)];
     const bool pullsUp = move.mEnd == MadeMove::End::ePullsUp;
-    // (a run off is no edge of its own: it only says where a step's edge is not run through. Nor is a roll off from a stand that ends with a pull up: a line holds no up for it)
-    if (move.mKind == MadeMove::Kind::eRunOff || (move.mKind == MadeMove::Kind::eRollOff && (!IsAWayOfItsOwn(*this, mInput.mMade, move) || (pullsUp && !from.mLow))))
+    // (a run off is no edge of its own: it only says where a step's edge is not run through. Nor is a roll off from a stand that ends with a pull up: a line holds no up
+    // for it; nor one the game made only from the cell before, where he can stand in the end cell: down did not crouch him there)
+    const bool rolledIn = move.mX != move.StartX();
+    if (move.mKind == MadeMove::Kind::eRunOff || (move.mKind == MadeMove::Kind::eRollOff && (!IsAWayOfItsOwn(*this, mInput.mMade, move) || ((pullsUp || rolledIn) && !from.mLow))))
     {
         return false;
     }

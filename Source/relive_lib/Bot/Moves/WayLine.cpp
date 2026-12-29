@@ -131,7 +131,7 @@ static bool DownTakesHim(const Bot::NavGraph& map, Cell cell)
 static void AsTheMapSays(const Bot::NavGraph& map, Line& line, const std::vector<s32>& edges, std::size_t i, Bot::Gait gait)
 {
     const Bot::NavEdge& edge = map.Edges()[static_cast<std::size_t>(edges[i])];
-    if (edge.mKind == Bot::EdgeKind::eFall && edge.mCrouched)
+    if (edge.mKind == Bot::EdgeKind::eFall && edge.mCrouched && edge.mMeasured) // (a reckoned one says only that a roll may go off it)
     {
         RollOff(map, line, edge.mFrom, -1, edge, edges[i], -1, GoesOn(map, edges, i, gait));
         return;

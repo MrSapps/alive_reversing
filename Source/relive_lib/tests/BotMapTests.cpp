@@ -987,6 +987,35 @@ TEST(BotMap, ARollOffThatHangsOnHowHeRollsInIsNoWay)
     EXPECT_TRUE(falls[0].mOnlyWalked);
 }
 
+// From a stand in the end cell down did not crouch him (it climbs down there), or the roll ended with a pull up: a line that comes to that cell on his feet has no
+// such roll, whatever a roll from the cell before did
+TEST(BotMap, ARollOffTheGameDidNotMakeFromAStandIsNoWayFromAStand)
+{
+    NavGraph reckoned;
+    reckoned.Build(AFloorOverALedgeOverAnother());
+    for (const bool pullsUp : {true, false})
+    {
+        NavInput in = AFloorOverALedgeOverAnother();
+        in.mMeasured = true;
+        in.mMade = OffTheEnd(reckoned, MadeMove::Kind::eRollOff, 475, 220);
+        if (pullsUp)
+        {
+            in.mMade[1].mEnd = MadeMove::End::ePullsUp;
+            in.mMade[2].mEnd = MadeMove::End::ePullsUp;
+        }
+        else
+        {
+            in.mMade[1].mEnd = MadeMove::End::eNotBegun;
+        }
+        NavGraph map;
+        map.Build(in);
+        for (const NavEdge& fall : FallsOff(map))
+        {
+            EXPECT_FALSE(fall.mCrouched);
+        }
+    }
+}
+
 // Off the end at a run he came down on another floor than by a step: the step's edge is not run through (nor rolled into)
 TEST(BotMap, AFallARunEndsElsewhereIsOnlyWalked)
 {
