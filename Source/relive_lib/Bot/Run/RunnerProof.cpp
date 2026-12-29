@@ -6,9 +6,10 @@
 // is asked from the end of its line, and where the game says no there nothing is played.
 namespace BotCore {
 
+// (those that go about a whole floor after him. A Slig walks its beat: drawn to the other end of it, or off its screen, it is there for as long as that takes)
 static bool IsACreature(ReliveTypes type)
 {
-    return type == ReliveTypes::eScrab || type == ReliveTypes::eSlog || type == ReliveTypes::eParamite || type == ReliveTypes::eFleech || type == ReliveTypes::eFlyingSlig || type == ReliveTypes::eSlig;
+    return type == ReliveTypes::eScrab || type == ReliveTypes::eSlog || type == ReliveTypes::eParamite || type == ReliveTypes::eFleech || type == ReliveTypes::eFlyingSlig;
 }
 
 // The next step of the plan, when a creature stopped it that this one has elsewhere, and nothing else of this one is wanted (null: it is done for more than that, or it ends the
