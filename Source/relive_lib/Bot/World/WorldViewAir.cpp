@@ -62,6 +62,10 @@ void WorldView::NoteAir(const Bot::World& world, const Bot::AbeState& abe)
         if (IsOrb(e) ? !OrbGone(world, abe, e) : CanBeBlownUp(e) && !e.mGone)
         {
             mAir.mTargets.push_back({e.mId, e.mGuid, e.CentreX(), e.mY2, e.mHalf, !IsOrb(e), false});
+            for (Flier& flier : mAir.mFliers)
+            {
+                flier.mOrbs.insert(flier.mOrbs.end(), IsOrb(e) && mMap.CameraOf(e.CentreX(), e.mY2) == flier.mCamera ? 1 : 0, e.mId);
+            }
         }
         else if (e.mKind == Bot::EntityKind::eFlier && e.mLive)
         {
