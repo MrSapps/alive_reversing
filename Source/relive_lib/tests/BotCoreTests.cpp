@@ -970,31 +970,6 @@ TEST(BotCoreRunner, EveryStartStoppedInTheSameStepTheSameTurnsAfterItsStartIsThe
     EXPECT_FALSE(BotCore::Widen::IsFault(answer));
 }
 
-// Where a drop of the line really puts him is said by the starts that got as far as it. One that a crate ended on the way there says nothing of the drop; one that
-// something stopped in the drop does: then nothing is learnt
-TEST(BotCoreRunner, WhereADropPutsHimIsSaidByTheStartsThatCameToIt)
-{
-    Bot::Answer answer;
-    const auto stop = [](s32 start, Bot::StopKind kind, s32 step, s32 x) {
-        Bot::Answer::Stop made;
-        made.mStart = start;
-        made.mKind = kind;
-        made.mPrim = step;
-        made.mX = x;
-        made.mY = 149;
-        return made;
-    };
-    answer.mStops = {stop(0, Bot::StopKind::eAbeDead, 2, 1972), stop(8, Bot::StopKind::eFactNotTrue, 11, 2154), stop(16, Bot::StopKind::eFactNotTrue, 11, 2154)};
-    const std::vector<const Bot::Answer::Stop*> at = BotCore::Widen::WaitsThatRanOut(answer, 11, 12);
-    ASSERT_EQ(at.size(), 2u);
-    EXPECT_EQ(at.front()->mX, 2154);
-    EXPECT_TRUE(BotCore::Widen::WaitsThatRanOut(answer, 2, 3).empty()); // (he died in that step, and the two after it went on)
-    answer.mStops.pop_back();
-    EXPECT_TRUE(BotCore::Widen::WaitsThatRanOut(answer, 11, 12).empty()); // (one start alone may have been sent elsewhere)
-    answer.mStops.push_back(stop(16, Bot::StopKind::eAbeDead, 11, 2154));
-    EXPECT_TRUE(BotCore::Widen::WaitsThatRanOut(answer, 11, 12).empty()); // (something was the matter with him there)
-}
-
 // The first start came while he was still ending a chant: its line began five turns later than the others'. It is the same miss all the same
 TEST(BotCoreRunner, TheFirstStartMayBeginAFewTurnsLaterAndTheStartsAreStillAlike)
 {

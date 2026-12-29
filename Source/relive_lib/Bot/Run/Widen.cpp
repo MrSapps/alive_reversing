@@ -73,24 +73,6 @@ bool Widen::TheGameSaidNo(Bot::StopKind kind)
     return kind == Bot::StopKind::eGoalNotReached || kind == Bot::StopKind::eFactNotTrue || kind == Bot::StopKind::eDrivenDead;
 }
 
-std::vector<const Bot::Answer::Stop*> Widen::WaitsThatRanOut(const Bot::Answer& answer, s32 begins, s32 ends)
-{
-    std::vector<const Bot::Answer::Stop*> waits;
-    for (const Bot::Answer::Stop& stop : answer.mStops)
-    {
-        if (stop.mPrim < begins)
-        {
-            continue; // (it never came to these steps)
-        }
-        if (stop.mKind != Bot::StopKind::eFactNotTrue || stop.mBy != ReliveTypes::eNone || stop.mPrim >= ends)
-        {
-            return {};
-        }
-        waits.push_back(&stop);
-    }
-    return waits.size() > 1 ? waits : std::vector<const Bot::Answer::Stop*>{};
-}
-
 bool Widen::IsFault(const Bot::Answer& answer)
 {
     if (answer.mStops.empty() || answer.mStops.size() != answer.mTried.size())

@@ -1,5 +1,4 @@
 #include "Runner.hpp"
-#include "Widen.hpp"
 #include "../Moves/Hang.hpp"
 #include <algorithm>
 #include <cstdlib>
@@ -25,15 +24,14 @@ void Runner::NoteLandings(const Action& action, const WorldView& view, const Bot
     for (const BotCore::Step& step : lines[mVariant])
     {
         const s32 ends = begins + static_cast<s32>(ToAskLine(action.WhoDoes(), {step}, map, none).size());
-        // (every start that got as far as this step came down there: once it may have been a blast, or somebody, that sent him elsewhere. A start that something
-        // ended before the step, a crate on the way there, says nothing of where the step puts him)
-        const std::vector<const Bot::Answer::Stop*> waits = step.mEdge < 0 ? std::vector<const Bot::Answer::Stop*>{} : Widen::WaitsThatRanOut(answer, begins, ends);
-        const Bot::Answer::Stop* waited = waits.empty() ? nullptr : waits.front();
-        const auto cellOf = [&map](const Bot::Answer::Stop* stop) { return map.NodeAt(stop->mX, stop->mY, stop->mHalf); };
-        const Cell stands = waited && std::all_of(waits.begin(), waits.end(), [&](const Bot::Answer::Stop* stop) { return cellOf(stop) == cellOf(waited); }) ? cellOf(waited) : -1;
-        if (waited && stands < 0)
+        // (every start of it came down there: once it may have been a blast, or somebody, that sent him elsewhere)
+        const auto cellOf = [&](const Bot::Answer::Stop& stop) { return stop.mKind == Bot::StopKind::eFactNotTrue && stop.mBy == ReliveTypes::eNone && begins <= stop.mPrim && stop.mPrim < ends ? map.NodeAt(stop.mX, stop.mY, stop.mHalf) : -1; };
+        const Cell first = step.mEdge < 0 || answer.mStops.size() < 2 ? -1 : cellOf(answer.mStops.front());
+        const Cell stands = std::all_of(answer.mStops.begin(), answer.mStops.end(), [&](const Bot::Answer::Stop& stop) { return cellOf(stop) == first; }) ? first : -1;
+        if (stands < 0 && step.mEdge >= 0 && answer.mStops.size() > 1 && answer.mStops.front().mKind == Bot::StopKind::eFactNotTrue && begins <= answer.mStops.front().mPrim && answer.mStops.front().mPrim < ends)
         {
-            mAsk.Log("[core] he came down where the map has no floor: " + std::to_string(waited->mX) + "," + std::to_string(waited->mY) + (waited->mHalf ? " half" : "") + (waited->mHangs ? " hung" : ""));
+            const Bot::Answer::Stop& stop = answer.mStops.front();
+            mAsk.Log("[core] he came down where the map has no floor: " + std::to_string(stop.mX) + "," + std::to_string(stop.mY) + (stop.mHalf ? " half" : "") + (stop.mHangs ? " hung" : ""));
         }
         if (stands >= 0)
         {
@@ -48,7 +46,7 @@ void Runner::NoteLandings(const Action& action, const WorldView& view, const Bot
                 edge.mTo = stands;
                 edge.mKind = rolled && sameLevel ? Bot::EdgeKind::eRoll : edge.mKind;
                 edge.mFeature = rolled ? -1 : edge.mFeature;
-                edge.mHung = waited->mHangs;
+                edge.mHung = answer.mStops.front().mHangs;
                 found.push_back(edge);
                 DearEdge dear;
                 dear.mEdge = step.mEdge;
