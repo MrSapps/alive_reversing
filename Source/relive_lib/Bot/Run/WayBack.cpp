@@ -26,15 +26,20 @@ s32 WayBack::PassageOf(const WorldView& view, Cell before, Cell now, bool* blind
     // (played: the way he came by may be none any more, the lift he rode stands elsewhere now, a door has shut behind him. It is looked for through such things then)
     const std::vector<s32> way = back || !asItIs.empty() || !played ? asItIs : view.WayEdges(before, now, false, false, true);
     // (blind: there is a way back, but a well or a drop took him where he could not look first. Asked for only by who can tell the two apart)
-    const auto last = std::find_if(way.rbegin(), way.rend(), [&](s32 at) {
-        const Bot::NavEdge& edge = view.Map().Edges()[static_cast<std::size_t>(at)];
-        return back ? blind && (edge.mWell >= 0 || edge.mKind == Bot::EdgeKind::eFall) : edge.mKind != Bot::EdgeKind::eWalk && !goes(edge.mTo, edge.mFrom);
-    });
+    const auto passage = [&](const std::vector<s32>& edges) {
+        const auto last = std::find_if(edges.rbegin(), edges.rend(), [&](s32 at) {
+            const Bot::NavEdge& edge = view.Map().Edges()[static_cast<std::size_t>(at)];
+            return back ? blind && (edge.mWell >= 0 || edge.mKind == Bot::EdgeKind::eFall) : edge.mKind != Bot::EdgeKind::eWalk && !goes(edge.mTo, edge.mFrom);
+        });
+        return last == edges.rend() ? -1 : *last;
+    };
     if (blind)
     {
         *blind = back;
     }
-    return last == way.rend() ? -1 : *last;
+    const s32 found = passage(way);
+    // (no way back, and no edge of the walker's way is why (a lift he would have ridden and found again): he came by a runner's way, whose jump is dear to one who walks)
+    return found < 0 && !back && played ? passage(view.WayEdges(before, now, true)) : found;
 }
 
 void WayBack::Note(const WorldView& view, Cell before, Cell now, const std::string& action, const std::function<Bot::Checkpoint()>& world)

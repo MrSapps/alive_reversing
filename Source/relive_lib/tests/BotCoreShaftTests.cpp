@@ -164,3 +164,55 @@ TEST(BotCoreShaft, TheWayHeCameByIsFoundThoughTheLiftHeRodeIsAwayNow)
     // (beside the lift at the bottom he can ride up again: no passage)
     EXPECT_EQ(BotCore::WayBack::PassageOf(viewAfter, ledge, left, nullptr, true), -1);
 }
+
+// Two ways lead down from the ledge: the lift, and a running jump a walker has no need of. He ran, and stands below with the lift still at the top: there is no way back,
+// and no edge of the walker's way is why. The passage he is shut in by is the jump of the runner's way; shut, the way that is left is the lift's
+TEST(BotCoreShaft, ThePassageOfOneWhoRanIsTheJumpAndNotTheLiftAWalkerWouldHaveRidden)
+{
+    // (the ledge is too high over the floor to come down from but by the lift, or by a jump that was measured)
+    NavInput in;
+    in.mCamW = 1024;
+    in.mCamH = 1000;
+    in.mLines.push_back(Line(374, 100, 450, 100, 0));
+    in.mLines.push_back(Line(240, 520, 300, 520, 0));
+    in.mLines.push_back(Line(374, 520, 600, 520, 0));
+    for (const s32 y : {100, 520})
+    {
+        in.mFeatures.push_back(Feature(FeatureKind::eLiftStop, 300, y, 374, y + 24));
+    }
+    NavGraph plain;
+    plain.Build(in);
+    const BotCore::Cell ledge = plain.NodeAt(420, 100, false);
+    const BotCore::Cell below = plain.NodeAt(540, 520, false);
+    ASSERT_GE(ledge, 0);
+    ASSERT_GE(below, 0);
+    MadeMove jump;
+    jump.mKind = MadeMove::Kind::eRunJump;
+    jump.mX = plain.Nodes()[static_cast<std::size_t>(ledge)].mX;
+    jump.mY = 100;
+    jump.mToX = plain.Nodes()[static_cast<std::size_t>(below)].mX;
+    jump.mToY = 520;
+    jump.mLandX = jump.mToX;
+    jump.mLandY = 520;
+    jump.mTakeOff = jump.mX + 25;
+    jump.mTurns = 20;
+    in.mMeasured = true;
+    in.mMade = {jump};
+    NavGraph map;
+    map.Build(in);
+    const World world = WorldWithTheLiftAt(100);
+    const BotCore::WorldView view = ViewOf(map, world);
+    const auto kinds = [&map](const std::vector<s32>& way, EdgeKind kind) { return std::count_if(way.begin(), way.end(), [&](s32 at) { return map.Edges()[static_cast<std::size_t>(at)].mKind == kind; }); };
+    ASSERT_EQ(kinds(view.WayEdges(ledge, below), EdgeKind::eRunJump), 0);
+    ASSERT_EQ(kinds(view.WayEdges(ledge, below, true), EdgeKind::eRunJump), 1);
+    ASSERT_LT(view.WalkFrames(below, ledge), 0);
+    // (a way he has not gone is judged as a walker's, as before)
+    EXPECT_EQ(BotCore::WayBack::PassageOf(view, ledge, below), -1);
+    const s32 passage = BotCore::WayBack::PassageOf(view, ledge, below, nullptr, true);
+    ASSERT_GE(passage, 0);
+    EXPECT_EQ(map.Edges()[static_cast<std::size_t>(passage)].mKind, EdgeKind::eRunJump);
+    map.Shut(passage);
+    const std::vector<s32> left = view.WayEdges(ledge, below, true);
+    EXPECT_EQ(kinds(left, EdgeKind::eRunJump), 0);
+    EXPECT_FALSE(left.empty());
+}
