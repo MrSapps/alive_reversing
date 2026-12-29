@@ -26,6 +26,9 @@ struct Widen final
     static bool TheGameStoppedIt(const Bot::Answer::Stop& stop);
     static bool TheGameSaidNo(Bot::StopKind kind);
     static bool IsFault(const Bot::Answer& answer);
+    // Where the wait of the steps [begins, ends) of the line ran out with nothing the matter with him, for every start that got as far as those steps and at
+    // least two of them, when they all say the same place: that stop (else null). A start that ended before those steps says nothing of them
+    static const Bot::Answer::Stop* WhereTheWaitRanOut(const Bot::Answer& answer, s32 begins, s32 ends);
     // A kept fact broke while he still stood, in the same frame whatever the start: it ends by itself and nothing he does has a part in it. That frame, else -1
     static s32 EndsByItself(const Bot::Answer& answer);
 };
