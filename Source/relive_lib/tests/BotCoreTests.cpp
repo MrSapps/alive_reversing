@@ -4769,7 +4769,7 @@ TEST(BotCoreRunner, AnAskMindsTheBitesOfThoseAnotherActionOnOfferKills)
     }
     ASSERT_TRUE(asked);
     EXPECT_TRUE(minded.empty());
-    // (a kill that still waits for a switch: the beast is shut in, and he goes through the bites as before)
+    // (a kill that cannot begin where he stands, here for a switch: he goes through the bites as before)
     BotCore::PossibleActions shut;
     BotCore::Runner waits(port, shut, [&](const BotCore::WorldView&, BotCore::PossibleActions& o) {
         o.Add<FakeAction>("Go", BotCore::Facts{}, BotCore::Facts{there}, 4u);
@@ -4781,6 +4781,21 @@ TEST(BotCoreRunner, AnAskMindsTheBitesOfThoseAnotherActionOnOfferKills)
     for (int i = 0; i < 20 && !asked; i++)
     {
         waits.Step(view);
+    }
+    ASSERT_TRUE(asked);
+    EXPECT_TRUE(minded.empty());
+    // (a kill by a beast that is taken from a screen he is not on: no way to it is made for the bites)
+    BotCore::PossibleActions far;
+    BotCore::Runner away(port, far, [&](const BotCore::WorldView&, BotCore::PossibleActions& o) {
+        o.Add<FakeAction>("Go", BotCore::Facts{}, BotCore::Facts{there}, 4u);
+        o.Add<FakeAction>("Kill", BotCore::Facts{BotCore::In(BotCore::Who::Abe(), {BotCore::PlaceKind::eSligScreen, 9})}, BotCore::Facts{BotCore::Dead(8)}, 4u);
+    });
+    asked = false;
+    minded = {fleech.mGuid};
+    away.Begin(view, {there});
+    for (int i = 0; i < 20 && !asked; i++)
+    {
+        away.Step(view);
     }
     ASSERT_TRUE(asked);
     EXPECT_TRUE(minded.empty());
