@@ -2,14 +2,14 @@
 
 namespace BotCore {
 
-Facts CallHelp::Changes() const
+Facts CallHelp::ExpectedResult() const
 {
     Facts changes = {SwitchIs(mGlukkon.mHelp, 1), Changed(mSlig.StopperKey())};
     changes.insert(changes.end(), mGlukkon.mHelpFollows.begin(), mGlukkon.mHelpFollows.end());
     return changes;
 }
 
-std::vector<Cell> CallHelp::ScreenOf(const View& view, const Sligger& slig)
+std::vector<Cell> CallHelp::ScreenOf(const WorldView& view, const Sligger& slig)
 {
     std::vector<Cell> cells;
     for (std::size_t i = 0; i < view.Map().Nodes().size(); i++)
@@ -22,7 +22,7 @@ std::vector<Cell> CallHelp::ScreenOf(const View& view, const Sligger& slig)
     return cells;
 }
 
-Lines CallHelp::Do(const View& view) const
+Lines CallHelp::InputToPerform(const WorldView& view) const
 {
     const GlukkonWays::Way way = GlukkonWays(view, mGlukkon.mId, view.CellOf(WhoDoes())).To(ScreenOf(view, mSlig));
     if (way.mEnd < 0 || !view.AreTrue(way.mNeeds))
@@ -34,7 +34,7 @@ Lines CallHelp::Do(const View& view) const
     return {line};
 }
 
-void CallHelp::Find(const View& view, Offers& offers)
+void CallHelp::Find(const WorldView& view, PossibleActions& offers)
 {
     for (const Glukkon& glukkon : view.Glukkons().mAll)
     {

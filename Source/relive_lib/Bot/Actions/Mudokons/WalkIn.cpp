@@ -5,7 +5,7 @@
 
 namespace BotCore {
 
-Facts WalkIn::Needs() const
+Facts WalkIn::Preconditions() const
 {
     Facts needs = {In(Who::Abe(), {PlaceKind::eHello, mMud}), NobodyListens(), BirdsAt(mPortal)};
     if (mStretch != 0)
@@ -17,7 +17,7 @@ Facts WalkIn::Needs() const
 }
 
 // It is through, and the game sets its switch (as Rescue says it); he stands where he chanted
-Facts WalkIn::Changes() const
+Facts WalkIn::ExpectedResult() const
 {
     Facts changes = {Rescued(mMud), In(Who::Abe(), {PlaceKind::eChant, mPortal})};
     if (mSwitch != 0)
@@ -31,7 +31,7 @@ Facts WalkIn::Changes() const
     return changes;
 }
 
-Facts WalkIn::Leaves(const View& view) const
+Facts WalkIn::Leaves(const WorldView& view) const
 {
     Facts left;
     for (const Place& place : view.PlacesApartFrom({PlaceKind::eChant, mPortal}))
@@ -56,7 +56,7 @@ Line WalkIn::WithWaitsOnLifts(const Line& lead, u32 mud)
     return line;
 }
 
-Lines WalkIn::Do(const View& view) const
+Lines WalkIn::InputToPerform(const WorldView& view) const
 {
     Lines lines;
     for (const Cell cell : Lead::CellsByWay(view, {PlaceKind::eChant, mPortal}))
@@ -70,7 +70,7 @@ Lines WalkIn::Do(const View& view) const
     return lines;
 }
 
-void WalkIn::Find(const View& view, Offers& offers)
+void WalkIn::Find(const WorldView& view, PossibleActions& offers)
 {
     for (const Mudokon& mud : view.Mudokons())
     {

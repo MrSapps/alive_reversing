@@ -1,7 +1,7 @@
 #include "Host.hpp"
 #include "../Ask/GamePort.hpp"
 #include "Owner.hpp"
-#include "../World/View.hpp"
+#include "../World/WorldView.hpp"
 #include "../../BaseMap.hpp"
 #include "../../GameObjects/BaseGameObject.hpp"
 
@@ -37,7 +37,7 @@ void Host::End(const std::string& why)
 
 // A play that was not its try: the run ends. He is dead: a trap like any other, the line that was his end was one too far. The world from before it is put back
 // and the line is a never from there, until who ended him is another
-bool Host::IsOver(BaseMap& map, const View& view)
+bool Host::IsOver(BaseMap& map, const WorldView& view)
 {
     if (!RewindFault().empty())
     {

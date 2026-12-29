@@ -14,9 +14,9 @@ class GlukkonErrand : public Action
 {
 public:
     Who WhoDoes() const override { return Who::Glukkon(mGlukkon.mId); }
-    Facts Needs() const override; // (it is his, and its way there is open)
+    Facts Preconditions() const override; // (it is his, and its way there is open)
     s32 Cost(const Bot::NavGraph&) const override { return kRoughCost; }
-    Cell EndCell(const View&, std::size_t) const override { return -1; } // (where it has come to, the game says)
+    Cell EndCell(const WorldView&, std::size_t) const override { return -1; } // (where it has come to, the game says)
     How DoneBy() const override { return How::eTake; }
 
 protected:
@@ -27,17 +27,17 @@ protected:
         Fact mLands;
     };
     GlukkonErrand(const Glukkon& glukkon, const GlukkonWays::Way& way) : mGlukkon(glukkon), mWay(way.mNeeds) {}
-    static Fall FallBy(const View& view, const Glukkon& glukkon, const GlukkonWays& ways, s32 switchId);
+    static Fall FallBy(const WorldView& view, const Glukkon& glukkon, const GlukkonWays& ways, s32 switchId);
     // What a lever or a lock changes, turned; and the waits until it has
     static Facts ChangesOf(const Lever& lever, const Fall& fall);
-    static void WaitFor(const View& view, const Lever& lever, const Fall& fall, Line& line);
+    static void WaitFor(const WorldView& view, const Lever& lever, const Fall& fall, Line& line);
     // On to the trap door from the cell it stands in
-    static void StepOnTo(const View& view, const Glukkon& glukkon, Cell from, const Fall& fall, Line& line);
+    static void StepOnTo(const WorldView& view, const Glukkon& glukkon, Cell from, const Fall& fall, Line& line);
     // It dies, however: he is himself again, and it is called anew or gone for good
     Facts Spent() const;
     // Its end would let the gas in: a boss whose film has not been shown
-    static bool MustLive(const View& view, const Glukkon& glukkon) { return glukkon.mFilm > 1 && !view.IsTrue(SwitchIs(glukkon.mFilm, 1)); }
-    static s32 XOf(const View& view, Cell cell) { return view.Map().Nodes()[static_cast<std::size_t>(cell)].mX; }
+    static bool MustLive(const WorldView& view, const Glukkon& glukkon) { return glukkon.mFilm > 1 && !view.IsTrue(SwitchIs(glukkon.mFilm, 1)); }
+    static s32 XOf(const WorldView& view, Cell cell) { return view.Map().Nodes()[static_cast<std::size_t>(cell)].mX; }
     std::string Name() const { return "Glukkon#" + std::to_string(mGlukkon.mId); }
     Glukkon mGlukkon;
 

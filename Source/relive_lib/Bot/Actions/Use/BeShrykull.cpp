@@ -3,7 +3,7 @@
 
 namespace BotCore {
 
-Facts BeShrykull::Changes() const
+Facts BeShrykull::ExpectedResult() const
 {
     Facts changes = {Thrown(Throwing::eShrykull, false)};
     for (const u32 thing : mThings)
@@ -13,12 +13,12 @@ Facts BeShrykull::Changes() const
     return changes;
 }
 
-Lines BeShrykull::Do(const View&) const
+Lines BeShrykull::InputToPerform(const WorldView&) const
 {
     return {{Step::HoldUntil(Bot::Btn::eChant, Thrown(Throwing::eShrykull, false))}};
 }
 
-void BeShrykull::Find(const View& view, Offers& offers)
+void BeShrykull::Find(const WorldView& view, PossibleActions& offers)
 {
     if (!view.IsTrue(Thrown(Throwing::eShrykull)))
     {

@@ -4,7 +4,7 @@
 
 namespace BotCore {
 
-Facts AllOn::Needs() const
+Facts AllOn::Preconditions() const
 {
     Facts needs;
     for (const s32 input : mWorks.mInputs)
@@ -15,7 +15,7 @@ Facts AllOn::Needs() const
     return needs;
 }
 
-Facts AllOn::Changes() const
+Facts AllOn::ExpectedResult() const
 {
     Facts changes = {SwitchIs(mWorks.mSwitch, 1)};
     for (const u32 thing : mWorks.mHangs)
@@ -28,14 +28,14 @@ Facts AllOn::Changes() const
 static const std::size_t kFloorsTried = 3; // search: the nearest floors to wait on
 
 // Other floors than that of a hunter that is awake on his screen (none: in front of a way out, or with nobody about)
-std::vector<Cell> AllOn::WaitsAt(const View& view) const
+std::vector<Cell> AllOn::WaitsAt(const WorldView& view) const
 {
     const Cell here = view.CellOf(Who::Abe());
     const auto by = std::find_if(view.Hunters().begin(), view.Hunters().end(), [&](const Hunter& hunter) { return here >= 0 && hunter.mCell >= 0 && !hunter.mAsleep && view.ScreenOfCell(hunter.mCell) == view.ScreenOfCell(here); });
     return mExit >= 0 || by == view.Hunters().end() ? std::vector<Cell>() : view.Rests(by->mCell, here, false, kFloorsTried);
 }
 
-Lines AllOn::Do(const View& view) const
+Lines AllOn::InputToPerform(const WorldView& view) const
 {
     const Step wait = Step::Until(SwitchIs(mWorks.mSwitch, 1));
     Lines lines = {{wait}};
@@ -47,13 +47,13 @@ Lines AllOn::Do(const View& view) const
     return lines;
 }
 
-Cell AllOn::EndCell(const View& view, std::size_t variant) const
+Cell AllOn::EndCell(const WorldView& view, std::size_t variant) const
 {
     const std::vector<Cell> cells = WaitsAt(view);
     return variant == 0 || variant > cells.size() ? view.CellOf(Who::Abe()) : cells[variant - 1];
 }
 
-void AllOn::Find(const View& view, Offers& offers)
+void AllOn::Find(const WorldView& view, PossibleActions& offers)
 {
     for (const Works& works : view.AllWorks())
     {

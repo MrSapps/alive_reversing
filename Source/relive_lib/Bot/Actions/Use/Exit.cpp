@@ -5,7 +5,7 @@ namespace BotCore {
 
 // Walking on through a path exit does it, the key of its side held until the path changes; a door or a well the same with up; a bird portal is chanted open
 // and hopped into; a level loader needs him nowhere
-Lines Exit::Do(const View& view) const
+Lines Exit::InputToPerform(const WorldView& view) const
 {
     const Bot::NavGraph& map = view.Map();
     const Bot::NavExit& exit = map.Exits()[static_cast<std::size_t>(mExit)];
@@ -23,7 +23,7 @@ Lines Exit::Do(const View& view) const
 }
 
 // The side the exit lies on from where he stands (it may be come at from both)
-u32 Exit::KeyTowards(const View& view) const
+u32 Exit::KeyTowards(const WorldView& view) const
 {
     const Bot::NavGraph& map = view.Map();
     const Bot::NavExit& exit = map.Exits()[static_cast<std::size_t>(mExit)];
@@ -71,7 +71,7 @@ static Facts OpenWhen(const Bot::NavFeature& way)
     }
 }
 
-void Exit::Find(const View& view, Offers& offers)
+void Exit::Find(const WorldView& view, PossibleActions& offers)
 {
     const Bot::NavGraph& map = view.Map();
     for (std::size_t i = 0; i < map.Exits().size(); i++)

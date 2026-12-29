@@ -6,7 +6,7 @@
 namespace BotCore {
 
 // It has to be led over other floors, it wants a sorry first, how far it is
-static std::tuple<bool, bool, s32> FarFrom(const View& view, const Mudokon& mud, const Lever& thing)
+static std::tuple<bool, bool, s32> FarFrom(const WorldView& view, const Mudokon& mud, const Lever& thing)
 {
     const std::vector<Bot::NavNode>& nodes = view.Map().Nodes();
     const Cell stand = thing.mStands.empty() ? -1 : thing.mStands[0].mCell;
@@ -19,13 +19,13 @@ static std::tuple<bool, bool, s32> FarFrom(const View& view, const Mudokon& mud,
     return {view.StretchOf(mud.mCell) != view.StretchOf(stand), !mud.mTakesOrders, std::abs(from.mX - to.mX) + std::abs(from.mY - to.mY)};
 }
 
-static bool HeGetsTo(const View& view, const Lever& thing)
+static bool HeGetsTo(const WorldView& view, const Lever& thing)
 {
     const Cell here = view.CellOf(Who::Abe());
     return here < 0 || std::any_of(thing.mStands.begin(), thing.mStands.end(), [&](const Lever::Stand& stand) { return stand.mCell == here || view.WalkFrames(here, stand.mCell) >= 0; });
 }
 
-std::vector<Post> Crew::PostsOf(const View& view, const Works& works, const Lever*& own)
+std::vector<Post> Crew::PostsOf(const WorldView& view, const Works& works, const Lever*& own)
 {
     std::vector<const Lever*> wheels;
     for (const Lever& lever : view.Levers())
@@ -64,7 +64,7 @@ std::vector<Post> Crew::PostsOf(const View& view, const Works& works, const Leve
     return wheels.size() > 1 ? std::vector<Post>() : posts; // (they are too few)
 }
 
-std::vector<Post> Crew::BeyondHim(const View& view)
+std::vector<Post> Crew::BeyondHim(const WorldView& view)
 {
     std::vector<Post> posts;
     for (const Lever& thing : view.Levers())

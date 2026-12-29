@@ -11,14 +11,14 @@ static const s32 kSpinsFrom[] = {2, 4}; // search: the cells before the nearest 
 static const s32 kTimes = 2;       // search: dearer than to be off or to draw one away: he may lose the beast
 static const s32 kOneFloor = 60;   // search: a gate and a floor no further apart than this belong together
 
-Facts SetItOn::Needs() const
+Facts SetItOn::Preconditions() const
 {
     Facts needs = mGates;
     needs.push_back(In(Who::Abe(), {PlaceKind::eSligScreen, mBeast}));
     return needs;
 }
 
-Facts SetItOn::Changes() const
+Facts SetItOn::ExpectedResult() const
 {
     Facts changes = {Fact{CanVanish().mKey, 0}};
     for (const Hunter& prey : mPrey)
@@ -66,7 +66,7 @@ void SetItOn::Stamps(Lines& lines) const
     }
 }
 
-Lines SetItOn::Do(const View&) const
+Lines SetItOn::InputToPerform(const WorldView&) const
 {
     Lines lines;
     mHowls ? Spins(lines) : void();
@@ -105,7 +105,7 @@ static bool GatesBetween(const Bot::NavGraph& map, const Bot::NavNode& from, s32
     return true;
 }
 
-void SetItOn::Find(const View& view, Offers& offers)
+void SetItOn::Find(const WorldView& view, PossibleActions& offers)
 {
     const std::vector<Bot::NavNode>& nodes = view.Map().Nodes();
     for (const Hunter& beast : view.Hunters())

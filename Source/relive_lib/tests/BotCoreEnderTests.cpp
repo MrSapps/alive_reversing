@@ -7,7 +7,7 @@
 #include "Bot/Moves/Line.hpp"
 #include "Bot/Run/Runner.hpp"
 #include "Bot/Moves/SligPilot.hpp"
-#include "Bot/World/View.hpp"
+#include "Bot/World/WorldView.hpp"
 #include "Bot/World/World.hpp"
 #include "GameType.hpp"
 #include "../AliveLibAE/Slig.hpp"
@@ -85,7 +85,7 @@ TEST(BotCoreEnder, ASligGoesByThePlateThatAnyoneSetsOff)
     {
         NavGraph map;
         map.Build(TwoFloorsAndAPlate(185, anyone));
-        const BotCore::View view(World(), StandsAt(300, 260), map);
+        const BotCore::WorldView view(World(), StandsAt(300, 260), map);
         const s32 from = map.NodeAt(600, 260, false);
         const s32 to = map.NodeAt(375, 60, false);
         ASSERT_GE(from, 0);
@@ -101,7 +101,7 @@ TEST(BotCoreEnder, TheWalkOnToThePlateEndsWhereItIsPut)
     const InExoddus game;
     NavGraph map;
     map.Build(TwoFloorsAndAPlate(185, true));
-    const BotCore::View view(World(), StandsAt(300, 260), map);
+    const BotCore::WorldView view(World(), StandsAt(300, 260), map);
     const std::vector<s32> way = view.SligsWay(map.NodeAt(600, 260, false), map.NodeAt(325, 60, false));
     ASSERT_FALSE(way.empty());
     const BotCore::LiveFact live = [](const BotCore::Fact&) { return []() { return false; }; };
@@ -190,18 +190,18 @@ TEST(BotCoreEnder, WithAHunterOnHisScreenAStepIsAlsoRunFromTheFirstTurn)
 {
     NavGraph map;
     map.Build(TwoFloorsAndAPlate(185, true));
-    BotCore::View view(World(), StandsAt(300, 260), map);
+    BotCore::WorldView view(World(), StandsAt(300, 260), map);
     const BotCore::Lever zone = ZoneAt(map, 450, 260);
     view.AddStep(zone);
     const BotCore::StepOn step(zone);
     const auto keen = [](const BotCore::Lines& lines) { return std::count_if(lines.begin(), lines.end(), [](const BotCore::Line& line) { return !line.empty() && line[0].mKeen; }); };
-    const std::size_t gaits = step.Do(view).size();
-    EXPECT_EQ(keen(step.Do(view)), 0);
+    const std::size_t gaits = step.InputToPerform(view).size();
+    EXPECT_EQ(keen(step.InputToPerform(view)), 0);
     BotCore::Hunter slog;
     slog.mId = 4;
     slog.mCell = map.NodeAt(325, 260, false);
     view.Add(slog);
-    const BotCore::Lines lines = step.Do(view);
+    const BotCore::Lines lines = step.InputToPerform(view);
     ASSERT_EQ(lines.size(), gaits + 1);
     EXPECT_EQ(keen(lines), 1);
     EXPECT_TRUE(lines.back()[0].mKeen); // (after the gaits: what works without it stays the way)
@@ -213,13 +213,13 @@ TEST(BotCoreEnder, TheWaitsForWhatComesByItselfAreAllTheLastWait)
 {
     NavGraph map;
     map.Build(TwoFloorsAndAPlate(185, true));
-    BotCore::View view(World(), StandsAt(300, 260), map);
+    BotCore::WorldView view(World(), StandsAt(300, 260), map);
     const BotCore::Lever zone = ZoneAt(map, 450, 260);
     view.AddStep(zone);
     const BotCore::StepOn step(zone);
     const BotCore::LiveFact live = [](const BotCore::Fact&) { return []() { return false; }; };
-    ASSERT_FALSE(step.Do(view).empty());
-    const std::vector<LineStep> line = BotCore::ToAskLine(BotCore::Who::Abe(), step.Do(view)[0], map, live);
+    ASSERT_FALSE(step.InputToPerform(view).empty());
+    const std::vector<LineStep> line = BotCore::ToAskLine(BotCore::Who::Abe(), step.InputToPerform(view)[0], map, live);
     ASSERT_GT(line.size(), 4u);
     const s32 its = static_cast<s32>(line.size()) - 4; // the wait for its own switch
     for (s32 at = 0; at < static_cast<s32>(line.size()); at++)
@@ -238,7 +238,7 @@ TEST(BotCoreEnder, AHeldSligShootsAKennelOfExoddusFromWhereItStands)
     const InExoddus game;
     NavGraph map;
     map.Build(TwoFloorsAndAPlate(185, true));
-    BotCore::View view(World(), StandsAt(300, 260), map);
+    BotCore::WorldView view(World(), StandsAt(300, 260), map);
     BotCore::Kennel kennel;
     kennel.mId = 77;
     kennel.mGuid = Guid::NewGuid();
@@ -247,7 +247,7 @@ TEST(BotCoreEnder, AHeldSligShootsAKennelOfExoddusFromWhereItStands)
     kennel.mSwitch = 112;
     view.Add(kennel);
     view.PretendAt(BotCore::Who::Slig(5), map.NodeAt(300, 260, false));
-    const BotCore::Lines lines = BotCore::EmptyKennel(5, kennel, false).Do(view);
+    const BotCore::Lines lines = BotCore::EmptyKennel(5, kennel, false).InputToPerform(view);
     ASSERT_FALSE(lines.empty());
     for (const BotCore::Line& line : lines)
     {
@@ -264,13 +264,13 @@ TEST(BotCoreEnder, WithAbeOnTheKennelsFloorTheSligStandsBetweenThem)
     map.Build(TwoFloorsAndAPlate(185, true));
     for (const s32 at : {600, 275}) // (the kennel on either side)
     {
-        BotCore::View view(World(), StandsAt(425, 260), map);
+        BotCore::WorldView view(World(), StandsAt(425, 260), map);
         BotCore::Kennel kennel;
         kennel.mId = 77;
         kennel.mCell = map.NodeAt(at, 260, false);
         view.Add(kennel);
         view.PretendAt(BotCore::Who::Slig(5), view.CellOf(BotCore::Who::Abe()));
-        const BotCore::Lines lines = BotCore::EmptyKennel(5, kennel, false).Do(view);
+        const BotCore::Lines lines = BotCore::EmptyKennel(5, kennel, false).InputToPerform(view);
         ASSERT_FALSE(lines.empty());
         const s32 x = map.Nodes()[static_cast<std::size_t>(lines[0][0].mCell)].mX;
         EXPECT_EQ(x > 425, at > 425) << x;
@@ -294,13 +294,13 @@ TEST(BotCoreEnder, TheSligWaitsForTheGateBeforeItFires)
     {
         World world;
         world.mSwitches[114] = open ? 1 : 0;
-        BotCore::View view(world, StandsAt(300, 260), map);
+        BotCore::WorldView view(world, StandsAt(300, 260), map);
         BotCore::Kennel kennel;
         kennel.mId = 77;
         kennel.mCell = map.NodeAt(600, 260, false);
         view.Add(kennel);
         view.PretendAt(BotCore::Who::Slig(5), map.NodeAt(325, 260, false));
-        const BotCore::Lines lines = BotCore::EmptyKennel(5, kennel, false).Do(view);
+        const BotCore::Lines lines = BotCore::EmptyKennel(5, kennel, false).InputToPerform(view);
         ASSERT_GE(lines.size(), 2u);
         const auto waits = [](const BotCore::Line& line) { return std::any_of(line.begin(), line.end(), [](const BotCore::Step& step) { return step.mKind == BotCore::Step::Kind::eUntil && step.mFact == BotCore::SwitchIs(114, 1); }); };
         EXPECT_EQ(waits(lines[0]), !open);
@@ -326,11 +326,11 @@ TEST(BotCoreEnder, LettingGoOfASligThatComesAgainEndsWithHimOnHisFeet)
         held.mY = 260;
         held.mPossessed = true;
         world.mSligs.push_back(held);
-        const BotCore::View view(world, StandsAt(300, 260), map);
-        BotCore::Offers offers;
+        const BotCore::WorldView view(world, StandsAt(300, 260), map);
+        BotCore::PossibleActions offers;
         BotCore::Leave::Find(view, offers);
         ASSERT_EQ(offers.All().size(), 1u);
-        EXPECT_EQ(offers.All()[0]->Do(view)[0].back().mFact, again ? BotCore::HeStands() : BotCore::Dead(40));
+        EXPECT_EQ(offers.All()[0]->InputToPerform(view)[0].back().mFact, again ? BotCore::HeStands() : BotCore::Dead(40));
         EXPECT_EQ(offers.All()[0]->ComesLater().empty(), !again);
     }
 }
@@ -351,14 +351,14 @@ TEST(BotCoreEnder, ATeleporterThatSeveralSwitchesWorkIsTakenByItsPlateLast)
     all.mInputs[0] = 198;
     all.mInputs[1] = 159;
     world.mEntities = {plate, lock, all};
-    const BotCore::View view(world, StandsAt(300, 260), map);
+    const BotCore::WorldView view(world, StandsAt(300, 260), map);
     ASSERT_EQ(view.AllWorks().size(), 1u);
-    BotCore::Offers offers;
+    BotCore::PossibleActions offers;
     BotCore::TeleportOn::Find(view, offers);
     ASSERT_FALSE(offers.All().empty());
     const BotCore::Action& up = *offers.All()[0];
-    EXPECT_EQ(up.Needs(), BotCore::Facts{BotCore::SwitchIs(198, 1)});
-    const BotCore::Lines lines = up.Do(view);
+    EXPECT_EQ(up.Preconditions(), BotCore::Facts{BotCore::SwitchIs(198, 1)});
+    const BotCore::Lines lines = up.InputToPerform(view);
     ASSERT_FALSE(lines.empty());
     EXPECT_TRUE(std::any_of(lines[0].begin(), lines[0].end(), [](const BotCore::Step& step) { return step.mKind == BotCore::Step::Kind::eUntil; }));
 }

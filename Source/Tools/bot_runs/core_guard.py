@@ -45,8 +45,8 @@ for rel in layout.core:
         taken = what[len('Bot/'):] if what in layout.old else ''
         if taken and taken not in ALLOWED:
             bad.append('%s:%d includes %s (of the old code, not a part taken as it is)' % (rel, n, taken))
-        if taken in ('World/World.hpp', 'World/GameView.hpp') and f not in ('View.cpp', 'ViewPlaces.cpp', 'ViewSligs.cpp', 'ViewMudokons.cpp', 'ViewThrow.cpp', 'ViewHunters.cpp', 'ViewBeast.cpp', 'ViewGlukkons.cpp', 'ViewLifts.cpp', 'ViewSingers.cpp', 'ViewAir.cpp', 'SligBody.cpp', 'SligBody.hpp', 'GamePort.cpp', 'Host.cpp', 'Maps.cpp'):
-            bad.append('%s:%d includes %s: only View.cpp reads the world' % (rel, n, taken))
+        if taken in ('World/World.hpp', 'World/GameView.hpp') and f not in ('WorldView.cpp', 'WorldViewPlaces.cpp', 'WorldViewSligs.cpp', 'WorldViewMudokons.cpp', 'WorldViewThrow.cpp', 'WorldViewHunters.cpp', 'WorldViewBeast.cpp', 'WorldViewGlukkons.cpp', 'WorldViewLifts.cpp', 'WorldViewSingers.cpp', 'WorldViewAir.cpp', 'SligBody.cpp', 'SligBody.hpp', 'GamePort.cpp', 'Host.cpp', 'Maps.cpp'):
+            bad.append('%s:%d includes %s: only WorldView.cpp reads the world' % (rel, n, taken))
         if what.startswith('Bot/') and what.endswith('.cpp'):
             bad.append('%s:%d includes a .cpp' % (rel, n))
         code = l.split('//')[0]

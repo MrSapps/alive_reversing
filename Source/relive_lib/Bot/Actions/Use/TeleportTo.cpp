@@ -4,7 +4,7 @@
 
 namespace BotCore {
 
-Facts TeleportTo::Leaves(const View& view) const
+Facts TeleportTo::Leaves(const WorldView& view) const
 {
     Facts left;
     for (const Place& place : view.PlacesApartFrom(mPlace))
@@ -14,7 +14,7 @@ Facts TeleportTo::Leaves(const View& view) const
     return left;
 }
 
-Cell TeleportTo::Lands(const View& view, const Lever& lever, Cell stand)
+Cell TeleportTo::Lands(const WorldView& view, const Lever& lever, Cell stand)
 {
     const Bot::NavGraph& map = view.Map();
     for (const Bot::NavEdge& edge : map.Edges())
@@ -28,7 +28,7 @@ Cell TeleportTo::Lands(const View& view, const Lever& lever, Cell stand)
 }
 
 // He may stand on the lever's other side, outside the teleporter: in the same line he first goes on foot to the stand that is in it
-Lines TeleportTo::Do(const View& view) const
+Lines TeleportTo::InputToPerform(const WorldView& view) const
 {
     Lines lines;
     OnFoot onFeet(view);
@@ -60,7 +60,7 @@ Lines TeleportTo::Do(const View& view) const
     return lines;
 }
 
-void TeleportTo::Find(const View& view, Offers& offers)
+void TeleportTo::Find(const WorldView& view, PossibleActions& offers)
 {
     OnFoot onFeet(view);
     const Cell here = view.CellOf(Who::Abe());

@@ -1,5 +1,5 @@
-#include "View.hpp"
-#include "ViewPlaces.hpp"
+#include "WorldView.hpp"
+#include "WorldViewPlaces.hpp"
 #include "World.hpp"
 #include <algorithm>
 #include <numeric>
@@ -151,7 +151,7 @@ static VoiceLock LockOf(const Bot::World& world, const Bot::NavGraph& map, const
     return lock;
 }
 
-void View::NoteGlukkons(const Bot::World& world)
+void WorldView::NoteGlukkons(const Bot::World& world)
 {
     mGlukkons.mFloors = world.mGlukkons.empty() ? std::vector<s32>() : GlukkonsHere::Floors(mMap);
     for (const Bot::GlukkonAt& at : world.mGlukkons)

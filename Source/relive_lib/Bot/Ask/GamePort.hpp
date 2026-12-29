@@ -38,7 +38,7 @@ public:
     std::string Costs() const override;
     s32 RescuedCount() override;
     std::function<s32()> HeldCell() override;
-    std::unique_ptr<View> Look() override;
+    std::unique_ptr<WorldView> Look() override;
     void Probe(Bot::GameNote& note) override;
     s32 SwitchValue(s32 switchId) override;
     u32 Frame() const override;

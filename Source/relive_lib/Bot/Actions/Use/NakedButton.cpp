@@ -2,7 +2,7 @@
 
 namespace BotCore {
 
-void NakedButton::Find(const View&, Offers&)
+void NakedButton::Find(const WorldView&, PossibleActions&)
 {
 }
 

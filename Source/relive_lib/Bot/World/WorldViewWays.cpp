@@ -1,6 +1,6 @@
 #include "GameSide.hpp"
-#include "View.hpp"
-#include "ViewPlaces.hpp"
+#include "WorldView.hpp"
+#include "WorldViewPlaces.hpp"
 #include "../Moves/Line.hpp"
 #include "../Moves/PortalWay.hpp"
 #include "../Planner/Prices.hpp"
@@ -46,7 +46,7 @@ static bool WalksToo(const Bot::NavGraph& map, const Bot::NavEdge& roll)
     }) != 0;
 }
 
-Bot::NavGraph::EdgeCost View::LineCost(bool byRun, bool overThings, Beast::Way beast) const
+Bot::NavGraph::EdgeCost WorldView::LineCost(bool byRun, bool overThings, Beast::Way beast) const
 {
     const Bot::NavGraph& map = mMap;
     return [&map, gone = mGoneFeatures, doves = mDovesMind, dear = mDearEdges, byRun, overThings, beast, this](const Bot::NavEdge& edge) {
@@ -99,7 +99,7 @@ Bot::NavGraph::EdgeCost View::LineCost(bool byRun, bool overThings, Beast::Way b
 
 // The solid barriers (a slam door: it kills nobody and stops who walks into it, so no try names it; the map does) that their switches keep shut on the
 // map's way from a cell to the nearest of others: for each the switch fact that opens it
-Facts View::ShutGatesOn(Cell from, const std::vector<Cell>& to) const
+Facts WorldView::ShutGatesOn(Cell from, const std::vector<Cell>& to) const
 {
     Facts open;
     std::vector<s32> edges;
@@ -128,13 +128,13 @@ Facts View::ShutGatesOn(Cell from, const std::vector<Cell>& to) const
     return open;
 }
 
-bool View::GoesThroughAThing(s32 frames)
+bool WorldView::GoesThroughAThing(s32 frames)
 {
     return frames >= kThroughAThing;
 }
 
 // NavGraph::FindPath, and the lifts he rides on that way leave it open. (An edge knows only where they stand now)
-bool View::FindWay(Cell from, const std::function<bool(s32)>& there, const Bot::NavGraph::EdgeCost& cost, std::vector<s32>& edges, s32& total) const
+bool WorldView::FindWay(Cell from, const std::function<bool(s32)>& there, const Bot::NavGraph::EdgeCost& cost, std::vector<s32>& edges, s32& total) const
 {
     std::vector<s32> shut;
     const auto open = [&](const Bot::NavEdge& edge) { return std::find(shut.begin(), shut.end(), static_cast<s32>(&edge - mMap.Edges().data())) != shut.end() ? -1 : cost(edge); };
@@ -150,7 +150,7 @@ bool View::FindWay(Cell from, const std::function<bool(s32)>& there, const Bot::
     return false;
 }
 
-std::vector<s32> View::ThingsBefore(Cell from, const std::vector<Cell>& to, bool trapDoors) const
+std::vector<s32> WorldView::ThingsBefore(Cell from, const std::vector<Cell>& to, bool trapDoors) const
 {
     std::vector<s32> edges;
     std::vector<s32> things;
@@ -172,7 +172,7 @@ std::vector<s32> View::ThingsBefore(Cell from, const std::vector<Cell>& to, bool
 }
 
 // The first on the cheapest way, then the first on the cheapest way without that one, until no way is left that has another
-std::vector<s32> View::WallsOnEveryWay(Cell from, const std::vector<Cell>& to) const
+std::vector<s32> WorldView::WallsOnEveryWay(Cell from, const std::vector<Cell>& to) const
 {
     std::vector<s32> walls;
     const auto there = [&to](s32 node) { return std::find(to.begin(), to.end(), node) != to.end(); };
@@ -192,7 +192,7 @@ std::vector<s32> View::WallsOnEveryWay(Cell from, const std::vector<Cell>& to) c
     return walls;
 }
 
-bool View::WayWantsTheBeast(Cell from, const std::vector<Cell>& to) const
+bool WorldView::WayWantsTheBeast(Cell from, const std::vector<Cell>& to) const
 {
     std::vector<s32> edges;
     s32 total = 0;
@@ -201,21 +201,21 @@ bool View::WayWantsTheBeast(Cell from, const std::vector<Cell>& to) const
     return from >= 0 && !now && mMap.FindPath(from, there, LineCost(false, false, Beast::Way::eAnywhere), edges, &total) && total < kNoLine;
 }
 
-s32 View::WalkFrames(Cell from, Cell to) const
+s32 WorldView::WalkFrames(Cell from, Cell to) const
 {
     s32 total = 0;
     std::vector<s32> edges;
     return mMap.FindPath(from, to, LineCost(), edges, &total) && total < kNoLine ? total : -1;
 }
 
-std::vector<s32> View::FramesFrom(Cell from) const
+std::vector<s32> WorldView::FramesFrom(Cell from) const
 {
     std::vector<s32> frames = from < 0 ? std::vector<s32>() : mMap.CostsFrom(from, LineCost());
     std::replace_if(frames.begin(), frames.end(), [](s32 cost) { return cost >= kNoLine; }, -1);
     return frames;
 }
 
-std::vector<s32> View::WayEdges(Cell from, Cell to, bool byRun, bool onFoot, bool overThings) const
+std::vector<s32> WorldView::WayEdges(Cell from, Cell to, bool byRun, bool onFoot, bool overThings) const
 {
     std::vector<s32> edges;
     s32 total = 0;
@@ -235,14 +235,14 @@ std::vector<s32> View::WayEdges(Cell from, Cell to, bool byRun, bool onFoot, boo
     return jumps && FindWay(from, there, LineCost(byRun, false, Beast::Way::eRidesFar), ridden, total) && total < kNoLine ? ridden : edges;
 }
 
-std::vector<s32> View::SligsWay(Cell from, Cell to) const
+std::vector<s32> WorldView::SligsWay(Cell from, Cell to) const
 {
     std::vector<s32> edges;
     s32 total = 0;
     return mMap.FindPath(from, to, LineCost(false, false, Beast::Way::eSligs), edges, &total) && total < kNoLine ? edges : std::vector<s32>();
 }
 
-bool View::WalksTo(const Sligger& slig, Place place) const
+bool WorldView::WalksTo(const Sligger& slig, Place place) const
 {
     const std::vector<Cell> cells = CellsOf(place);
     std::vector<s32> edges;
@@ -252,7 +252,7 @@ bool View::WalksTo(const Sligger& slig, Place place) const
 }
 
 // Those of the cells from which the way to the nearest of the others (as WayEdges takes it) passes no cell that spoils it: one search back from all of them
-std::vector<Cell> View::WithAClearWay(const std::vector<Cell>& cells, const std::vector<Cell>& to, const std::function<bool(Cell)>& spoils) const
+std::vector<Cell> WorldView::WithAClearWay(const std::vector<Cell>& cells, const std::vector<Cell>& to, const std::function<bool(Cell)>& spoils) const
 {
     const Bot::NavGraph::EdgeCost cost = LineCost();
     std::vector<std::vector<const Bot::NavEdge*>> into(mMap.Nodes().size());
@@ -291,7 +291,7 @@ std::vector<Cell> View::WithAClearWay(const std::vector<Cell>& cells, const std:
     return found;
 }
 
-bool View::BarrierOf(const Bot::NavEdge& edge, s32& switchId, s32& value) const
+bool WorldView::BarrierOf(const Bot::NavEdge& edge, s32& switchId, s32& value) const
 {
     const bool gone = edge.mFeature >= 0 && mMap.Input().mFeatures[static_cast<std::size_t>(edge.mFeature)].mSolid && IsGone(edge.mFeature); // (a gate that went as it opened)
     return !gone && mMap.Condition(edge, &switchId, &value, false);

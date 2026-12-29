@@ -3,13 +3,13 @@
 
 namespace BotCore {
 
-Facts Rescue::Needs() const
+Facts Rescue::Preconditions() const
 {
     return {In(Who::Abe(), mChant), BirdsAt(mPortal), StandsBy(mMud, mPortal)};
 }
 
 // It is through, and the game sets its switch: an electric wall goes off, a door opens
-Facts Rescue::Changes() const
+Facts Rescue::ExpectedResult() const
 {
     Facts changes = {Rescued(mMud)};
     if (mSwitch != 0)
@@ -23,17 +23,17 @@ Facts Rescue::Changes() const
     return changes;
 }
 
-Lines Rescue::Do(const View&) const
+Lines Rescue::InputToPerform(const WorldView&) const
 {
     return {{Step::HoldUntil(Bot::Btn::eChant, Rescued(mMud))}};
 }
 
-Facts Rescue::Keeps(const View&) const
+Facts Rescue::Keeps(const WorldView&) const
 {
     return {BirdsAt(mPortal)};
 }
 
-Facts Rescue::Ends(const View&) const
+Facts Rescue::Ends(const WorldView&) const
 {
     return {Rescued(mMud)};
 }
@@ -48,7 +48,7 @@ std::string Rescue::Text() const
     return "Rescue Mudokon#" + std::to_string(mMud) + " via portal#" + std::to_string(mPortal) + (mChant.mKind == PlaceKind::eChantFar ? " from another floor" : "");
 }
 
-void Rescue::Find(const View& view, Offers& offers)
+void Rescue::Find(const WorldView& view, PossibleActions& offers)
 {
     for (const Mudokon& mud : view.Mudokons())
     {

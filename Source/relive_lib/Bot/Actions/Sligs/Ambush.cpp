@@ -21,7 +21,7 @@ std::size_t Ambush::GaitsPerWay() const
 }
 
 // The nearest of the cells by the way from one of them
-static std::vector<Cell> Nearest(const View& view, Cell from, const std::vector<Cell>& cells, std::size_t many)
+static std::vector<Cell> Nearest(const WorldView& view, Cell from, const std::vector<Cell>& cells, std::size_t many)
 {
     std::vector<std::pair<s32, Cell>> ways;
     for (const Cell cell : cells)
@@ -48,7 +48,7 @@ static void Append(Line& line, const Line& more)
 
 // From his crouch by the bomb by a roll off the end of the floor and down (to get up first is to be seen), and on along the floor he comes down on as far as
 // the screen goes: the blast may set off what lies below
-static Line OffAndAway(const View& view, Cell bomb, Cell below)
+static Line OffAndAway(const WorldView& view, Cell bomb, Cell below)
 {
     const auto x = [&view](Cell cell) { return view.Map().Nodes()[static_cast<std::size_t>(cell)].mX; };
     Cell off = below;
@@ -69,7 +69,7 @@ static Line OffAndAway(const View& view, Cell bomb, Cell below)
 }
 
 // The cells of the floor he turns a timed bomb on from that are on the bomb's screen and on the side away from the hunter, the farthest first
-static std::vector<Cell> AwayOnItsScreen(const View& view, Cell stand, Cell hunter)
+static std::vector<Cell> AwayOnItsScreen(const WorldView& view, Cell stand, Cell hunter)
 {
     const std::vector<Bot::NavNode>& nodes = view.Map().Nodes();
     const auto x = [&nodes](Cell cell) { return nodes[static_cast<std::size_t>(cell)].mX; };
@@ -80,7 +80,7 @@ static std::vector<Cell> AwayOnItsScreen(const View& view, Cell stand, Cell hunt
     return cells;
 }
 
-Lines Ambush::Do(const View& view) const
+Lines Ambush::InputToPerform(const WorldView& view) const
 {
     const Cell here = view.CellOf(Who::Abe());
     const auto bomb = std::find_if(view.Bombs().begin(), view.Bombs().end(), [this](const Bomb& b) { return b.mId == mBomb; });
@@ -129,7 +129,7 @@ s32 Ambush::Cost(const Bot::NavGraph&) const
     return kTimesAWalk * kRoughCost;
 }
 
-void Ambush::Find(const View& view, Offers& offers)
+void Ambush::Find(const WorldView& view, PossibleActions& offers)
 {
     for (const Sligger& slig : view.Sligs())
     {
@@ -144,7 +144,7 @@ void Ambush::Find(const View& view, Offers& offers)
     }
 }
 
-void Ambush::FindTimed(const View& view, Offers& offers)
+void Ambush::FindTimed(const WorldView& view, PossibleActions& offers)
 {
     for (const Hunter& hunter : view.Hunters())
     {

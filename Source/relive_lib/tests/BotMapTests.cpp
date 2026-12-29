@@ -1,7 +1,7 @@
 #include "BotTestsShared.hpp"
 #include "Bot/World/MoveProbe.hpp"
 #include "Bot/World/MovesTable.hpp"
-#include "Bot/World/View.hpp"
+#include "Bot/World/WorldView.hpp"
 #include "Bot/Planner/Prices.hpp"
 #include "../AliveLibAE/FootSwitch.hpp"
 #include "Collisions.hpp"
@@ -299,7 +299,7 @@ TEST(BotMap, WhoWalksHopsOverTheGapThatWhoRunsJumps)
     in.mMade = {hop, jump};
     NavGraph map;
     map.Build(in);
-    const BotCore::View view(map);
+    const BotCore::WorldView view(map);
     for (const bool byRun : {false, true})
     {
         std::vector<EdgeKind> kinds;
@@ -542,7 +542,7 @@ TEST(BotMap, AJumpBackToTheLedgeHeStoodUnderLosesToTheClimb)
         ASSERT_NE(climb, map.Edges().end());
         EXPECT_EQ(climb->mCost, 50); // (the map reckons 55)
         EXPECT_TRUE(climb->mMeasured);
-        const BotCore::View view(map);
+        const BotCore::WorldView view(map);
         const std::vector<s32> way = view.WayEdges(map.NodeAt(under + 50, 260, false), map.NodeAt(under, 160, false), true);
         ASSERT_FALSE(way.empty());
         EXPECT_EQ(map.Edges()[static_cast<std::size_t>(way.back())].mKind, turnIsMeasured ? EdgeKind::eHoistUp : EdgeKind::eRunJump);
@@ -706,7 +706,7 @@ TEST(BotMap, TheWallUnderTheEndOfAFloorIsNotInTheWayOfAFall)
         const auto fall = std::find_if(map.Edges().begin(), map.Edges().end(), [](const NavEdge& e) { return e.mKind == EdgeKind::eFall && !e.mLeft; });
         ASSERT_NE(fall, map.Edges().end());
         ASSERT_GT(map.Nodes()[static_cast<std::size_t>(fall->mTo)].mX, wall);
-        const BotCore::View view(map);
+        const BotCore::WorldView view(map);
         const std::vector<s32> way = view.WayEdges(fall->mFrom, fall->mTo);
         ASSERT_FALSE(way.empty());
         EXPECT_EQ(way.front() == static_cast<s32>(fall - map.Edges().begin()), under);
@@ -737,7 +737,7 @@ TEST(BotMap, ADoorIsShutBehindAMineThatIsGoneToo)
     const auto made = std::find_if(map.Edges().begin(), map.Edges().end(), [](const NavEdge& e) { return e.mKind == EdgeKind::eRunJump && e.mMeasured; });
     ASSERT_NE(made, map.Edges().end());
     ASSERT_EQ(made->mClear, 1);
-    BotCore::View view(map);
+    BotCore::WorldView view(map);
     view.SetTrue(BotCore::SwitchIs(88, 1));
     EXPECT_TRUE(view.GateIsShut(*made));
     view.SetTrue(BotCore::SwitchIs(77, 1));

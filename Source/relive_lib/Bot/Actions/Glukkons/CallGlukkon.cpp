@@ -4,14 +4,14 @@
 
 namespace BotCore {
 
-Facts CallGlukkon::Needs() const
+Facts CallGlukkon::Preconditions() const
 {
     Facts needs = mLever.mNeeds;
     needs.insert(needs.end(), {In(Who::Abe(), {PlaceKind::eLeverStand, mLever.mId}), ItIsThere(mGlukkon.mId, false)});
     return needs;
 }
 
-Facts CallGlukkon::Changes() const
+Facts CallGlukkon::ExpectedResult() const
 {
     Facts changes = {ItIsThere(mGlukkon.mId)};
     if (mLever.mKind != Lever::Kind::eWheel)
@@ -22,19 +22,19 @@ Facts CallGlukkon::Changes() const
     return changes;
 }
 
-Lines CallGlukkon::Do(const View& view) const
+Lines CallGlukkon::InputToPerform(const WorldView& view) const
 {
     const Step called = Step::Until(ItIsThere(mGlukkon.mId));
     if (mLever.mKind == Lever::Kind::eWheel)
     {
         return {{Step::HoldUntil(Bot::Btn::eUp, called.mFact)}};
     }
-    Lines lines = PullLever(Who::Abe(), mLever).Do(view);
+    Lines lines = PullLever(Who::Abe(), mLever).InputToPerform(view);
     std::for_each(lines.begin(), lines.end(), [&called](Line& line) { line.push_back(called); });
     return lines;
 }
 
-void CallGlukkon::Find(const View& view, Offers& offers)
+void CallGlukkon::Find(const WorldView& view, PossibleActions& offers)
 {
     for (const Glukkon& glukkon : view.Glukkons().mAll)
     {

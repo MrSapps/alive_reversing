@@ -11,7 +11,7 @@ namespace BotCore {
 
 static const std::size_t kReasonShown = 240; // search: the reason of a parked goal is cut to this in the report
 
-Facts Owner::OpenMudokons(const View& view)
+Facts Owner::OpenMudokons(const WorldView& view)
 {
     Facts open;
     for (const Mudokon& mud : view.Mudokons())
@@ -25,7 +25,7 @@ Facts Owner::OpenMudokons(const View& view)
 }
 
 // Those he goes for: none when only the way out is wanted (the any profile)
-Facts Owner::Wanted(const View& view) const
+Facts Owner::Wanted(const WorldView& view) const
 {
     return mSaves ? OpenMudokons(view) : Facts();
 }
@@ -42,14 +42,14 @@ Runner::Finder Owner::FindFor(const Goal& goal) const
     {
         return mFind;
     }
-    return [find = mFind, way = goal.mHow](const View& view, Offers& offers) {
+    return [find = mFind, way = goal.mHow](const WorldView& view, PossibleActions& offers) {
         find(view, offers);
         offers.KeepOnly(way);
     };
 }
 
 // A Runner for the next goal; what the last one spent is kept, and what it learned if this is the same world
-void Owner::Begin(const View& view, const Fact& goal, const Runner::Finder& find, bool learned)
+void Owner::Begin(const WorldView& view, const Fact& goal, const Runner::Finder& find, bool learned)
 {
     const std::unique_ptr<Runner> last = std::move(mRunner);
     mRunner = std::make_unique<Runner>(mPort, mOffers, find);
@@ -57,8 +57,8 @@ void Owner::Begin(const View& view, const Fact& goal, const Runner::Finder& find
     mRunner->SetMindsMudokons(mSaves || view.NeedsEveryMudokon());
     mRunner->SetSpared(mScript.StillToTake(view));
     mRunner->Begin(view, {goal});
-    mRunner->SetPause([this](const View& v) { return PauseForWorth(v) || NearerNow(v) || LeavesTheBeast(v) || FillsUpFirst(v) || WantsToLookBack(v); });
-    mRunner->SetAfterwards([this](const View& there) {
+    mRunner->SetPause([this](const WorldView& v) { return PauseForWorth(v) || NearerNow(v) || LeavesTheBeast(v) || FillsUpFirst(v) || WantsToLookBack(v); });
+    mRunner->SetAfterwards([this](const WorldView& there) {
         std::vector<Runner::Wanted> after;
         for (const Goal& next : mScript.Open(there, Wanted(there)))
         {
@@ -87,7 +87,7 @@ void Owner::Begin(const View& view, const Fact& goal, const Runner::Finder& find
 }
 
 // The first goal of the script that has a plan from here, else the cheapest of the others: false when none has (each is parked with the search's own words)
-bool Owner::ChooseGoal(const View& view)
+bool Owner::ChooseGoal(const WorldView& view)
 {
     mCurrent.reset();
     // its line, after those the Mudokons no line names, after them what a hub's door wants; then how far off it is, and of two as far off the one with the cheaper plan
@@ -100,7 +100,7 @@ bool Owner::ChooseGoal(const View& view)
         {
             continue;
         }
-        Offers probe;
+        PossibleActions probe;
         FindFor(goal)(view, probe);
         const Bot::Goap::Plan plan = Plan().Make(view, {goal.mFact}, probe, {});
         if (!plan.mFound)
@@ -122,13 +122,13 @@ bool Owner::ChooseGoal(const View& view)
     return true;
 }
 
-bool Owner::IsRidden(const View& view, s32 exit)
+bool Owner::IsRidden(const WorldView& view, s32 exit)
 {
     const Cell at = view.Map().Exits()[static_cast<std::size_t>(exit)].mNode;
     return at >= 0 && view.Map().Nodes()[static_cast<std::size_t>(at)].mRide;
 }
 
-bool Owner::RidesInstead(const View& view, s32 exit, const std::vector<s32>& left)
+bool Owner::RidesInstead(const WorldView& view, s32 exit, const std::vector<s32>& left)
 {
     return !IsRidden(view, exit) && view.IsTrue(BeastCame()) && std::any_of(left.begin(), left.end(), [&view](s32 other) { return IsRidden(view, other); });
 }
@@ -136,7 +136,7 @@ bool Owner::RidesInstead(const View& view, s32 exit, const std::vector<s32>& lef
 // Which of the ways out comes first: while the beast he rides lives in this path, one that he takes on it. Left behind it is gone, and what the next path has for
 // it he can not know. (The same way on foot is another of them: it is tried when he can not get out on the beast.) Else one that is not the way he walked in by:
 // through that one he is back where he was with nothing done, and the other may come out elsewhere in the same path (a well that a lever turns there)
-std::size_t Owner::FirstOf(const View& view, const std::vector<s32>& exits, s32 cameInBy)
+std::size_t Owner::FirstOf(const WorldView& view, const std::vector<s32>& exits, s32 cameInBy)
 {
     const std::vector<Bot::NavExit>& ways = view.Map().Exits();
     const auto ridden = [&view](s32 exit) { return IsRidden(view, exit); };
@@ -150,7 +150,7 @@ std::size_t Owner::FirstOf(const View& view, const std::vector<s32>& exits, s32 
 }
 
 // The way out, the next of them that has not failed. False when there is none left
-bool Owner::NextExit(const View& view)
+bool Owner::NextExit(const WorldView& view)
 {
     if (mExits.empty())
     {
@@ -169,7 +169,7 @@ bool Owner::NextExit(const View& view)
 }
 
 // The goal after the last one: a Mudokon, or the exit when everyone is rescued or only parked goals are left. False when there is no way out either
-bool Owner::NextGoal(const View& view)
+bool Owner::NextGoal(const WorldView& view)
 {
     if (Wanted(view).empty())
     {
@@ -180,7 +180,7 @@ bool Owner::NextGoal(const View& view)
 }
 
 // The goal in hand can not be reached: it is parked, or it was a way out and the next one is tried. False when there is none
-bool Owner::GoOnFromStuck(const View& view)
+bool Owner::GoOnFromStuck(const WorldView& view)
 {
     StoppedBy(view);
     const std::string why = mRunner->WhyShort().substr(0, kReasonShown);
@@ -200,7 +200,7 @@ bool Owner::GoOnFromStuck(const View& view)
 }
 
 // A goal of a held Slig is reached or can not be: the next of the list, while it is still held. False when it goes on
-bool Owner::AfterTheSubGoal(const View& view, Turn turn)
+bool Owner::AfterTheSubGoal(const WorldView& view, Turn turn)
 {
     const bool failed = turn == Turn::eStuck && (!mSaves || view.KilledCount() <= mKilledAtStart);
     if (turn != Turn::eDone && !failed)
@@ -219,12 +219,12 @@ bool Owner::AfterTheSubGoal(const View& view, Turn turn)
 
 // He stands at the way out and somebody is left behind: he goes for them once more before he leaves. What was in the way to them when they were given up is elsewhere by
 // now, and once he is out there is no way back. Once, until another one is saved
-bool Owner::WantsToLookBack(const View& view) const
+bool Owner::WantsToLookBack(const WorldView& view) const
 {
     return mExitGoal && !mSubGoal && !mLookedBack && mOpen > 0 && view.IsTrue(In(Who::Abe(), {PlaceKind::eExit, static_cast<u32>(mExit)}));
 }
 
-Turn Owner::StepGoals(const View& view)
+Turn Owner::StepGoals(const WorldView& view)
 {
     const s32 open = static_cast<s32>(Wanted(view).size());
     const bool own = mCurrent && KindOf(mCurrent->mFact) == FactKind::eRescued && view.IsTrue(mCurrent->mFact);

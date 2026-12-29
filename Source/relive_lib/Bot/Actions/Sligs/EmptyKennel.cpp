@@ -12,7 +12,7 @@ static const s32 kForASlog = 40;       // search: turns a Slog takes to come and
 static const s32 kForTheFirst = 200;   // search: turns until the first is there
 
 // The first cells of the kennel's screen on the Slig's way on to it, none when it does not walk there
-std::vector<Cell> EmptyKennel::StandsOn(const View& view, Cell here) const
+std::vector<Cell> EmptyKennel::StandsOn(const WorldView& view, Cell here) const
 {
     std::vector<std::pair<std::size_t, Cell>> found; // the edges there, the cell
     for (const Cell cell : here < 0 ? std::vector<Cell>() : view.CellsOf({PlaceKind::eShootFrom, mKennel.mId}))
@@ -56,7 +56,7 @@ static Step FiresUntil(const Fact& empty, s32 maxFrames)
 
 // It runs in and shoots from where it slides to a stand, or stands in the very cell. Where a gate is shut before the kennel yet it stands ready and fires as that opens: a shot at the
 // gate comes back; or it does not wait for it
-Lines EmptyKennel::Do(const View& view) const
+Lines EmptyKennel::InputToPerform(const WorldView& view) const
 {
     const std::vector<Bot::NavNode>& nodes = view.Map().Nodes();
     const std::vector<Cell> cells = StandsOn(view, view.CellOf(Who::Slig(mSligId)));
@@ -84,7 +84,7 @@ Lines EmptyKennel::Do(const View& view) const
     return lines;
 }
 
-void EmptyKennel::Find(const View& view, Offers& offers)
+void EmptyKennel::Find(const WorldView& view, PossibleActions& offers)
 {
     for (const Sligger& slig : view.Sligs())
     {

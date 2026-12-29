@@ -3,14 +3,14 @@
 
 namespace BotCore {
 
-Facts GlukkonErrand::Needs() const
+Facts GlukkonErrand::Preconditions() const
 {
     Facts needs = {Holds(mGlukkon.mId)};
     needs.insert(needs.end(), mWay.begin(), mWay.end());
     return needs;
 }
 
-GlukkonErrand::Fall GlukkonErrand::FallBy(const View& view, const Glukkon& glukkon, const GlukkonWays& ways, s32 switchId)
+GlukkonErrand::Fall GlukkonErrand::FallBy(const WorldView& view, const Glukkon& glukkon, const GlukkonWays& ways, s32 switchId)
 {
     const GlukkonWays::Door door = GlukkonWays::DoorOf(view, switchId);
     const bool stands = door.mBelow >= 0 && ways.To({door.mOn}).mEnd >= 0;
@@ -28,7 +28,7 @@ Facts GlukkonErrand::ChangesOf(const Lever& lever, const Fall& fall)
     return changes;
 }
 
-void GlukkonErrand::WaitFor(const View& view, const Lever& lever, const Fall& fall, Line& line)
+void GlukkonErrand::WaitFor(const WorldView& view, const Lever& lever, const Fall& fall, Line& line)
 {
     if (fall.mOn >= 0)
     {
@@ -43,7 +43,7 @@ void GlukkonErrand::WaitFor(const View& view, const Lever& lever, const Fall& fa
     }
 }
 
-void GlukkonErrand::StepOnTo(const View& view, const Glukkon& glukkon, Cell from, const Fall& fall, Line& line)
+void GlukkonErrand::StepOnTo(const WorldView& view, const Glukkon& glukkon, Cell from, const Fall& fall, Line& line)
 {
     const Line on = fall.mOn < 0 ? Line() : GlukkonWays::LineOf(GlukkonWays(view, glukkon.mId, from).To({fall.mOn}));
     line.insert(line.end(), on.begin(), on.end());

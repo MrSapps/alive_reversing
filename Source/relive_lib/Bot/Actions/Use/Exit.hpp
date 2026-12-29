@@ -16,27 +16,27 @@ public:
     {
         return Who::Abe();
     }
-    Facts Needs() const override
+    Facts Preconditions() const override
     {
         return mNeeds;
     }
-    Cell EndCell(const View&, std::size_t) const override { return -1; } // (the level is left)
-    Facts Changes() const override
+    Cell EndCell(const WorldView&, std::size_t) const override { return -1; } // (the level is left)
+    Facts ExpectedResult() const override
     {
         return {Left(mExit)};
     }
-    Facts Ends(const View&) const override { return Changes(); } // (what stays behind is no longer his to keep)
-    Lines Do(const View& view) const override;
+    Facts Ends(const WorldView&) const override { return ExpectedResult(); } // (what stays behind is no longer his to keep)
+    Lines InputToPerform(const WorldView& view) const override;
     s32 Cost(const Bot::NavGraph&) const override
     {
         return kRoughCost;
     }
     std::string Text() const override;
     static bool LeftBy(const Bot::NavGraph& map, u32 exit, s32 level, s32 path); // in that path of that level now, he has left this one by that way out
-    static void Find(const View& view, Offers& offers);
+    static void Find(const WorldView& view, PossibleActions& offers);
 
 private:
-    u32 KeyTowards(const View& view) const;
+    u32 KeyTowards(const WorldView& view) const;
     s32 mExit;
     Facts mNeeds;
 };

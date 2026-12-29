@@ -6,7 +6,7 @@ namespace BotCore {
 
 static const s32 kTimesDearer = 4; // search: after the teleports that lead on to a place in the same line
 
-std::vector<std::pair<Lever::Stand, Cell>> TeleportThere::StandsInIt(const View& view) const
+std::vector<std::pair<Lever::Stand, Cell>> TeleportThere::StandsInIt(const WorldView& view) const
 {
     std::vector<std::pair<Lever::Stand, Cell>> stands;
     const Cell here = view.CellOf(Who::Abe());
@@ -21,7 +21,7 @@ std::vector<std::pair<Lever::Stand, Cell>> TeleportThere::StandsInIt(const View&
     return stands;
 }
 
-Lines TeleportThere::Do(const View& view) const
+Lines TeleportThere::InputToPerform(const WorldView& view) const
 {
     Lines lines;
     const Cell here = view.CellOf(Who::Abe());
@@ -34,7 +34,7 @@ Lines TeleportThere::Do(const View& view) const
     return lines;
 }
 
-Cell TeleportThere::EndCell(const View& view, std::size_t variant) const
+Cell TeleportThere::EndCell(const WorldView& view, std::size_t variant) const
 {
     const auto stands = StandsInIt(view);
     return variant < stands.size() ? stands[variant].second : -1;
@@ -45,7 +45,7 @@ s32 TeleportThere::Cost(const Bot::NavGraph&) const
     return kTimesDearer * kRoughCost;
 }
 
-void TeleportThere::Find(const View& view, Offers& offers)
+void TeleportThere::Find(const WorldView& view, PossibleActions& offers)
 {
     OnFoot onFeet(view);
     const Cell here = view.CellOf(Who::Abe());

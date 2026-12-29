@@ -1,5 +1,5 @@
-#include "View.hpp"
-#include "ViewPlaces.hpp"
+#include "WorldView.hpp"
+#include "WorldViewPlaces.hpp"
 #include "WhoComes.hpp"
 #include "ThrowFacts.hpp"
 #include "../Moves/Line.hpp"
@@ -31,8 +31,8 @@ static Cell CellToPlanFrom(const Bot::AbeState& abe, const Bot::NavGraph& map)
     return cell;
 }
 
-// Whether it is so (that it is NOT is answered by View::Live alone: LiveFacts.cpp)
-bool View::ReadLive(const Bot::World& world, const Bot::AbeState& abe, const Bot::NavGraph& map, const Fact& fact)
+// Whether it is so (that it is NOT is answered by WorldView::Live alone: LiveFacts.cpp)
+bool WorldView::ReadLive(const Bot::World& world, const Bot::AbeState& abe, const Bot::NavGraph& map, const Fact& fact)
 {
     switch (KindOf(fact))
     {
@@ -89,8 +89,8 @@ bool View::ReadLive(const Bot::World& world, const Bot::AbeState& abe, const Bot
     }
 }
 
-// The View is filled once: a key set twice with another value is a fact read two ways (the class of bug this names at the first start)
-void View::Put(u32 key, s32 value)
+// The WorldView is filled once: a key set twice with another value is a fact read two ways (the class of bug this names at the first start)
+void WorldView::Put(u32 key, s32 value)
 {
     const auto at = mPut.find(key);
     if (at != mPut.end() && at->second != value)
@@ -101,13 +101,13 @@ void View::Put(u32 key, s32 value)
     mState.Set(key, value);
 }
 
-View::View(const Bot::NavGraph& map) : mMap(map)
+WorldView::WorldView(const Bot::NavGraph& map) : mMap(map)
 {
     Put(HoldsNobody().mKey, 1);
     Put(NobodyListens().mKey, 1);
 }
 
-void View::NoteSwitches(const Bot::World& world)
+void WorldView::NoteSwitches(const Bot::World& world)
 {
     // (and the powers that are on him)
     Put(HasRing().mKey, world.mRing ? 1 : 0);
@@ -146,7 +146,7 @@ static std::vector<Cell> HearsHimFrom(const Bot::NavGraph& map, const Bot::Entit
     return hears;
 }
 
-View::View(const Bot::World& world, const Bot::AbeState& abe, const Bot::NavGraph& map) : mMap(map), mRescued(world.mRescued), mKilled(world.mKilled), mPath(abe.mPath)
+WorldView::WorldView(const Bot::World& world, const Bot::AbeState& abe, const Bot::NavGraph& map) : mMap(map), mRescued(world.mRescued), mKilled(world.mKilled), mPath(abe.mPath)
 {
     Put(At(Who::Abe(), 0).mKey, abe.mValid && (abe.OnHisFeet() || abe.Hangs()) ? CellToPlanFrom(abe, map) + 1 : 0);
     mHangs = abe.mValid && abe.Hangs();
@@ -156,10 +156,10 @@ View::View(const Bot::World& world, const Bot::AbeState& abe, const Bot::NavGrap
     for (std::size_t i = 0; i < world.mSligs.size(); i++)
     {
         const Bot::SligAt& slig = world.mSligs[i];
-        mSligNumbers[slig.mId] = View::SligNumber(slig, i);
+        mSligNumbers[slig.mId] = WorldView::SligNumber(slig, i);
         if (!slig.mKnowsOfAbe && !slig.mPossessed)
         {
-            mCalmSligs.push_back(View::SligNumber(slig, i));
+            mCalmSligs.push_back(WorldView::SligNumber(slig, i));
             Put(Calm(mCalmSligs.back()).mKey, 1);
         }
     }
@@ -210,7 +210,7 @@ View::View(const Bot::World& world, const Bot::AbeState& abe, const Bot::NavGrap
 }
 
 // The places there are now, each with whether Abe is in it
-void View::NotePlaces()
+void WorldView::NotePlaces()
 {
     const Cell here = CellOf(Who::Abe());
     auto note = [&](PlaceKind kind, u32 id) {
@@ -272,18 +272,18 @@ void View::NotePlaces()
     NoteAirPlaces();
 }
 
-bool View::HunterIsOnHisFloor() const
+bool WorldView::HunterIsOnHisFloor() const
 {
     const Cell here = CellOf(Who::Abe());
     return here >= 0 && std::any_of(mHunters.begin(), mHunters.end(), [this, here](const Hunter& hunter) { return hunter.mCell >= 0 && ScreenOfCell(hunter.mCell) == ScreenOfCell(here) && FloorOf(hunter.mCell) == FloorOf(here); });
 }
 
-Cell View::CellOf(Who who) const
+Cell WorldView::CellOf(Who who) const
 {
     return mState.Get(At(who, 0).mKey) - 1;
 }
 
-bool View::OnScreenOf(const Sligger& slig) const
+bool WorldView::OnScreenOf(const Sligger& slig) const
 {
     const Cell here = CellOf(Who::Abe());
     return here >= 0 && slig.mCamera == ScreenOfCell(here);

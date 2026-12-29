@@ -3,7 +3,7 @@
 
 namespace BotCore {
 
-Facts CallOff::Needs() const
+Facts CallOff::Preconditions() const
 {
     Facts needs = {In(Who::Abe(), {PlaceKind::eBeyond, mNumber}), StandsOn(mMud, mDrop.mFrom), mHello ? NobodyListens() : Following(mMud)};
     if (mLedTo >= 0)
@@ -13,7 +13,7 @@ Facts CallOff::Needs() const
     return needs;
 }
 
-Lines CallOff::Do(const View&) const
+Lines CallOff::InputToPerform(const WorldView&) const
 {
     Line line;
     if (mHello)
@@ -31,7 +31,7 @@ std::string CallOff::Text() const
     return "Call Mudokon#" + std::to_string(mMud) + " off edge#" + std::to_string(mNumber) + (mHello ? "" : " (following)");
 }
 
-void CallOff::Find(const View& view, Offers& offers)
+void CallOff::Find(const WorldView& view, PossibleActions& offers)
 {
     for (const Mudokon& mud : view.Mudokons())
     {

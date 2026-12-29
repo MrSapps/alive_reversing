@@ -12,7 +12,7 @@ static std::vector<Cell> BoxOf(const VoiceLock& lock)
     return box;
 }
 
-Facts Answer::Changes() const
+Facts Answer::ExpectedResult() const
 {
     Facts changes = ChangesOf(mLock.mSets, mFall);
     if (mLock.mPutAt >= 0 && mFall.mOn < 0)
@@ -22,7 +22,7 @@ Facts Answer::Changes() const
     return changes;
 }
 
-Lines Answer::Do(const View& view) const
+Lines Answer::InputToPerform(const WorldView& view) const
 {
     Lines lines;
     for (const GlukkonWays::Way& way : GlukkonWays(view, mGlukkon.mId, view.CellOf(WhoDoes())).Nearest(BoxOf(mLock), kCells))
@@ -44,7 +44,7 @@ Lines Answer::Do(const View& view) const
     return lines;
 }
 
-void Answer::Find(const View& view, Offers& offers)
+void Answer::Find(const WorldView& view, PossibleActions& offers)
 {
     for (const Glukkon& glukkon : view.Glukkons().mLocks.empty() ? std::vector<Glukkon>() : view.Glukkons().mAll)
     {

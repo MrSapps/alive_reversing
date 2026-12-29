@@ -55,7 +55,7 @@ static bool AcrossTheRails(const Bot::NavInput& map, const Bot::NavFeature& gate
 }
 
 // He can go on foot from a lever of the one switch to a lever of the other
-static bool LeadsOn(const View& view, s32 from, s32 to)
+static bool LeadsOn(const WorldView& view, s32 from, s32 to)
 {
     for (const Lever& one : view.Levers())
     {
@@ -71,7 +71,7 @@ static bool LeadsOn(const View& view, s32 from, s32 to)
     return false;
 }
 
-Facts TrackSurvey::FirstShutGate(const View& view)
+Facts TrackSurvey::FirstShutGate(const WorldView& view)
 {
     const Facts gates = ShutGates(view);
     const auto switchOf = [](const Fact& fact) { return static_cast<s32>(IdOf(fact)); };
@@ -81,7 +81,7 @@ Facts TrackSurvey::FirstShutGate(const View& view)
     return gates.empty() ? Facts() : Facts{first == gates.end() ? gates.front() : *first};
 }
 
-Facts TrackSurvey::ShutGates(const View& view)
+Facts TrackSurvey::ShutGates(const WorldView& view)
 {
     Facts open;
     std::vector<s32> shut;
@@ -139,7 +139,7 @@ Bot::Ask TrackSurvey::AskOf(AskPort& port) const
     return ask;
 }
 
-bool TrackSurvey::Step(const View& view, AskPort& port, bool mayBegin)
+bool TrackSurvey::Step(const WorldView& view, AskPort& port, bool mayBegin)
 {
     const Beast& beast = view.TheBeast();
     if (mTicket == 0 && beast.mOnRails)

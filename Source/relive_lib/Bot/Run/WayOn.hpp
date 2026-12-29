@@ -19,7 +19,7 @@ public:
     ~WayOn();
     // The next question, from the answer to the last one (null: the first). Null: there is nothing more to ask
     std::shared_ptr<Bot::Ask> Next(const Bot::Answer* answer);
-    static bool AHunterIsWithHim(const View& now);
+    static bool AHunterIsWithHim(const WorldView& now);
     void SetKeen(bool keen) { mKeen = keen; } // he has just come down: a run is begun as he lands (Bot::Prim::mKeen)
     // He or the body he drives came to harm in a try: he is in danger there, not only without a plan
     bool Harmed() const { return mHarmed; }
@@ -32,7 +32,7 @@ public:
 
 private:
     class Port; // the asks of its Runner, kept for the look-ahead that is under way
-    bool Begin(const View& now);
+    bool Begin(const WorldView& now);
     std::shared_ptr<Bot::Ask> NextWithoutTheStay(const Bot::Answer* answer);
     // A question that was put, and the action it is of
     struct Asked final
@@ -46,7 +46,7 @@ private:
     Cell mOver;
     std::vector<Never> mDone;
     const Runner& mLearned;
-    std::vector<std::unique_ptr<Offers>> mOffers;
+    std::vector<std::unique_ptr<PossibleActions>> mOffers;
     std::vector<std::unique_ptr<Runner>> mRunners; // one for each goal looked at
     Runner* mRunner = nullptr;                     // the last of them, while it asks
     bool mPlayedOn;

@@ -30,7 +30,7 @@ static std::string NamesOfWhatChanges(const Fact& fact, const std::vector<Never>
 }
 
 // "fact needs ...": every action that makes it and each of its needs that is not true, recursively
-static void Walk(const View& view, const std::vector<Bot::Goap::Action>& actions, const Fact& fact, s32 depth, std::set<u64>& seen, const std::vector<Never>& nevers, std::string& out)
+static void Walk(const WorldView& view, const std::vector<Bot::Goap::Action>& actions, const Fact& fact, s32 depth, std::set<u64>& seen, const std::vector<Never>& nevers, std::string& out)
 {
     const u64 key = (static_cast<u64>(fact.mKey) << kWordBits) | static_cast<u32>(fact.mValue);
     if (view.IsTrue(fact) || !seen.insert(key).second)
@@ -64,7 +64,7 @@ static void Walk(const View& view, const std::vector<Bot::Goap::Action>& actions
     }
 }
 
-std::string Explain(const View& view, const Offers& offers, const Facts& goal, const std::vector<Never>& nevers)
+std::string Explain(const WorldView& view, const PossibleActions& offers, const Facts& goal, const std::vector<Never>& nevers)
 {
     std::string out = "view: " + std::to_string(view.Mudokons().size()) + " Mudokons, " + std::to_string(view.Portals().size()) + " portals, " + std::to_string(view.Levers().size()) + " levers, Abe in cell " +
                       std::to_string(view.CellOf(Who::Abe())) + ", " + std::to_string(offers.All().size()) + " offers";
@@ -92,7 +92,7 @@ std::string Explain(const View& view, const Offers& offers, const Facts& goal, c
     return out + ExplainNeeds(view, offers, goal, nevers);
 }
 
-std::string ExplainNeeds(const View& view, const Offers& offers, const Facts& goal, const std::vector<Never>& nevers)
+std::string ExplainNeeds(const WorldView& view, const PossibleActions& offers, const Facts& goal, const std::vector<Never>& nevers)
 {
     std::string out;
     const std::vector<Bot::Goap::Action> actions = offers.ForSearch(view, nevers);

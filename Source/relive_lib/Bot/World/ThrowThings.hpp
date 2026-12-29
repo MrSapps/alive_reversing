@@ -3,7 +3,7 @@
 #include "../Planner/Facts.hpp"
 #include <vector>
 
-// The things the throwing actions work on, as the view lists them (View::Givers, View::Targets).
+// The things the throwing actions work on, as the view lists them (WorldView::Givers, WorldView::Targets).
 namespace BotCore {
 
 static const s32 kMostGiven = 9; // packing: the number over his head has one digit (ThrowableTotalIndicator)

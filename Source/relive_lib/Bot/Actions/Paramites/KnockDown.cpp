@@ -10,7 +10,7 @@ static const s32 kTooFar = 1536;    // search: further off than that from him a 
 static const s32 kComesToRest = 150; // search: turns for what fell to lie still
 static const s32 kTimesDearer = 6;   // search: dearer than to take it from the floor he stands on, from each cell there
 
-Facts KnockDown::Needs() const
+Facts KnockDown::Preconditions() const
 {
     if (mSack == 0)
     {
@@ -24,7 +24,7 @@ Facts KnockDown::Needs() const
     return needs;
 }
 
-Facts KnockDown::Changes() const
+Facts KnockDown::ExpectedResult() const
 {
     if (mGives == 0)
     {
@@ -52,7 +52,7 @@ s32 KnockDown::Cost(const Bot::NavGraph&) const
     return mGives > 0 ? kTimesDearer * kRoughCost : kRoughCost;
 }
 
-Lines KnockDown::Do(const View&) const
+Lines KnockDown::InputToPerform(const WorldView&) const
 {
     if (mSack == 0)
     {
@@ -86,7 +86,7 @@ static s32 HeightBelow(const Bot::NavGraph& map, const Bot::NavNode& ledge)
     return below;
 }
 
-void KnockDown::Find(const View& view, Offers& offers)
+void KnockDown::Find(const WorldView& view, PossibleActions& offers)
 {
     for (const Giver& giver : view.Givers())
     {

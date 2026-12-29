@@ -33,7 +33,7 @@ std::vector<u32> Runner::NewChangeableStoppers(const Action& action) const
     {
         return found; // (it was looked for from here and there was no plan with it)
     }
-    const Facts own = action.Changes();
+    const Facts own = action.ExpectedResult();
     for (const Never::Stopper& stopper : mStoppers)
     {
         const u32 number = NumberOfGuid(stopper.mTlv);
@@ -52,7 +52,7 @@ std::vector<u32> Runner::NewChangeableStoppers(const Action& action) const
         }
         for (const auto& other : mOffers.All())
         {
-            for (const Fact& effect : other->Changes())
+            for (const Fact& effect : other->ExpectedResult())
             {
                 // (not one that only makes room and is dearer than every other way: this one's own starts are used up before it)
                 if (other.get() != &action && !other->OnlyMakesRoom() && effect.mKey == Changed(number).mKey && std::find(found.begin(), found.end(), number) == found.end())
@@ -114,7 +114,7 @@ bool Runner::LooksCloser()
 }
 
 // A closer look has failed: the next one, else the never. False: there was none
-bool Runner::AfterACloserLook(const Action& action, const View& view, const Bot::Answer& answer)
+bool Runner::AfterACloserLook(const Action& action, const WorldView& view, const Bot::Answer& answer)
 {
     if (mCloseUp < 0)
     {
@@ -144,7 +144,7 @@ bool Runner::NoTimeToWait() const
 }
 
 // The no is one of the cell he stands in, or of its floor: that is barred, and the plan goes to another
-bool Runner::BarWhereHeStood(const Action& action, const View& view, const Bot::Answer& answer)
+bool Runner::BarWhereHeStood(const Action& action, const WorldView& view, const Bot::Answer& answer)
 {
     // (what only a Slig that noticed him stopped is no fault of the cell: it is asked again without that wish)
     if (mCalmBroke && OnlyKeepsStopped() && GiveUpTheWishes(action, view, true))
@@ -203,7 +203,7 @@ void Runner::SayNever(const Action& action, const Bot::Answer& answer, bool earl
 
 // What it does with a Slig ran out of its wait and nobody hurt him: it is about that Slig on the screen it is on now (what breaks a chant off hangs there, or the Slig
 // goes off it as he chants). On another screen, where a Lure may draw it, it is another matter
-void Runner::NoteTheScreenOfItsSlig(const Action& action, const View& view)
+void Runner::NoteTheScreenOfItsSlig(const Action& action, const WorldView& view)
 {
     const auto slig = std::find_if(view.Sligs().begin(), view.Sligs().end(), [&action](const Sligger& s) { return s.mId == action.TakesSlig(); });
     if (slig != view.Sligs().end() && mKinds[Bot::StopKind::eAbeDead] + mKinds[Bot::StopKind::eAbeHurt] == 0)
@@ -218,7 +218,7 @@ void Runner::NoteTheScreenOfItsSlig(const Action& action, const View& view)
 }
 
 // Every stop the game names (the object that took his health) is counted for its stopper: over all the asks of this step of the plan
-void Runner::NoteStoppers(const Bot::Answer& answer, const View& view)
+void Runner::NoteStoppers(const Bot::Answer& answer, const WorldView& view)
 {
     for (const Bot::Answer::Stop& stop : answer.mStops)
     {

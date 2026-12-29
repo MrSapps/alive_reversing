@@ -8,7 +8,7 @@ static const s32 kTimesAWalk = 3;            // search: dearer than any way roun
 static const std::size_t kLedgesTried = 4;   // search: the ledges nearest to him
 
 // He climbs up where it can see him, lets himself down again as it is after him (or hangs there at once), and is up when it is below
-Lines HangAside::Do(const View& view) const
+Lines HangAside::InputToPerform(const WorldView& view) const
 {
     const Bot::NavEdge& up = view.Map().Edges()[static_cast<std::size_t>(mHoist)];
     const Cell here = view.CellOf(Who::Abe());
@@ -38,7 +38,7 @@ s32 HangAside::Cost(const Bot::NavGraph&) const
     return kTimesAWalk * kRoughCost;
 }
 
-void HangAside::Find(const View& view, Offers& offers)
+void HangAside::Find(const WorldView& view, PossibleActions& offers)
 {
     const Cell here = view.CellOf(Who::Abe());
     const std::vector<s32> frames = here < 0 || view.Hunters().empty() ? std::vector<s32>() : view.FramesFrom(here);
@@ -49,7 +49,7 @@ void HangAside::Find(const View& view, Offers& offers)
         {
             const Bot::NavEdge& edge = view.Map().Edges()[i];
             const s32 to = edge.mKind == Bot::EdgeKind::eHoistUp && view.FloorOf(edge.mTo) == view.FloorOf(hunter.mCell) ? frames[static_cast<std::size_t>(edge.mFrom)] : -1;
-            if (to >= 0 && !View::GoesThroughAThing(to))
+            if (to >= 0 && !WorldView::GoesThroughAThing(to))
             {
                 ledges.push_back({to, static_cast<s32>(i)});
             }

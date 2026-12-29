@@ -10,10 +10,10 @@
 namespace BotCore {
 
 class Action;
-class View;
+class WorldView;
 
 // Who a never is about where a wall that is on lies on every way (RunnerBeyond.cpp)
-void OnlyTheWallCounts(const Action& action, const View& view, std::vector<Never::Stopper>& stoppers);
+void OnlyTheWallCounts(const Action& action, const WorldView& view, std::vector<Never::Stopper>& stoppers);
 
 using JumpedThings = std::map<s32, Never::Stopper>; // things of the map that can be got rid of (their features), as what a never would be about
 

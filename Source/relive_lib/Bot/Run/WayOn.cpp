@@ -45,7 +45,7 @@ public:
     s32 RescuedCount() override { return mGame.RescuedCount(); }
     void Probe(Bot::GameNote& note) override { mGame.Probe(note); }
     s32 SwitchValue(s32 switchId) override { return mGame.SwitchValue(switchId); }
-    std::unique_ptr<View> Look() override { return mGame.Look(); }
+    std::unique_ptr<WorldView> Look() override { return mGame.Look(); }
     void Log(const std::string&) override {} // (what it tries is nobody's story: the one who asks says what came of it)
     void Say(const std::string& text) { mGame.Log(text); }
     u32 WorldOf() const { return mGame.Frame(); } // the frame the look begins in
@@ -81,21 +81,21 @@ WayOn::WayOn(AskPort& port, const std::vector<Runner::Wanted>& wanted, const Run
 WayOn::~WayOn() = default;
 
 // A hunter is on his screen, awake (it may be after him in the next turn): a way on that is open now is shut a few turns later
-bool WayOn::AHunterIsWithHim(const View& now)
+bool WayOn::AHunterIsWithHim(const WorldView& now)
 {
     const Cell here = now.CellOf(Who::Abe());
     return here >= 0 && std::any_of(now.Hunters().begin(), now.Hunters().end(), [&](const Hunter& hunter) { return hunter.mCell >= 0 && !hunter.mAsleep && now.ScreenOfCell(hunter.mCell) == now.ScreenOfCell(here); });
 }
 
-bool WayOn::Begin(const View& now)
+bool WayOn::Begin(const WorldView& now)
 {
     if (mAt >= std::min(mWanted.size(), kGoalsLookedAt))
     {
         return false;
     }
     // (the ones before stay: what they asked may be asked once more, and reads them)
-    mOffers.push_back(std::make_unique<Offers>());
-    mRunners.push_back(std::make_unique<Runner>(*mPort, *mOffers.back(), [find = mWanted[mAt].mFind](const View& view, Offers& offers) {
+    mOffers.push_back(std::make_unique<PossibleActions>());
+    mRunners.push_back(std::make_unique<Runner>(*mPort, *mOffers.back(), [find = mWanted[mAt].mFind](const WorldView& view, PossibleActions& offers) {
         find(view, offers);
         offers.DropWhatOnlyMakesRoom(); // (one step is all that is looked at: what it makes room for is not)
     }));
@@ -130,7 +130,7 @@ static std::string EndsText(const Bot::Answer& answer)
 
 std::shared_ptr<Bot::Ask> WayOn::Next(const Bot::Answer* answer)
 {
-    const std::unique_ptr<View> now = mPort->Look();
+    const std::unique_ptr<WorldView> now = mPort->Look();
     if (!now)
     {
         return nullptr;

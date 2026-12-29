@@ -11,7 +11,7 @@ namespace BotCore {
 static const s32 kFarOff = 1000000; // search: of a machine he has no way to now
 
 // (what stands on its floor is reached from a little over that floor; a lock hears who is in its rectangle)
-Fly::Errand Fly::OfALever(const View& view, Job job, const Lever& lever)
+Fly::Errand Fly::OfALever(const WorldView& view, Job job, const Lever& lever)
 {
     Errand errand;
     errand.mJob = job;
@@ -39,7 +39,7 @@ bool Fly::Leads(const AirWays& air, const Errand& errand, Facts& gates)
 }
 
 // (from where he stands once he has a brew, or by a machine, before he has one by one that gives it: of those a way leads from, the one that is nearest to him)
-void Fly::FindFarts(const View& view, Offers& offers)
+void Fly::FindFarts(const WorldView& view, PossibleActions& offers)
 {
     std::vector<std::pair<s32, u32>> starts;
     const bool has = view.IsTrue(HasBrew());
@@ -70,7 +70,7 @@ void Fly::FindFarts(const View& view, Offers& offers)
     }
 }
 
-void Fly::FindFor(const View& view, const Flier& flier, Offers& offers)
+void Fly::FindFor(const WorldView& view, const Flier& flier, PossibleActions& offers)
 {
     const AirWays air(view, false, flier.mHalf, {flier.mX, flier.mY});
     const auto offer = [&](const Errand& errand) {
@@ -105,7 +105,7 @@ void Fly::FindFor(const View& view, const Flier& flier, Offers& offers)
     }
 }
 
-void Fly::Find(const View& view, Offers& offers)
+void Fly::Find(const WorldView& view, PossibleActions& offers)
 {
     FindFarts(view, offers);
     for (const Flier& flier : view.Air().mFliers)

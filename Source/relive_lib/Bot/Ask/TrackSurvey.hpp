@@ -1,7 +1,7 @@
 #pragma once
 
 #include "AskPort.hpp"
-#include "../World/View.hpp"
+#include "../World/WorldView.hpp"
 #include <memory>
 
 // Where the rails take what goes on them (the mine car): asked of the game, never reckoned. When he stands where it stands and nothing is known of that
@@ -21,17 +21,17 @@ public:
         s32 mY = 0;
     };
     // One turn: true while it asks the game (nothing else is to be done). mayBegin: nothing else is asked or played now
-    bool Step(const View& view, AskPort& port, bool mayBegin);
+    bool Step(const WorldView& view, AskPort& port, bool mayBegin);
     // The answer to the key that was out is taken and the next one is chosen: false when every spot found has had its four keys (public for the unit tests)
     bool Took(const Spot& spot);
     void Begin(s32 x, s32 y);
     const std::vector<Bot::NavRide>& Found() const { return mFound; }
     // The gates across the rails that are shut now and that a lever opens: for each the switch fact that opens it. Rides measured while others were shut are
     // forgotten (what a gate stopped then goes on now).
-    static Facts ShutGates(const View& view);
+    static Facts ShutGates(const WorldView& view);
     // The one of them that is opened first (none: empty): from its lever he can go to the levers of the others. One behind a passage of no return (a well) comes
     // after those before it; the search knows no such order, so it is given one gate at a time, and the next when that one is open
-    static Facts FirstShutGate(const View& view);
+    static Facts FirstShutGate(const WorldView& view);
 
 private:
     // A spot found, with the rides that bring it there from where it stands

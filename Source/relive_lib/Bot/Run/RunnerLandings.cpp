@@ -10,7 +10,7 @@ static const s32 kSameLevel = 5; // packing: the pixels a floor's height is out 
 
 // The map has a drop or a jump come down where it does not: the wait for him to be there ran out, nothing was the matter with him, and he stands on another floor.
 // The game's word is a way of the map from then on. Rolled off a floor's end he may come over the hole to a floor of the same height: that is a roll
-void Runner::NoteLandings(const Action& action, const View& view, const Bot::Answer& answer)
+void Runner::NoteLandings(const Action& action, const WorldView& view, const Bot::Answer& answer)
 {
     const Lines lines = mLines.Of(action, view);
     if (action.WhoDoes().mKind != Who::Kind::eAbe || mVariant >= lines.size())
@@ -83,7 +83,7 @@ std::vector<s32> Runner::DearEdges() const
 
 // Then the line is over before the floor is gone, or as he comes down: he is in no cell yet, nothing could be asked from there, and nobody looked what became of him. He is
 // watched until he stands on another floor; who has him on the way down is the end of the try. Not where the line has taken him off the door by itself
-void Runner::WatchHimDown(Bot::Ask& ask, const View& view, const Action& action, std::size_t variant)
+void Runner::WatchHimDown(Bot::Ask& ask, const WorldView& view, const Action& action, std::size_t variant)
 {
     const Cell here = view.CellOf(action.WhoDoes());
     if (ask.mLine.empty() || action.WhoDoes().mKind != Who::Kind::eAbe || !action.TakesHisFloorAway(view) || action.EndCell(view, variant) != here)
@@ -92,7 +92,7 @@ void Runner::WatchHimDown(Bot::Ask& ask, const View& view, const Action& action,
     }
     // (as PullLever::DropsHim: the switch as it will be has to open the door)
     const Bot::NavFeature& door = view.Map().Input().mFeatures[static_cast<std::size_t>(view.Map().Nodes()[static_cast<std::size_t>(here)].mTrapDoor)];
-    const Facts changes = action.Changes();
+    const Facts changes = action.ExpectedResult();
     if (door.mCycles || std::find(changes.begin(), changes.end(), SwitchIs(static_cast<u32>(door.mSwitch), door.mStartClosed ? 1 : 0)) == changes.end())
     {
         return;

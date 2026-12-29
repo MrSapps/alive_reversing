@@ -3,7 +3,7 @@
 
 namespace BotCore {
 
-Facts Heal::Changes() const
+Facts Heal::ExpectedResult() const
 {
     Facts changes;
     for (const u32 mud : mSick)
@@ -13,7 +13,7 @@ Facts Heal::Changes() const
     return changes;
 }
 
-Lines Heal::Do(const View&) const
+Lines Heal::InputToPerform(const WorldView&) const
 {
     Line line = {Step::HoldUntil(Bot::Btn::eChant, AtEase(mSick.front()))};
     for (const u32 mud : mSick)
@@ -23,7 +23,7 @@ Lines Heal::Do(const View&) const
     return {line};
 }
 
-void Heal::Find(const View& view, Offers& offers)
+void Heal::Find(const WorldView& view, PossibleActions& offers)
 {
     std::map<s32, std::vector<u32>> byScreen;
     for (const Mudokon& mud : view.Mudokons())

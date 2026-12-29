@@ -7,26 +7,26 @@ namespace BotCore {
 static const s32 kNearest = 2;  // search: nearer than that it stands in the way of who is to come there
 static const s32 kFarthest = 5; // search: the cells it is asked from; which of them do the game says
 
-Facts SligOrder::Needs() const
+Facts SligOrder::Preconditions() const
 {
-    Facts needs = GlukkonErrand::Needs();
+    Facts needs = GlukkonErrand::Preconditions();
     needs.push_back(Fact{Dead(mSlig.mId).mKey, 0});
     needs.insert(needs.end(), mSlig.mMadeBy != 0 ? 1 : 0, SwitchIs(mSlig.mMadeBy, 1));
     return needs;
 }
 
-const Sligger& SligOrder::Now(const View& view) const
+const Sligger& SligOrder::Now(const WorldView& view) const
 {
     const auto it = std::find_if(view.Sligs().begin(), view.Sligs().end(), [this](const Sligger& slig) { return slig.mId == mSlig.mId; });
     return it == view.Sligs().end() ? mSlig : *it;
 }
 
-bool SligOrder::IsBy(const View& view, s32 x, Cell slig)
+bool SligOrder::IsBy(const WorldView& view, s32 x, Cell slig)
 {
     return std::abs(XOf(view, slig) - x) <= Bot::NavGraph::GridStep(view.Map().Nodes()[static_cast<std::size_t>(slig)].mHalf);
 }
 
-std::vector<Cell> SligOrder::SpeaksFrom(const View& view, s32 x, Cell slig)
+std::vector<Cell> SligOrder::SpeaksFrom(const WorldView& view, s32 x, Cell slig)
 {
     const std::vector<Bot::NavNode>& nodes = view.Map().Nodes();
     const Bot::NavNode& its = nodes[static_cast<std::size_t>(slig)];
@@ -44,7 +44,7 @@ std::vector<Cell> SligOrder::SpeaksFrom(const View& view, s32 x, Cell slig)
     return cells;
 }
 
-Line SligOrder::CallIt(const View& view, const GlukkonWays::Way& way, const Fact& stands, bool comes) const
+Line SligOrder::CallIt(const WorldView& view, const GlukkonWays::Way& way, const Fact& stands, bool comes) const
 {
     Line line = GlukkonWays::LineOf(way);
     line.insert(line.end(), {Step::Face(XOf(view, CellOf(Now(view))) < XOf(view, way.mEnd)), GlukkonPilot::Say(GlukkonWord::eHey), Step::Until(SligHears(mSlig.mId))});

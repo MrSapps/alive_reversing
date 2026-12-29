@@ -13,12 +13,12 @@ static const s32 kBonesTried = 3;           // search: thrown before he goes: wi
 static const std::size_t kCellsTried = 2;   // search: the nearest cells of the place he runs to
 static const s32 kTimesAMeal = 3;           // search: dearer than what needs no bones
 
-Facts FedDash::Changes() const
+Facts FedDash::ExpectedResult() const
 {
     switch (mEnd)
     {
         case End::eBack:
-            return PullLever(Who::Abe(), mLever).Changes();
+            return PullLever(Who::Abe(), mLever).ExpectedResult();
         case End::eThrough:
         {
             // (he is under it, and what was no way with the door shut is another from there: RunIn)
@@ -37,7 +37,7 @@ Facts FedDash::ComesLater() const
     return mEnd == End::eBack ? PullLever(Who::Abe(), mLever).ComesLater() : Facts();
 }
 
-Facts FedDash::Leaves(const View& view) const
+Facts FedDash::Leaves(const WorldView& view) const
 {
     Facts left;
     for (const Place& place : mEnd == End::eThere ? view.PlacesApartFrom(mTo) : std::vector<Place>())
@@ -70,7 +70,7 @@ Line FedDash::Feeds(s32 bones, bool left, u32 aim)
 }
 
 // The fewest bones first, the nearest stand first; one more thrown at the lever only where he has it
-std::vector<FedDash::Way> FedDash::Ways(const View& view) const
+std::vector<FedDash::Way> FedDash::Ways(const WorldView& view) const
 {
     std::vector<Way> ways;
     const Cell here = view.CellOf(Who::Abe());
@@ -100,7 +100,7 @@ std::vector<FedDash::Way> FedDash::Ways(const View& view) const
 }
 
 // The edge is the fall through a trap door of that switch
-static bool FallsThrough(const View& view, s32 edge, s32 switchId)
+static bool FallsThrough(const WorldView& view, s32 edge, s32 switchId)
 {
     const s32 thing = view.Map().Edges()[static_cast<std::size_t>(edge)].mFeature;
     const Bot::NavFeature* door = thing < 0 ? nullptr : &view.Map().Input().mFeatures[static_cast<std::size_t>(thing)];
@@ -108,11 +108,11 @@ static bool FallsThrough(const View& view, s32 edge, s32 switchId)
 }
 
 // He pulls it, throws the one more, and is off: back up by the map's way at a run, or on through the door before it shuts
-Line FedDash::AtTheLever(const View& view, const Way& way) const
+Line FedDash::AtTheLever(const WorldView& view, const Way& way) const
 {
-    View there = view;
+    WorldView there = view;
     there.PretendAt(Who::Abe(), way.mBy);
-    const Lines pulls = PullLever(Who::Abe(), mLever).Do(there);
+    const Lines pulls = PullLever(Who::Abe(), mLever).InputToPerform(there);
     Line line = pulls.empty() ? Line() : pulls[0];
     if (way.mOneMore)
     {
@@ -143,7 +143,7 @@ Line FedDash::AtTheLever(const View& view, const Way& way) const
     return line;
 }
 
-Lines FedDash::Do(const View& view) const
+Lines FedDash::InputToPerform(const WorldView& view) const
 {
     Lines lines;
     const Cell here = view.CellOf(Who::Abe());
@@ -159,7 +159,7 @@ Lines FedDash::Do(const View& view) const
     return lines;
 }
 
-Cell FedDash::EndCell(const View& view, std::size_t variant) const
+Cell FedDash::EndCell(const WorldView& view, std::size_t variant) const
 {
     const std::vector<Way> ways = Ways(view);
     return mEnd == End::eBack ? view.CellOf(Who::Abe()) : mEnd == End::eThere && variant < ways.size() ? ways[variant].mBy : -1; // (where he comes down through a door is the game's)
@@ -176,7 +176,7 @@ std::string FedDash::Text() const
 }
 
 // The map's way from where he is leads over that stretch of floor to a place beyond it, or to a way out that is on it: he is gone through that before they have eaten
-static bool Crosses(const View& view, Place place, s32 stretch)
+static bool Crosses(const WorldView& view, Place place, s32 stretch)
 {
     const Cell here = view.CellOf(Who::Abe());
     const std::vector<Cell> cells = here < 0 ? std::vector<Cell>() : view.CellsOf(place);
@@ -184,7 +184,7 @@ static bool Crosses(const View& view, Place place, s32 stretch)
     return !cells.empty() && view.FloorOf(here) != stretch && (place.mKind == PlaceKind::eExit || view.FloorOf(cells[0]) != stretch) && std::any_of(way.begin(), way.end(), [&](s32 edge) { return view.FloorOf(view.Map().Edges()[static_cast<std::size_t>(edge)].mTo) == stretch; });
 }
 
-static void FindOver(const View& view, const Target& eater, s32 stretch, Offers& offers)
+static void FindOver(const WorldView& view, const Target& eater, s32 stretch, PossibleActions& offers)
 {
     for (const Place& place : view.Places())
     {
@@ -196,7 +196,7 @@ static void FindOver(const View& view, const Target& eater, s32 stretch, Offers&
     }
 }
 
-void FedDash::Find(const View& view, Offers& offers)
+void FedDash::Find(const WorldView& view, PossibleActions& offers)
 {
     std::set<s32> floors; // (one Slog of each: whichever of them gets the bone)
     for (const Target& eater : view.Targets())

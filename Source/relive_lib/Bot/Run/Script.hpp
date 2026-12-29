@@ -1,12 +1,12 @@
 #pragma once
 
 #include "../Planner/Order.hpp"
-#include "../World/View.hpp"
+#include "../World/WorldView.hpp"
 #include <functional>
 
 // The lines of a path's order while it is played, and what became of each: done in its turn, done after a later one, true by itself, or not done. Each line is a
 // line of its own, whether another says the same or not.
-// May know: Order, View (whether a fact is true).
+// May know: Order, WorldView (whether a fact is true).
 namespace BotCore {
 
 // What the Owner plans for: a line of the script, or a Mudokon that no line names
@@ -26,13 +26,13 @@ public:
     void Set(const std::vector<Order::Wish>& wishes);
     // The goals to choose from, the first first: the open lines, then the Mudokons no line names. When nobody is left to rescue, only the lines after the last
     // rescue: they are for the way out
-    std::vector<Goal> Open(const View& view, const Facts& mudokons) const;
+    std::vector<Goal> Open(const WorldView& view, const Facts& mudokons) const;
     // The lines whose turn has come and that are true already are crossed off. Those before them are done, or put off (not eligible now): a switch may well have
     // the value now that is only wanted later, after something else. The line in hand ends the look: what comes after it has no turn yet
-    void CrossOff(const View& view, const Goal* inHand, const std::function<bool(const Goal&)>& eligible);
+    void CrossOff(const WorldView& view, const Goal* inHand, const std::function<bool(const Goal&)>& eligible);
     void Reached(const Goal& goal);
     // The Sligs a line still takes over: alive until then
-    Facts StillToTake(const View& view) const;
+    Facts StillToTake(const WorldView& view) const;
     // How many lines were done in their turn, and every other one by name
     std::string Report() const;
 
@@ -51,7 +51,7 @@ private:
         State mState = State::eOpen;
         bool mWayOut = false; // after the last rescue
     };
-    bool Wanted(const Line& line, const View& view, const Facts& mudokons) const;
+    bool Wanted(const Line& line, const WorldView& view, const Facts& mudokons) const;
     std::vector<Line> mLines;
 };
 

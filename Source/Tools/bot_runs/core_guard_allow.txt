@@ -1,8 +1,8 @@
 # core_guard.py: faults of the core headers from before the header rules; they may only fall (a fixed one is told to be taken out)
 Action.hpp:1: a function body of 7 lines in a header (limit 3)
-View.hpp:0: a header of 192 lines (limit 120)
-View.hpp:5: a header includes <map>
-View.hpp:150: a function body of 5 lines in a header (limit 3)
+WorldView.hpp:0: a header of 192 lines (limit 120)
+WorldView.hpp:5: a header includes <map>
+WorldView.hpp:150: a function body of 5 lines in a header (limit 3)
 Line.hpp:7: a header includes <functional>
 Runner.hpp:0: a header of 133 lines (limit 120)
 Plan.hpp:4: a header includes <map>

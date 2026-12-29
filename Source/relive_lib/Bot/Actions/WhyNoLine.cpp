@@ -7,7 +7,7 @@
 namespace BotCore {
 
 // Why the map's way there is no line: the kinds of edge on it that no line holds, or that the map has no way at all (a mine cuts the floor)
-static std::string WhatALineLacks(const View& view, Cell from, const std::vector<Cell>& cells)
+static std::string WhatALineLacks(const WorldView& view, Cell from, const std::vector<Cell>& cells)
 {
     const Bot::NavGraph& map = view.Map();
     std::vector<s32> edges;
@@ -35,7 +35,7 @@ static std::string WhatALineLacks(const View& view, Cell from, const std::vector
     return out;
 }
 
-std::string Go::WhyNoLine(const View& view) const
+std::string Go::WhyNoLine(const WorldView& view) const
 {
     const std::vector<Cell> cells = view.CellsOf(mPlace);
     const Cell from = view.CellOf(mWho);

@@ -3,7 +3,7 @@
 namespace BotCore {
 
 // The Mudokons on the floor of the one it shoots, on that side of where it comes down
-std::vector<u32> ShootBelow::InTheWay(const View& view, bool left) const
+std::vector<u32> ShootBelow::InTheWay(const WorldView& view, bool left) const
 {
     std::vector<u32> found;
     const Cell lands = mWay.back().mLands;
@@ -21,7 +21,7 @@ std::vector<u32> ShootBelow::InTheWay(const View& view, bool left) const
     return found;
 }
 
-Lines ShootBelow::Do(const View& view) const
+Lines ShootBelow::InputToPerform(const WorldView& view) const
 {
     const auto to = [](bool left) { return static_cast<u32>(left ? Bot::Btn::eLeft : Bot::Btn::eRight); };
     Lines lines, held;
@@ -66,7 +66,7 @@ std::string ShootBelow::Text() const
     return "Drop with Slig#" + std::to_string(mSligId) + " off cell " + std::to_string(mWay.front().mEdge) + " and shoot Slig#" + std::to_string(mTarget);
 }
 
-void ShootBelow::Find(const View& view, Offers& offers)
+void ShootBelow::Find(const WorldView& view, PossibleActions& offers)
 {
     const std::vector<Drop> drops = Drops::Find(view.Map());
     for (const Sligger& held : view.Sligs())

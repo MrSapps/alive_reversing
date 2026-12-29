@@ -12,7 +12,7 @@
 #include "Bot/Actions/Glukkons/StepOnMine.hpp"
 #include "Bot/Actions/Glukkons/TakeGlukkon.hpp"
 #include "Bot/Planner/Plan.hpp"
-#include "Bot/World/View.hpp"
+#include "Bot/World/WorldView.hpp"
 #include "Bot/World/World.hpp"
 #include "GameType.hpp"
 #include <algorithm>
@@ -142,7 +142,7 @@ TEST(BotCoreGlukkon, ItJumpsOverAMineAndWithNoJumpTheMineIsANeed)
     for (const bool jumps : {true, false})
     {
         SetGameType(jumps ? GameType::eAe : GameType::eAo); // (Oddysee has no Glukkon, and so no jump of one)
-        const BotCore::View view(world, AbeState(), map);
+        const BotCore::WorldView view(world, AbeState(), map);
         ASSERT_EQ(view.Glukkons().mAll.size(), 1u);
         const BotCore::GlukkonWays::Way way = BotCore::GlukkonWays(view, kIt, view.Glukkons().mAll[0].mCell).To({map.NodeAt(700, 260, false)});
         ASSERT_GE(way.mEnd, 0);
@@ -172,7 +172,7 @@ TEST(BotCoreGlukkon, AShutGateIsANeedAndNoJumpGoesOverIt)
     for (const s32 open : {0, 1})
     {
         world.mSwitches[121] = static_cast<s8>(open);
-        const BotCore::View view(world, AbeState(), map);
+        const BotCore::WorldView view(world, AbeState(), map);
         const BotCore::GlukkonWays::Way way = BotCore::GlukkonWays(view, kIt, view.Glukkons().mAll[0].mCell).To({map.NodeAt(700, 260, false)});
         ASSERT_GE(way.mEnd, 0);
         EXPECT_EQ(Jumps(way), 0);
@@ -207,7 +207,7 @@ TEST(BotCoreGlukkon, ALiftIsForASligToSend)
     AddIt(world, 350, 400);
     HeHoldsIt(world);
     AddSlig(world, 5, 700, 400);
-    const BotCore::View view(world, AbeState(), map);
+    const BotCore::WorldView view(world, AbeState(), map);
     const BotCore::Cell up = map.NodeAt(350, 100, false);
     ASSERT_GE(up, 0);
     const BotCore::GlukkonWays::Way way = BotCore::GlukkonWays(view, kIt, view.Glukkons().mAll[0].mCell).To({up});
@@ -216,12 +216,12 @@ TEST(BotCoreGlukkon, ALiftIsForASligToSend)
     EXPECT_EQ(way.mNeeds, BotCore::Facts{there});
     EXPECT_TRUE(BotCore::GlukkonWays::LineOf(way).empty()); // (it can not go that by itself)
     EXPECT_FALSE(view.IsTrue(there));
-    BotCore::Offers offers;
+    BotCore::PossibleActions offers;
     BotCore::OrderLift::Find(view, offers);
     ASSERT_FALSE(offers.All().empty());
-    const auto sends = std::find_if(offers.All().begin(), offers.All().end(), [&there](const auto& offer) { return Has(offer->Changes(), there); });
+    const auto sends = std::find_if(offers.All().begin(), offers.All().end(), [&there](const auto& offer) { return Has(offer->ExpectedResult(), there); });
     ASSERT_NE(sends, offers.All().end());
-    const BotCore::Lines lines = (*sends)->Do(view);
+    const BotCore::Lines lines = (*sends)->InputToPerform(view);
     ASSERT_FALSE(lines.empty());
     EXPECT_EQ(Keys(lines[0]), (std::vector<u32>{Btn::eSpeak1, Btn::eSpeak2, Btn::eSpeak4})); // (hey, come here, do it)
 }
@@ -238,16 +238,16 @@ TEST(BotCoreGlukkon, ALockIsAnsweredWordForWord)
     for (const s32 on : {0, 1})
     {
         world.mSwitches[40] = static_cast<s8>(on);
-        const BotCore::View view(world, AbeState(), map);
-        BotCore::Offers offers;
+        const BotCore::WorldView view(world, AbeState(), map);
+        BotCore::PossibleActions offers;
         BotCore::Answer::Find(view, offers);
         ASSERT_EQ(offers.All().size(), 1u);
         const BotCore::Action& answer = *offers.All()[0];
         EXPECT_EQ(answer.WhoDoes(), BotCore::Who::Glukkon(kIt));
-        EXPECT_TRUE(Has(answer.Needs(), BotCore::Holds(kIt)));
-        EXPECT_TRUE(Has(answer.Changes(), BotCore::SwitchIs(40, 1 - on))); // (a second answer turns it back)
+        EXPECT_TRUE(Has(answer.Preconditions(), BotCore::Holds(kIt)));
+        EXPECT_TRUE(Has(answer.ExpectedResult(), BotCore::SwitchIs(40, 1 - on))); // (a second answer turns it back)
         EXPECT_FALSE(answer.MayBeItsEnd());
-        const BotCore::Lines lines = answer.Do(view);
+        const BotCore::Lines lines = answer.InputToPerform(view);
         ASSERT_FALSE(lines.empty());
         EXPECT_EQ(Keys(lines[0]), (std::vector<u32>{Btn::eSpeak1, Btn::eSpeak4}));
         const auto said = std::find_if(lines[0].begin(), lines[0].end(), [](const BotCore::Step& step) { return step.mBits == Btn::eSpeak4; });
@@ -270,16 +270,16 @@ TEST(BotCoreGlukkon, ABossMayNotDieBeforeHisFilm)
     for (const bool boss : {false, true})
     {
         world.mGlukkons[0].mFilm = boss ? 40 : 0;
-        const BotCore::View view(world, AbeState(), map);
-        BotCore::Offers steps;
+        const BotCore::WorldView view(world, AbeState(), map);
+        BotCore::PossibleActions steps;
         BotCore::StepOnMine::Find(view, steps);
         EXPECT_EQ(steps.All().size(), boss ? 0u : 1u);
-        BotCore::Offers leaves;
+        BotCore::PossibleActions leaves;
         BotCore::LeaveGlukkon::Find(view, leaves);
         ASSERT_EQ(leaves.All().size(), 1u);
-        EXPECT_EQ(Has(leaves.All()[0]->Needs(), BotCore::SwitchIs(40, 1)), boss);
-        EXPECT_EQ(leaves.All()[0]->Do(view)[0][0].mBits, boss ? 0u : static_cast<u32>(Btn::eChant));
-        BotCore::Offers answers;
+        EXPECT_EQ(Has(leaves.All()[0]->Preconditions(), BotCore::SwitchIs(40, 1)), boss);
+        EXPECT_EQ(leaves.All()[0]->InputToPerform(view)[0][0].mBits, boss ? 0u : static_cast<u32>(Btn::eChant));
+        BotCore::PossibleActions answers;
         BotCore::Answer::Find(view, answers);
         ASSERT_EQ(answers.All().size(), 1u);
         EXPECT_EQ(answers.All()[0]->MayBeItsEnd(), boss);
@@ -294,14 +294,14 @@ TEST(BotCoreGlukkon, AMineIsSteppedOnFromTheCellBesideIt)
     map.Build(WithAMine(world, 2000));
     AddIt(world, 400, 260);
     HeHoldsIt(world);
-    const BotCore::View view(world, AbeState(), map);
-    BotCore::Offers offers;
+    const BotCore::WorldView view(world, AbeState(), map);
+    BotCore::PossibleActions offers;
     BotCore::StepOnMine::Find(view, offers);
     ASSERT_EQ(offers.All().size(), 1u);
-    EXPECT_TRUE(Has(offers.All()[0]->Changes(), BotCore::Dead(2000)));
-    EXPECT_TRUE(Has(offers.All()[0]->Changes(), BotCore::HoldsNobody()));
-    EXPECT_FALSE(Has(offers.All()[0]->Needs(), BotCore::Dead(2000)));
-    const BotCore::Lines lines = offers.All()[0]->Do(view);
+    EXPECT_TRUE(Has(offers.All()[0]->ExpectedResult(), BotCore::Dead(2000)));
+    EXPECT_TRUE(Has(offers.All()[0]->ExpectedResult(), BotCore::HoldsNobody()));
+    EXPECT_FALSE(Has(offers.All()[0]->Preconditions(), BotCore::Dead(2000)));
+    const BotCore::Lines lines = offers.All()[0]->InputToPerform(view);
     ASSERT_FALSE(lines.empty());
     const BotCore::Step& on = lines[0][lines[0].size() - 2];
     EXPECT_EQ(on.mKind, BotCore::Step::Kind::eHoldUntil);
@@ -320,14 +320,14 @@ TEST(BotCoreGlukkon, ItCallsASligFromBeyondTheLever)
     HeHoldsIt(world);
     AddSlig(world, 5, 300, 260);
     world.mEntities.push_back(Thing(EntityKind::eLever, 1, 565, 635, 260, 30));
-    const BotCore::View view(world, AbeState(), map);
+    const BotCore::WorldView view(world, AbeState(), map);
     ASSERT_EQ(view.Levers().size(), 1u);
     ASSERT_FALSE(view.Levers()[0].mStands.empty());
-    BotCore::Offers offers;
+    BotCore::PossibleActions offers;
     BotCore::OrderPull::Find(view, offers);
     ASSERT_EQ(offers.All().size(), 1u);
-    EXPECT_TRUE(Has(offers.All()[0]->Changes(), BotCore::SwitchIs(30, 1)));
-    const BotCore::Lines lines = offers.All()[0]->Do(view);
+    EXPECT_TRUE(Has(offers.All()[0]->ExpectedResult(), BotCore::SwitchIs(30, 1)));
+    const BotCore::Lines lines = offers.All()[0]->InputToPerform(view);
     ASSERT_FALSE(lines.empty());
     for (const BotCore::Line& line : lines)
     {
@@ -360,8 +360,8 @@ TEST(BotCoreGlukkon, ItIsCalledTakenOverAndAnswers)
     {
         world.mGlukkons[0].mState = there ? GlukkonAt::State::eThere : GlukkonAt::State::eWaits;
         world.mSwitches[30] = there ? 1 : 0;
-        const BotCore::View view(world, abe, map);
-        BotCore::Offers offers;
+        const BotCore::WorldView view(world, abe, map);
+        BotCore::PossibleActions offers;
         BotCore::Go::Find(view, offers);
         BotCore::CallGlukkon::Find(view, offers);
         BotCore::TakeGlukkon::Find(view, offers);
@@ -389,8 +389,8 @@ TEST(BotCoreGlukkon, AChantForASligMayTakeIt)
     World world;
     AddIt(world, 400, 260);
     AddSlig(world, 5, 500, 260);
-    const BotCore::View view(world, AbeState(), map);
-    BotCore::Offers offers;
+    const BotCore::WorldView view(world, AbeState(), map);
+    BotCore::PossibleActions offers;
     BotCore::TakeOver::Find(view, offers);
     ASSERT_EQ(offers.All().size(), 1u);
     EXPECT_TRUE(Has(offers.All()[0]->Keeps(view), BotCore::Fact{BotCore::Holds(kIt).mKey, 0}));
@@ -407,12 +407,12 @@ TEST(BotCoreGlukkon, ItCallsTheSligOfItsSwitch)
     HeHoldsIt(world);
     world.mGlukkons[0].mHelp = 43;
     world.mEntities.push_back(Thing(EntityKind::eSlig, 5, 700, 724, 260, 43));
-    const BotCore::View view(world, AbeState(), map);
-    BotCore::Offers offers;
+    const BotCore::WorldView view(world, AbeState(), map);
+    BotCore::PossibleActions offers;
     BotCore::CallHelp::Find(view, offers);
     ASSERT_EQ(offers.All().size(), 1u);
-    EXPECT_TRUE(Has(offers.All()[0]->Changes(), BotCore::SwitchIs(43, 1)));
-    const BotCore::Lines lines = offers.All()[0]->Do(view);
+    EXPECT_TRUE(Has(offers.All()[0]->ExpectedResult(), BotCore::SwitchIs(43, 1)));
+    const BotCore::Lines lines = offers.All()[0]->InputToPerform(view);
     ASSERT_EQ(lines.size(), 1u);
     EXPECT_EQ(Keys(lines[0]), (std::vector<u32>{Btn::eSpeak7}));
 }
@@ -428,7 +428,7 @@ TEST(BotCoreGlukkon, WhatTheGameSaysOfItAndOfTheSligThatHearsIt)
     world.mEntities.push_back(Thing(EntityKind::eLever, 1, 520, 544, 260, 30));
     AbeState abe;
     abe.mChanting = true;
-    const auto live = [&](const BotCore::Fact& fact) { return BotCore::View::Live(world, abe, map, fact); };
+    const auto live = [&](const BotCore::Fact& fact) { return BotCore::WorldView::Live(world, abe, map, fact); };
     EXPECT_TRUE(live(BotCore::HoldsNobody()));
     EXPECT_FALSE(live(BotCore::ChantOver()));
     EXPECT_TRUE(live(BotCore::ItIsThere(kIt)));

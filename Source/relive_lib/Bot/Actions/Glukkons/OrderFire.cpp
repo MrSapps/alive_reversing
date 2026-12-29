@@ -6,7 +6,7 @@ namespace BotCore {
 static const std::size_t kCells = 3; // search: cells it speaks from
 
 // The cells of the Slig's screen on the target's side of it, above or below the line of fire
-std::vector<Cell> OrderFire::From(const View& view, Cell slig, Cell target)
+std::vector<Cell> OrderFire::From(const WorldView& view, Cell slig, Cell target)
 {
     const std::vector<Bot::NavNode>& nodes = view.Map().Nodes();
     const Bot::NavNode& its = nodes[static_cast<std::size_t>(slig)];
@@ -24,7 +24,7 @@ std::vector<Cell> OrderFire::From(const View& view, Cell slig, Cell target)
     return cells;
 }
 
-Lines OrderFire::Do(const View& view) const
+Lines OrderFire::InputToPerform(const WorldView& view) const
 {
     const Cell slig = CellOf(Now(view));
     Lines lines;
@@ -40,7 +40,7 @@ Lines OrderFire::Do(const View& view) const
     return lines;
 }
 
-void OrderFire::Find(const View& view, Offers& offers)
+void OrderFire::Find(const WorldView& view, PossibleActions& offers)
 {
     struct Target final
     {

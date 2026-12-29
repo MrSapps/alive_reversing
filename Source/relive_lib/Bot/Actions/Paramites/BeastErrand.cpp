@@ -40,7 +40,7 @@ Line BeastErrand::LetItGo()
     return {Step::HoldUntil(Bot::Btn::eChant, HoldsBeast(0), kStands), Step::Until(ChantOver())};
 }
 
-Facts BeastErrand::Changes() const
+Facts BeastErrand::ExpectedResult() const
 {
     Facts changes = {SwitchIs(mRing.mSwitch, mRing.mValueAfterPull)};
     changes.insert(changes.end(), mRing.mFollow.begin(), mRing.mFollow.end());
@@ -52,7 +52,7 @@ Facts BeastErrand::Changes() const
 }
 
 // Let go under the ring it stands on a floor where he has something to do himself (a lock, a way out): it is run off that floor first
-static bool StandsWhereHeIsToGo(const View& view, const Lever& ring)
+static bool StandsWhereHeIsToGo(const WorldView& view, const Lever& ring)
 {
     const std::vector<Bot::NavNode>& nodes = view.Map().Nodes();
     Cell under = -1;
@@ -67,7 +67,7 @@ static bool StandsWhereHeIsToGo(const View& view, const Lever& ring)
            });
 }
 
-Lines BeastErrand::Do(const View& view) const
+Lines BeastErrand::InputToPerform(const WorldView& view) const
 {
     Lines lines;
     for (const Bot::NavErrand& errand : view.Map().Errands())
@@ -106,14 +106,14 @@ s32 BeastErrand::Cost(const Bot::NavGraph&) const
     return (mHimself ? kTimesHisOwn : 1) * kRoughCost + mFarOff;
 }
 
-std::vector<Lever> BeastErrand::RingsNotPulled(const View& view)
+std::vector<Lever> BeastErrand::RingsNotPulled(const WorldView& view)
 {
     std::vector<Lever> rings;
     std::copy_if(view.Levers().begin(), view.Levers().end(), std::back_inserter(rings), [&view](const Lever& ring) { return ring.mKind == Lever::Kind::eRing && ring.mSwitch > 1 && !view.IsTrue(SwitchIs(ring.mSwitch, ring.mValueAfterPull)); });
     return rings;
 }
 
-u64 BeastErrand::SwitchesOf(const View& view)
+u64 BeastErrand::SwitchesOf(const WorldView& view)
 {
     u64 all = 0;
     for (const Bot::NavFeature& thing : view.Map().Input().mFeatures)
@@ -124,7 +124,7 @@ u64 BeastErrand::SwitchesOf(const View& view)
     return all;
 }
 
-void BeastErrand::Find(const View& view, Offers& offers)
+void BeastErrand::Find(const WorldView& view, PossibleActions& offers)
 {
     if (std::none_of(view.Hunters().begin(), view.Hunters().end(), [](const Hunter& hunter) { return hunter.mCanBeTaken; }))
     {
@@ -145,7 +145,7 @@ void BeastErrand::Find(const View& view, Offers& offers)
             const bool can = std::any_of(errands.begin(), errands.end(), [&](const Bot::NavErrand& e) { return e.mBeast == hunter.mId && e.mSwitch == ring.mSwitch; });
             if (can || (near && !view.Map().ErrandsKnownOf(hunter.mId, switches)))
             {
-                const bool himself = std::any_of(ring.mStands.begin(), ring.mStands.end(), [&frames](const Lever::Stand& stand) { return !frames.empty() && frames[static_cast<std::size_t>(stand.mCell)] >= 0 && !View::GoesThroughAThing(frames[static_cast<std::size_t>(stand.mCell)]); });
+                const bool himself = std::any_of(ring.mStands.begin(), ring.mStands.end(), [&frames](const Lever::Stand& stand) { return !frames.empty() && frames[static_cast<std::size_t>(stand.mCell)] >= 0 && !WorldView::GoesThroughAThing(frames[static_cast<std::size_t>(stand.mCell)]); });
                 offers.Add<BeastErrand>(hunter.mId, ring, himself, away * kForAScreen / std::max(1, in.mCamW));
             }
         }

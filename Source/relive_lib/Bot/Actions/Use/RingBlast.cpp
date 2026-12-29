@@ -3,7 +3,7 @@
 
 namespace BotCore {
 
-Facts RingBlast::Changes() const
+Facts RingBlast::ExpectedResult() const
 {
     Facts changes = {HasRing(false)};
     for (const RingTarget& thing : mThings)
@@ -15,7 +15,7 @@ Facts RingBlast::Changes() const
 }
 
 // The chant is held until the ring has left him, and he stands until each thing is gone and nothing blows up any more
-Lines RingBlast::Do(const View&) const
+Lines RingBlast::InputToPerform(const WorldView&) const
 {
     Line line = {Step::HoldUntil(Bot::Btn::eChant, HasRing(false)), Step::Until(ChantOver())};
     for (const RingTarget& thing : mThings)
@@ -26,7 +26,7 @@ Lines RingBlast::Do(const View&) const
     return {line};
 }
 
-void RingBlast::Find(const View& view, Offers& offers)
+void RingBlast::Find(const WorldView& view, PossibleActions& offers)
 {
     std::set<u32> screens;
     for (const RingTarget& thing : view.RingTargets())

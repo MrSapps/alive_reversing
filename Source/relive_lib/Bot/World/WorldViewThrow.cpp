@@ -1,6 +1,6 @@
 #include "../Moves/Hang.hpp"
-#include "View.hpp"
-#include "ViewPlaces.hpp"
+#include "WorldView.hpp"
+#include "WorldViewPlaces.hpp"
 #include "ThrowFacts.hpp"
 #include "NavGraph.hpp"
 #include "World.hpp"
@@ -33,7 +33,7 @@ static std::vector<Cell> ThrowFromCells(const Bot::NavGraph& map, const Target& 
 }
 
 // The places of what gives him things to throw and of what he can throw them at
-void View::NoteThrowPlaces()
+void WorldView::NoteThrowPlaces()
 {
     std::vector<Place> places;
     for (const Giver& giver : mGivers)
@@ -67,13 +67,13 @@ void View::NoteThrowPlaces()
     }
 }
 
-void View::Add(Bomb bomb)
+void WorldView::Add(Bomb bomb)
 {
     bomb.mHides = Hang::HidesBy(mMap, bomb);
     mBombs.push_back(std::move(bomb));
 }
 
-std::vector<Cell> View::CellsToThrow(Place place) const
+std::vector<Cell> WorldView::CellsToThrow(Place place) const
 {
     for (const Giver& giver : mGivers)
     {
@@ -192,7 +192,7 @@ static u32 HoneyUnder(const Bot::World& world, const Bot::Entity& sack)
     return sack.mKind == Bot::EntityKind::eHoneySack && honey != world.mEntities.end() ? NumberOfGuid(honey->mGuid) : 0;
 }
 
-void View::NoteSleepers(const Bot::World& world)
+void WorldView::NoteSleepers(const Bot::World& world)
 {
     for (std::size_t i = 0; i < std::min({world.mSlogsAsleepAt.size(), world.mSlogAsleepTlvs.size(), world.mSlogsAsleepGone.size()}); i++)
     {
@@ -205,7 +205,7 @@ void View::NoteSleepers(const Bot::World& world)
 }
 
 // What he has to throw, what gives it and what it can be thrown at; the bombs he can turn off by hand
-void View::NoteThrowing(const Bot::World& world, const Bot::AbeState& abe)
+void WorldView::NoteThrowing(const Bot::World& world, const Bot::AbeState& abe)
 {
     for (const Throwing what : ThrowFacts::Asked())
     {

@@ -4,8 +4,8 @@
 #include "NavGraph.hpp"
 #include <vector>
 
-// What the View holds of Exoddus' Glukkons, and what the game says of the one he holds and of the Sligs that hear it.
-// May know: Bot::World (in ViewGlukkons.cpp only). About 150 lines there.
+// What the WorldView holds of Exoddus' Glukkons, and what the game says of the one he holds and of the Sligs that hear it.
+// May know: Bot::World (in WorldViewGlukkons.cpp only). About 150 lines there.
 namespace Bot {
 struct World;
 }

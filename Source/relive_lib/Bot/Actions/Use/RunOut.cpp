@@ -10,7 +10,7 @@ static const Bot::NavFeature& WayOut(const Bot::NavGraph& map, s32 exit)
 }
 
 // The last floor is not walked to a cell of it: he runs on towards the way out until he has left
-Lines RunOut::Do(const View& view) const
+Lines RunOut::InputToPerform(const WorldView& view) const
 {
     const Bot::NavGraph& map = view.Map();
     const Cell here = view.CellOf(Who::Abe());
@@ -31,7 +31,7 @@ Lines RunOut::Do(const View& view) const
     return {line};
 }
 
-void RunOut::Find(const View& view, Offers& offers)
+void RunOut::Find(const WorldView& view, PossibleActions& offers)
 {
     const Bot::NavGraph& map = view.Map();
     for (std::size_t i = 0; i < map.Exits().size(); i++)
@@ -40,7 +40,7 @@ void RunOut::Find(const View& view, Offers& offers)
         const auto line = [&map](Cell at) { return map.Nodes()[static_cast<std::size_t>(at)].mLine; };
         const bool hunted = cell >= 0 && std::any_of(view.Hunters().begin(), view.Hunters().end(), [&](const Hunter& hunter) { return hunter.mCell >= 0 && line(hunter.mCell) == line(cell); });
         // (it needs nothing, so it is for where he stands: with no way from there it would be a plan that is none)
-        if (hunted && WayOut(map, static_cast<s32>(i)).mKind == Bot::FeatureKind::ePathExit && !view.IsGone(map.Exits()[i].mFeature) && !RunOut(static_cast<s32>(i)).Do(view).empty())
+        if (hunted && WayOut(map, static_cast<s32>(i)).mKind == Bot::FeatureKind::ePathExit && !view.IsGone(map.Exits()[i].mFeature) && !RunOut(static_cast<s32>(i)).InputToPerform(view).empty())
         {
             offers.Add<RunOut>(static_cast<s32>(i));
         }

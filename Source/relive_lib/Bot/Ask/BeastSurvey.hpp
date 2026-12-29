@@ -1,7 +1,7 @@
 #pragma once
 
 #include "AskPort.hpp"
-#include "../World/View.hpp"
+#include "../World/WorldView.hpp"
 #include <memory>
 #include <utility>
 
@@ -24,7 +24,7 @@ public:
         std::vector<s32> mPulled; // the rings' switches that are as a pull makes them
     };
     // One turn: true while it asks the game. mayBegin: nothing else is asked or played now
-    bool Step(const View& view, AskPort& port, bool mayBegin);
+    bool Step(const WorldView& view, AskPort& port, bool mayBegin);
     // Something was found since it was last asked for: what had no line then has one now
     bool TakeNews() { return std::exchange(mNews, false); }
     // (public for the unit tests) the legs worth a try from a place, and the taking of an answer: false when there is nothing left to ask
@@ -53,7 +53,7 @@ private:
     };
     bool IsBeyondAnEnd(const Spot& from, const Bot::NavErrand::Leg& leg) const;
     void GoOn();
-    Bot::Ask AskOf(const View& view, AskPort& port) const;
+    Bot::Ask AskOf(const WorldView& view, AskPort& port) const;
     std::vector<Bot::NavErrand::Leg> InHand() const;
     void LogLeg(const Bot::Answer& answer, AskPort& port) const;
     u32 mBeast = 0;

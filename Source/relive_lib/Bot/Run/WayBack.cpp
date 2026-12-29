@@ -1,5 +1,5 @@
 #include "WayBack.hpp"
-#include "../World/View.hpp"
+#include "../World/WorldView.hpp"
 #include "Runner.hpp"
 #include "../World/NavGraph.hpp"
 #include <algorithm>
@@ -10,11 +10,11 @@ namespace BotCore {
 
 static const std::size_t kKept = 8; // search: the worlds kept, each some megabytes
 
-s32 WayBack::PassageOf(const View& view, Cell before, Cell now, bool* blind, bool played)
+s32 WayBack::PassageOf(const WorldView& view, Cell before, Cell now, bool* blind, bool played)
 {
     const auto goes = [&view](Cell from, Cell to) {
         const s32 frames = from == to ? 0 : view.WalkFrames(from, to);
-        return frames >= 0 && !View::GoesThroughAThing(frames);
+        return frames >= 0 && !WorldView::GoesThroughAThing(frames);
     };
     if (before < 0 || now < 0)
     {
@@ -37,7 +37,7 @@ s32 WayBack::PassageOf(const View& view, Cell before, Cell now, bool* blind, boo
     return last == way.rend() ? -1 : *last;
 }
 
-void WayBack::Note(const View& view, Cell before, Cell now, const std::string& action, const std::function<Bot::Checkpoint()>& world)
+void WayBack::Note(const WorldView& view, Cell before, Cell now, const std::string& action, const std::function<Bot::Checkpoint()>& world)
 {
     bool blind = false;
     const s32 edge = PassageOf(view, before, now, &blind, true);
@@ -192,7 +192,7 @@ Bot::Checkpoint WayBack::TakeLine()
 
 static const s32 kDeathsAtMost = 5; // search: how often he is put back from his end on one path
 
-bool WayBack::ChooseAfterHisEnd(const View& view, const Bot::Answer::Stop& by, std::string& what)
+bool WayBack::ChooseAfterHisEnd(const WorldView& view, const Bot::Answer::Stop& by, std::string& what)
 {
     what = ", ended by " + (by.mBy == ReliveTypes::eNone ? std::string("nobody the game names") : std::string(ReliveTypeName(by.mBy))) + " in: " + mLine.mAction;
     std::vector<Never::Stopper> under;
@@ -215,7 +215,7 @@ bool WayBack::ChooseAfterHisEnd(const View& view, const Bot::Answer::Stop& by, s
     return true;
 }
 
-std::vector<Never> WayBack::Begin(BaseMap& map, const View& view, AskPort& game)
+std::vector<Never> WayBack::Begin(BaseMap& map, const WorldView& view, AskPort& game)
 {
     if (Bot::Checkpoint::CanSave(map))
     {
@@ -246,13 +246,13 @@ void WayBack::KeyTheThings(AskPort& game)
 
 // The screen it is on, and the gates that keep it in, where a lever opens one: let out it is somewhere else before long, on that screen or not. Or the gate on its floor that a
 // lever shuts: shut in it is on one side of it, on that same screen
-static void BeginsToBeOwed(Never::Stopper& stopper, const View& view)
+static void BeginsToBeOwed(Never::Stopper& stopper, const WorldView& view)
 {
     stopper.mScreen = view.ScreenOfCreature(stopper.mTlv);
     stopper.mGates = view.GatesOfHunter(NumberOfGuid(stopper.mTlv));
 }
 
-std::vector<Never> WayBack::Owed(const View& view)
+std::vector<Never> WayBack::Owed(const WorldView& view)
 {
     for (Never& owed : mOwed)
     {

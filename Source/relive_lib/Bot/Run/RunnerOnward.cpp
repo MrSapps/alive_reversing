@@ -8,7 +8,7 @@ namespace BotCore {
 
 static const s32 kWidthsOfTheNextAsk = 2;  // search: the next action is asked at the first two widths
 
-std::unique_ptr<View> AskPort::Look()
+std::unique_ptr<WorldView> AskPort::Look()
 {
     return nullptr;
 }
@@ -16,7 +16,7 @@ std::unique_ptr<View> AskPort::Look()
 // The look-ahead has come to the end of a line, and a Slig on his screen knows of him there: he may be as good as dead
 bool Runner::SomebodyIsAfterHim() const
 {
-    const std::unique_ptr<View> now = mAsk.Look();
+    const std::unique_ptr<WorldView> now = mAsk.Look();
     return now && std::any_of(now->Sligs().begin(), now->Sligs().end(), [&now](const Sligger& slig) {
                const std::vector<u32>& calm = now->CalmSligs();
                return slig.mAlive && slig.mAwake && !slig.mHeld && now->OnScreenOf(slig) && std::find(calm.begin(), calm.end(), now->SligNumberOf(slig.mId)) == calm.end();
@@ -27,7 +27,7 @@ bool Runner::SomebodyIsAfterHim() const
 // hunter is with him there)
 std::unique_ptr<WayOn> Runner::WayOnFromHere(bool playedOn, bool whenHunted)
 {
-    const std::unique_ptr<View> now = mAsk.Look();
+    const std::unique_ptr<WorldView> now = mAsk.Look();
     if (!now)
     {
         return nullptr;
@@ -51,7 +51,7 @@ std::unique_ptr<WayOn> Runner::WayOnFromHere(bool playedOn, bool whenHunted)
 }
 
 // The next action of the plan, when it has one way: asked from the cell the line ends in
-std::shared_ptr<Bot::Ask> Runner::NextOfThePlan(const View& view, const Action& action)
+std::shared_ptr<Bot::Ask> Runner::NextOfThePlan(const WorldView& view, const Action& action)
 {
     const Cell end = action.EndCell(view, mVariant);
     if (end < 0 || mAt + 1 >= mPlan.mSteps.size() || !action.LeadsToTheNext(view, mVariant))
@@ -59,8 +59,8 @@ std::shared_ptr<Bot::Ask> Runner::NextOfThePlan(const View& view, const Action& 
         return nullptr;
     }
     const Action& next = *mOffers.All()[static_cast<std::size_t>(mPlan.mSteps[mAt + 1])];
-    View there = view;
-    for (const Fact& change : action.Changes())
+    WorldView there = view;
+    for (const Fact& change : action.ExpectedResult())
     {
         there.SetTrue(change);
     }
@@ -100,7 +100,7 @@ std::shared_ptr<Bot::Ask> Runner::NextOfThePlan(const View& view, const Action& 
     return std::make_shared<Bot::Ask>(std::move(then));
 }
 
-void Runner::Put(const View& view, const Action& action)
+void Runner::Put(const WorldView& view, const Action& action)
 {
     Bot::Ask ask = MakeAsk(view, action, mStage, mVariant, false);
     // (the world at the end of the line is a second base of the Oracle; the next ask is made from it and nothing is played when it fails)
@@ -142,7 +142,7 @@ static bool SameEnds(const std::vector<Bot::Answer::Stop>& a, const std::vector<
 
 // Every way on from the switch is the end of him, at no moment another: another way of turning it may leave him elsewhere, and a lever is pulled from its other side
 // too, out of the way of what the pull lets loose
-bool Runner::DoesItOtherwise(const Action& action, const View& view)
+bool Runner::DoesItOtherwise(const Action& action, const WorldView& view)
 {
     const bool way = !mChainAction && NextVariant(mVariant + 1, mLines.Of(action, view).size());
     if (!way && !BarCell(action, view, mChainAction ? mChainCell : mAtCell))
@@ -155,7 +155,7 @@ bool Runner::DoesItOtherwise(const Action& action, const View& view)
 }
 
 // First what can be done about who had him there, a piece of meat for one that eats: he brings it along. Once: it is let go when it leaves no plan
-bool Runner::FirstWhoHadHim(const Action& action, const Bot::Answer& then, const View& view)
+bool Runner::FirstWhoHadHim(const Action& action, const Bot::Answer& then, const WorldView& view)
 {
     NoteStoppers(then, view);
     const bool any = !NewChangeableStoppers(action).empty();
@@ -168,7 +168,7 @@ bool Runner::FirstWhoHadHim(const Action& action, const Bot::Answer& then, const
 }
 
 // The switch is not turned when what comes after harms him at every start of every way; when he only has no plan there, it is
-void Runner::WayOnFailed(const Bot::Answer& then, const View& view, s32 start)
+void Runner::WayOnFailed(const Bot::Answer& then, const WorldView& view, s32 start)
 {
     const Action& action = mChainAction ? *mChainAction : *mOffers.All()[static_cast<std::size_t>(mPlan.mSteps[mAt])];
     const bool harmed = mWayOn->Harmed() || mEndsBeforeTheWait; // (where staying is the end of him, having nowhere to go is too)
@@ -226,7 +226,7 @@ void Runner::WayOnFailed(const Bot::Answer& then, const View& view, s32 start)
 
 // The line passed but the next action fails from where it ends: nothing was played. A stopper that another action changes is that action's early never;
 // else the cell at the end of the line is barred for the next action's place and the plan goes to another cell
-void Runner::ChainFailed(const Bot::Answer& then, const View& view, s32 start)
+void Runner::ChainFailed(const Bot::Answer& then, const WorldView& view, s32 start)
 {
     if (mWayOn)
     {
@@ -267,7 +267,7 @@ void Runner::ChainFailed(const Bot::Answer& then, const View& view, s32 start)
     const auto changesOne = [this](const Facts& changes) {
         return std::any_of(mStoppers.begin(), mStoppers.end(), [&changes](const Never::Stopper& s) { return std::find(changes.begin(), changes.end(), Changed(NumberOfGuid(s.mTlv))) != changes.end(); });
     };
-    if (!changesOne(next.Changes()) && !NewChangeableStoppers(next).empty())
+    if (!changesOne(next.ExpectedResult()) && !NewChangeableStoppers(next).empty())
     {
         NoteTried(next);
         SayNever(next, then, true);

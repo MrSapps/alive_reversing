@@ -60,7 +60,7 @@ struct Lever final
         eSinger, // a Mudokon that wants a hello and its code said back, from anywhere on its screen: then it gives the ring's power, pulls the lever by it or brings its lift
         eWheel,  // turned with the up key held, stood before it
         eSpirit, // a lock with a spirit in it, slapped from the cell beside it: then it is broken (Dead of its id), and the spirit is on its way to a door
-        eStep,   // a plate or a zone: no key, to be there sets it (View::Steps, not among the levers)
+        eStep,   // a plate or a zone: no key, to be there sets it (WorldView::Steps, not among the levers)
     };
     Kind mKind = Kind::eLever;
     bool mByAnyone = false; // (a plate) a Slog's or a Mudokon's step sets it as his does

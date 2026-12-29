@@ -22,7 +22,7 @@ void Script::Set(const std::vector<Order::Wish>& wishes)
 }
 
 // (what he has to throw may be thrown yet: then he fetches another, so that line is never done with)
-bool Script::Wanted(const Line& line, const View& view, const Facts& mudokons) const
+bool Script::Wanted(const Line& line, const WorldView& view, const Facts& mudokons) const
 {
     const Fact& fact = line.mGoal.mFact;
     if (KindOf(fact) == FactKind::eRescued)
@@ -32,7 +32,7 @@ bool Script::Wanted(const Line& line, const View& view, const Facts& mudokons) c
     return (line.mState == State::eOpen || KindOf(fact) == FactKind::eThrown) && !view.IsTrue(fact) && (line.mWayOut || !mudokons.empty());
 }
 
-std::vector<Goal> Script::Open(const View& view, const Facts& mudokons) const
+std::vector<Goal> Script::Open(const WorldView& view, const Facts& mudokons) const
 {
     std::vector<Goal> open;
     Facts named;
@@ -54,7 +54,7 @@ std::vector<Goal> Script::Open(const View& view, const Facts& mudokons) const
     return open;
 }
 
-void Script::CrossOff(const View& view, const Goal* inHand, const std::function<bool(const Goal&)>& eligible)
+void Script::CrossOff(const WorldView& view, const Goal* inHand, const std::function<bool(const Goal&)>& eligible)
 {
     for (Line& line : mLines)
     {
@@ -88,7 +88,7 @@ void Script::Reached(const Goal& goal)
     line->mState = late ? State::eLate : State::eInTurn;
 }
 
-Facts Script::StillToTake(const View& view) const
+Facts Script::StillToTake(const WorldView& view) const
 {
     Facts alive;
     for (const Line& line : mLines)

@@ -12,7 +12,7 @@ static const std::size_t kRoundShown = 220; // packing: enough of the plan to kn
 static const s32 kRounds = 8; // search: a plan whose line was played so often from one cell with nothing changed that lasts goes to and fro
 
 // The round he is about to begin: what he does next, from where he stands. (The answer to a line comes when it has been played, and he is elsewhere then)
-void Runner::KeepTheRound(const View& view)
+void Runner::KeepTheRound(const WorldView& view)
 {
     std::string plan;
     for (std::size_t i = mAt; mRounds && i < mPlan.mSteps.size(); i++)
@@ -23,7 +23,7 @@ void Runner::KeepTheRound(const View& view)
 }
 
 // He would begin the same round once more: he is stuck, by the door that has: the next way out or goal, and the way back when there is none
-bool Runner::GoesToAndFro(const View& view)
+bool Runner::GoesToAndFro(const WorldView& view)
 {
     KeepTheRound(view);
     if (mRound.second.empty() || mRounds->TimesPlayed(mRound.first) < kRounds)
@@ -90,7 +90,7 @@ void Runner::WakeNevers(std::vector<Never>& kept)
 }
 
 // What tells a fact as LiveOf reads it from another in the same world (Bot::KeptTries): a place is read by its cells, and those change with what the core learns
-u64 Runner::KeyOfLive(const View& view, const Fact& fact)
+u64 Runner::KeyOfLive(const WorldView& view, const Fact& fact)
 {
     Bot::Mix key(fact.mKey);
     key.Add(static_cast<u32>(fact.mValue)).Add(static_cast<u32>(view.RescuedCount()));
@@ -104,7 +104,7 @@ u64 Runner::KeyOfLive(const View& view, const Fact& fact)
     return key.Value();
 }
 
-std::vector<Bot::LineStep> Runner::AskLineOf(const View& view, const Action& action, std::size_t variant, const Lines* made)
+std::vector<Bot::LineStep> Runner::AskLineOf(const WorldView& view, const Action& action, std::size_t variant, const Lines* made)
 {
     const Lines lines = made ? Lines() : mLines.Of(action, view);
     const Lines& all = made ? *made : lines;
@@ -148,7 +148,7 @@ void Runner::NoteFailedLine(const Bot::Answer& answer)
     }
 }
 
-bool Runner::BeginsAsAFailedOne(const View& view, const Action& action, std::size_t variant, const Lines& lines)
+bool Runner::BeginsAsAFailedOne(const WorldView& view, const Action& action, std::size_t variant, const Lines& lines)
 {
     const std::string how = AskedHow();
     if (std::none_of(mFailedLines.begin(), mFailedLines.end(), [&how](const FailedLine& failed) { return failed.mHow == how; }))
@@ -170,7 +170,7 @@ bool Runner::BeginsAsAFailedOne(const View& view, const Action& action, std::siz
 // What begins in a place of its own (it needs him there) begins there wherever he comes from: its no is no way's, and holds from every screen
 bool Runner::BeginsInItsOwnPlace(const Action& action)
 {
-    const Facts needs = action.Needs();
+    const Facts needs = action.Preconditions();
     return std::any_of(needs.begin(), needs.end(), [](const Fact& need) {
         Who who;
         Place begins;

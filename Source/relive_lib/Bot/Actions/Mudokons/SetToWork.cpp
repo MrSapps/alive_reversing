@@ -16,14 +16,14 @@ Fact SetToWork::Done() const
     return mThing.mKind == Lever::Kind::eWheel ? Turned(mThing.mId) : SwitchIs(mThing.mSwitch, mThing.mValueAfterPull);
 }
 
-Facts SetToWork::Needs() const
+Facts SetToWork::Preconditions() const
 {
     Facts needs = mLeads ? Facts{Following(mMud)} : Facts{In(Who::Abe(), {PlaceKind::eHello, mMud}), NobodyListens(), AtEase(mMud)};
     needs.insert(needs.end(), mAfter != 0 ? 1 : 0, Turned(mAfter));
     return needs;
 }
 
-Facts SetToWork::Changes() const
+Facts SetToWork::ExpectedResult() const
 {
     Facts changes = {Done(), NobodyListens()};
     if (mAlone)
@@ -44,7 +44,7 @@ std::size_t SetToWork::GaitsPerWay() const
 }
 
 // The cells of the thing's floor up to where one that follows him stops at it, the nearest by his way first: on which side of it he ends the game says
-std::vector<Cell> SetToWork::CellsPast(const View& view) const
+std::vector<Cell> SetToWork::CellsPast(const WorldView& view) const
 {
     std::vector<std::pair<s32, Cell>> found;
     const std::vector<Bot::NavNode>& nodes = view.Map().Nodes();
@@ -64,7 +64,7 @@ std::vector<Cell> SetToWork::CellsPast(const View& view) const
     return cells;
 }
 
-Lines SetToWork::Do(const View& view) const
+Lines SetToWork::InputToPerform(const WorldView& view) const
 {
     const Line work = {Step::Until(ComesBy(mMud, mThing.mId)), Step::Say(Speak::eWork), Step::Until(Done())};
     Lines lines;
@@ -93,7 +93,7 @@ Lines SetToWork::Do(const View& view) const
     return lines;
 }
 
-Cell SetToWork::EndCell(const View& view, std::size_t variant) const
+Cell SetToWork::EndCell(const WorldView& view, std::size_t variant) const
 {
     const std::vector<Cell> cells = mLeads ? CellsPast(view) : std::vector<Cell>();
     const std::size_t way = variant / GaitsPerWay();
@@ -105,7 +105,7 @@ std::string SetToWork::Text() const
     return std::string(mLeads ? "Lead" : "Send") + " Mudokon#" + std::to_string(mMud) + " to " + (mThing.mKind == Lever::Kind::eWheel ? "wheel#" : "lever#") + std::to_string(mThing.mId) + " to work";
 }
 
-static void Add(const View& view, const Post& post, u32 after, bool alone, Offers& offers)
+static void Add(const WorldView& view, const Post& post, u32 after, bool alone, PossibleActions& offers)
 {
     const bool sameFloor = post.mMud.mCell >= 0 && !post.mThing.mStands.empty() && view.StretchOf(post.mMud.mCell) == view.StretchOf(post.mThing.mStands[0].mCell);
     if (sameFloor)
@@ -116,7 +116,7 @@ static void Add(const View& view, const Post& post, u32 after, bool alone, Offer
     offers.Add<Call>(post.mMud.mId);
 }
 
-void SetToWork::Find(const View& view, Offers& offers)
+void SetToWork::Find(const WorldView& view, PossibleActions& offers)
 {
     for (const Works& works : view.AllWorks())
     {

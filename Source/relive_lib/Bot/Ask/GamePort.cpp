@@ -2,8 +2,8 @@
 #include "../Actions/Use/Exit.hpp"
 #include "../Moves/SligBody.hpp"
 #include "../Moves/Ride.hpp"
-#include "../World/View.hpp"
-#include "../World/ViewPlaces.hpp"
+#include "../World/WorldView.hpp"
+#include "../World/WorldViewPlaces.hpp"
 #include "Checkpoint.hpp"
 #include "../World/GameView.hpp"
 #include "../World/NavGraph.hpp"
@@ -79,7 +79,7 @@ std::function<bool()> GamePort::Live(const Fact& fact)
             return (abe.mValid && Exit::LeftBy(*mNav, IdOf(fact), abe.mLevel, abe.mPath)) == (fact.mValue != 0);
         }
         Read();
-        return View::Live(*mWorld, abe, *mNav, fact);
+        return WorldView::Live(*mWorld, abe, *mNav, fact);
     };
 }
 
@@ -250,10 +250,10 @@ std::function<s32()> GamePort::HeldCell()
     };
 }
 
-std::unique_ptr<View> GamePort::Look()
+std::unique_ptr<WorldView> GamePort::Look()
 {
     Read();
-    return std::make_unique<View>(*mWorld, Bot::GameView::ReadAbe(*mMap), *mNav);
+    return std::make_unique<WorldView>(*mWorld, Bot::GameView::ReadAbe(*mMap), *mNav);
 }
 
 void GamePort::Probe(Bot::GameNote& note)

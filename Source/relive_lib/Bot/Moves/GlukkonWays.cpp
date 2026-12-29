@@ -19,7 +19,7 @@ static const s32 kBarred = 5000;  // search: many times a walk: past what bars i
 class GlukkonSearch final
 {
 public:
-    explicit GlukkonSearch(const View& view) : mView(view), mMap(view.Map()), mOut(view.Map().Nodes().size())
+    explicit GlukkonSearch(const WorldView& view) : mView(view), mMap(view.Map()), mOut(view.Map().Nodes().size())
     {
         for (std::size_t i = 0; i < mMap.Edges().size(); i++)
         {
@@ -44,7 +44,7 @@ private:
     bool WallBetween(const Bot::NavNode& from, const Bot::NavNode& to) const;
     bool IsAHole(const Bot::NavNode& node) const;
     void AddJump(Cell from, bool left, std::vector<Leg>& legs) const;
-    const View& mView;
+    const WorldView& mView;
     const Bot::NavGraph& mMap;
     std::vector<std::vector<s32>> mOut; // by cell: the map's edges out of it
     std::vector<Bot::NavEdge> mShut;    // the steps a gate or a wall of current stands in now
@@ -161,7 +161,7 @@ s32 GlukkonSearch::CostOf(const Leg& leg) const
     }
 }
 
-GlukkonWays::GlukkonWays(const View& view, u32 glukkonId, Cell from) : mView(view), mGlukkon(glukkonId), mFrom(from), mCame(view.Map().Nodes().size())
+GlukkonWays::GlukkonWays(const WorldView& view, u32 glukkonId, Cell from) : mView(view), mGlukkon(glukkonId), mFrom(from), mCame(view.Map().Nodes().size())
 {
     if (from < 0)
     {
@@ -255,7 +255,7 @@ Line GlukkonWays::LineOf(const Way& way)
     return line;
 }
 
-GlukkonWays::Door GlukkonWays::DoorOf(const View& view, s32 switchId)
+GlukkonWays::Door GlukkonWays::DoorOf(const WorldView& view, s32 switchId)
 {
     const Cell on = Drops::DoorOf(view.Map(), switchId);
     const s32 door = on < 0 ? -1 : view.Map().Nodes()[static_cast<std::size_t>(on)].mTrapDoor;

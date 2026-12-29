@@ -11,7 +11,7 @@ class ThrowFacts final
 {
 public:
     static bool Now(Throwing what);
-    static std::vector<Throwing> Asked(); // what the View has as facts
+    static std::vector<Throwing> Asked(); // what the WorldView has as facts
     // The game has an object made from that TLV now
     static bool HasObject(const Guid& tlv);
     // One that is out: the game's object, where it is, and whether it has come to rest where he can pick it up

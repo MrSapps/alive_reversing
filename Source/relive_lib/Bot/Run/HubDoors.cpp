@@ -1,6 +1,6 @@
 #include "HubDoors.hpp"
 #include "../Ask/AskPort.hpp"
-#include "../World/View.hpp"
+#include "../World/WorldView.hpp"
 #include "../../BaseMap.hpp"
 #include "../../BinaryPath.hpp"
 #include "../../data_conversion/relive_tlvs.hpp"
@@ -32,7 +32,7 @@ static std::set<s32> SwitchesOfTheHubDoors(BaseMap& map)
     return wanted;
 }
 
-Order::Wish HubDoors::WishFor(s32 wanted, const View& view, const std::string& why)
+Order::Wish HubDoors::WishFor(s32 wanted, const WorldView& view, const std::string& why)
 {
     const auto turnsItOn = [wanted](const Lever& lever) {
         return (lever.mSwitch == wanted && lever.mValueAfterPull == 1) || std::find(lever.mFollow.begin(), lever.mFollow.end(), SwitchIs(wanted, 1)) != lever.mFollow.end();
@@ -47,7 +47,7 @@ Order::Wish HubDoors::WishFor(s32 wanted, const View& view, const std::string& w
     return wish;
 }
 
-std::vector<Order::Wish> HubDoors::WantedHere(BaseMap& map, const View& view, s32 theEnd)
+std::vector<Order::Wish> HubDoors::WantedHere(BaseMap& map, const WorldView& view, s32 theEnd)
 {
     std::vector<Order::Wish> wishes;
     mSwitches.clear();

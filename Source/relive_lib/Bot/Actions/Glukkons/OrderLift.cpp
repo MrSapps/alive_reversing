@@ -6,7 +6,7 @@ namespace BotCore {
 static const std::size_t kCells = 3; // search: cells it speaks from
 
 // The cells of the platform at the stop of its middle cell, but that one: there the Slig has to stand
-std::vector<Cell> OrderLift::Platform(const View& view, Cell on)
+std::vector<Cell> OrderLift::Platform(const WorldView& view, Cell on)
 {
     const std::vector<Bot::NavNode>& nodes = view.Map().Nodes();
     std::vector<Cell> cells;
@@ -20,7 +20,7 @@ std::vector<Cell> OrderLift::Platform(const View& view, Cell on)
     return cells;
 }
 
-Lines OrderLift::Do(const View& view) const
+Lines OrderLift::InputToPerform(const WorldView& view) const
 {
     const Cell on = view.Map().Edges()[static_cast<std::size_t>(mRide)].mFrom;
     const std::vector<Cell> platform = CellOf(Now(view)) < 0 ? std::vector<Cell>() : Platform(view, on);
@@ -42,7 +42,7 @@ Lines OrderLift::Do(const View& view) const
     return lines;
 }
 
-void OrderLift::Find(const View& view, Offers& offers)
+void OrderLift::Find(const WorldView& view, PossibleActions& offers)
 {
     const std::vector<Bot::NavEdge>& edges = view.Map().Edges();
     const std::vector<Bot::NavNode>& nodes = view.Map().Nodes();

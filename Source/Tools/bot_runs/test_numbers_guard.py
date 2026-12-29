@@ -25,7 +25,7 @@ class NumbersGuardTests(unittest.TestCase):
         self.assertEqual(guard.lower({"Bot/A.cpp": (3, 2), "Bot/New.cpp": (7, 0)}, allowed), {"Bot/A.cpp": (3, 1)})
 
     def test_the_core_has_no_margin(self):
-        self.assertEqual(len(guard.faults({}, {"Bot/World/View.cpp": (9, 1)}, {})), 1)
+        self.assertEqual(len(guard.faults({}, {"Bot/World/WorldView.cpp": (9, 1)}, {})), 1)
 
 
 if __name__ == "__main__":

@@ -66,7 +66,7 @@ std::vector<Fly::Stand> Fly::StandsFor(Job job)
     return stands;
 }
 
-AirPoint Fly::BeginsAt(const View& view, const Flier& flier, bool fart, u32 machine)
+AirPoint Fly::BeginsAt(const WorldView& view, const Flier& flier, bool fart, u32 machine)
 {
     if (!fart)
     {
@@ -78,7 +78,7 @@ AirPoint Fly::BeginsAt(const View& view, const Flier& flier, bool fart, u32 mach
     return {node.mX, node.mY - (node.mHalf ? kFartOver / 2 : kFartOver)};
 }
 
-Facts Fly::Needs() const
+Facts Fly::Preconditions() const
 {
     Facts needs = mGates;
     if (IsFart())
@@ -92,9 +92,9 @@ Facts Fly::Needs() const
     return needs;
 }
 
-Facts Fly::Changes() const
+Facts Fly::ExpectedResult() const
 {
-    Facts changes = IsOfALever() ? PullLever(Who::Abe(), mErrand.mLever).Changes() : mErrand.mJob == Job::eLetGo ? Facts() : Facts{Dead(mErrand.mTarget.mId), Changed(NumberOfGuid(mErrand.mTarget.mGuid))};
+    Facts changes = IsOfALever() ? PullLever(Who::Abe(), mErrand.mLever).ExpectedResult() : mErrand.mJob == Job::eLetGo ? Facts() : Facts{Dead(mErrand.mTarget.mId), Changed(NumberOfGuid(mErrand.mTarget.mGuid))};
     if (IsFart())
     {
         changes.push_back(HasBrew(false));
@@ -156,7 +156,7 @@ Line Fly::WhatItDoesThere(const Stand& stand) const
 
 // (the chant key ends both: a fart goes off when it hangs still, EvilFart::VUpdate, a flying Slig blows up, FlyingSlig::Brain_14_DePossession; the pad is his again
 // some time after that, and the camera back where he is: the chant is over then)
-Lines Fly::Do(const View& view) const
+Lines Fly::InputToPerform(const WorldView& view) const
 {
     Line taken = IsFart() ? Line{Step::Press(Bot::Btn::eFartOrRoll), Step::HoldUntil(Bot::Btn::eChant, Flies(kHisFart), kTakes)} : Line{Step::HoldUntil(Bot::Btn::eChant, Flies(mFlier.mId), kTakes)};
     Line ends = {Step::HoldUntil(Bot::Btn::eChant, FliesNothing(), kEnds)};
@@ -194,7 +194,7 @@ Lines Fly::Do(const View& view) const
     return lines;
 }
 
-std::string Fly::WhyNoLine(const View& view) const
+std::string Fly::WhyNoLine(const WorldView& view) const
 {
     const AirPoint from = BeginsAt(view, mFlier, IsFart(), mErrand.mMachine);
     const AirTarget& to = mErrand.mTarget;

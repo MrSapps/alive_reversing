@@ -4,7 +4,7 @@ namespace BotCore {
 
 static const std::size_t kCells = 3; // search: cells it speaks from
 
-Lines OrderPull::Do(const View& view) const
+Lines OrderPull::InputToPerform(const WorldView& view) const
 {
     const Cell slig = CellOf(Now(view));
     if (slig < 0)
@@ -38,12 +38,12 @@ Lines OrderPull::Do(const View& view) const
 }
 
 // It gets to the lever on foot: told to come it walks, and goes over no gap but into it
-bool OrderPull::Reaches(const View& view, const Sligger& slig, const Lever& lever)
+bool OrderPull::Reaches(const WorldView& view, const Sligger& slig, const Lever& lever)
 {
     return Hears(slig) && !lever.mStands.empty() && view.Glukkons().FloorOf(CellOf(slig)) == view.Glukkons().FloorOf(lever.mStands[0].mCell) && view.ByWalksAlone(CellOf(slig), lever.mStands[0].mCell);
 }
 
-void OrderPull::Find(const View& view, Offers& offers)
+void OrderPull::Find(const WorldView& view, PossibleActions& offers)
 {
     for (const Glukkon& glukkon : view.Glukkons().mAll)
     {

@@ -1,4 +1,4 @@
-#include "View.hpp"
+#include "WorldView.hpp"
 #include "../Moves/Ride.hpp"
 #include "GameView.hpp"
 #include "World.hpp"
@@ -32,7 +32,7 @@ static bool HasCome(const Bot::World& world, const Bot::AbeState& abe, const Bot
 
 // The beast could carry him to that cell, and from there on foot some way out of the path only lacks the beast. (A way out is two in the map, that of who walks and that
 // of who rides: only where neither can be had from there does it want the beast)
-static bool WouldMissIt(const View& view, Cell rides, Cell to)
+static bool WouldMissIt(const WorldView& view, Cell rides, Cell to)
 {
     const Bot::NavGraph& map = view.Map();
     if (map.Nodes()[static_cast<std::size_t>(to)].mRide || view.WayEdges(rides, to).empty())
@@ -49,7 +49,7 @@ static bool WouldMissIt(const View& view, Cell rides, Cell to)
     return std::any_of(outs.begin(), outs.end(), [&view, to](const std::pair<const s32, std::vector<Cell>>& out) { return view.WayWantsTheBeast(to, out.second); });
 }
 
-void Beast::AgainOnFoot(const View& view, Cell from, std::vector<std::pair<s32, Cell>>& ways)
+void Beast::AgainOnFoot(const WorldView& view, Cell from, std::vector<std::pair<s32, Cell>>& ways)
 {
     const std::size_t all = from >= 0 && view.Map().Nodes()[static_cast<std::size_t>(from)].mRide ? ways.size() : 0;
     for (std::size_t i = 0; i < all; i++)
@@ -96,7 +96,7 @@ bool Beast::ComesTo(const Bot::NavGraph& map, Cell cell) const
 }
 
 // Where it stands, and while there is none the bells that bring one (BellHammer: rung, it makes the beast if the game has none)
-void View::NoteBeast(const Bot::World& world, const Bot::AbeState& abe)
+void WorldView::NoteBeast(const Bot::World& world, const Bot::AbeState& abe)
 {
     mBeast.mCell = abe.mRiding || world.mMount.mRidden ? -1 : CellOfBeast(world, mMap);
     mBeast.mOnRails = world.mMount.mOnRails;
@@ -124,7 +124,7 @@ void View::NoteBeast(const Bot::World& world, const Bot::AbeState& abe)
 }
 
 // It stands and listens: only then does it hear a word or let him on (not on its way to him, not at the honey)
-bool View::LiveBeast(const Bot::World& world, const Bot::AbeState& abe, const Bot::NavGraph& map, const Fact& fact)
+bool WorldView::LiveBeast(const Bot::World& world, const Bot::AbeState& abe, const Bot::NavGraph& map, const Fact& fact)
 {
     if (fact == BeastCame() || fact == BeastLives())
     {
@@ -186,7 +186,7 @@ bool View::LiveBeast(const Bot::World& world, const Bot::AbeState& abe, const Bo
 }
 
 // The cells of its screen from which the chant takes this one and no other (Abe::FindObjectToPossess: the nearest to him). None: they stand together, and every cell may do
-std::vector<Cell> View::WhereItIsTheNearest(u32 beast, const std::vector<Cell>& cells) const
+std::vector<Cell> WorldView::WhereItIsTheNearest(u32 beast, const std::vector<Cell>& cells) const
 {
     const std::vector<Bot::NavNode>& nodes = mMap.Nodes();
     const auto its = std::find_if(mHunters.begin(), mHunters.end(), [beast](const Hunter& h) { return h.mId == beast; });

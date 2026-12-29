@@ -2,7 +2,7 @@
 #include "../Ask/GamePort.hpp"
 #include "../World/LeadsOn.hpp"
 #include "Owner.hpp"
-#include "../World/View.hpp"
+#include "../World/WorldView.hpp"
 #include "../Ask/Checkpoint.hpp"
 #include "../World/GameView.hpp"
 #include "../World/NavGraph.hpp"
@@ -117,7 +117,7 @@ std::string Host::Report(const Owner& owner) const
 }
 
 // A path of the list begins: its owner, what is wanted there and what there is
-void Host::EnterPath(BaseMap& map, const View& view, const Route::Stop& stop)
+void Host::EnterPath(BaseMap& map, const WorldView& view, const Route::Stop& stop)
 {
     mPort = std::make_unique<GamePort>(*this, [this](const std::string& text) { Log(text); }, *mWorld, mTurn, map, view.Map());
     mOwner = std::make_unique<Owner>(*mPort);
@@ -156,7 +156,7 @@ bool Host::PlayPath(BaseMap& map)
     }
     Bot::GameView::ReadWorld(map, *mWorld);
     Bot::NavGraph& nav = mMaps.Of(map, abe.mLevel, abe.mPath, Saves(), [this](const std::string& text) { Log(text); });
-    const View view(*mWorld, abe, nav);
+    const WorldView view(*mWorld, abe, nav);
     mOwner ? void() : EnterPath(map, view, stop);
     if (IsOver(map, view))
     {

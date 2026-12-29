@@ -887,7 +887,7 @@ SET(relive_lib_src
     Bot/Actions/Use/TeleportTo.cpp
     Bot/Actions/Use/TeleportOn.cpp
     Bot/Ask/TrackSurvey.cpp
-    Bot/World/ViewAir.cpp
+    Bot/World/WorldViewAir.cpp
     Bot/World/AirWays.cpp
     Bot/World/AirMap.cpp
     Bot/Moves/FlyerPilot.cpp
@@ -910,18 +910,18 @@ SET(relive_lib_src
     Bot/Actions/Items/TakeThrowable.cpp
     Bot/Actions/Items/Throw.cpp
     Bot/World/ThrowFacts.cpp
-    Bot/World/ViewThrow.cpp
-    Bot/World/ViewMudokons.cpp
+    Bot/World/WorldViewThrow.cpp
+    Bot/World/WorldViewMudokons.cpp
     Bot/Moves/WayLine.cpp
     Bot/Run/Script.cpp
     Bot/Moves/Hang.cpp
     Bot/Moves/Ride.cpp
-    Bot/World/ViewBeast.cpp
-    Bot/World/ViewGlukkons.cpp
-    Bot/World/ViewLifts.cpp
-    Bot/World/ViewSingers.cpp
+    Bot/World/WorldViewBeast.cpp
+    Bot/World/WorldViewGlukkons.cpp
+    Bot/World/WorldViewLifts.cpp
+    Bot/World/WorldViewSingers.cpp
     Bot/Run/OwnerParked.cpp
-    Bot/World/ViewHunters.cpp
+    Bot/World/WorldViewHunters.cpp
     Bot/Run/RunnerOnward.cpp
     Bot/Run/WayOn.cpp
     Bot/Run/WayBack.cpp
@@ -930,7 +930,7 @@ SET(relive_lib_src
     Bot/Run/OwnerElsewhere.cpp
     Bot/Run/HubDoors.cpp
     Bot/Planner/FactText.cpp
-    Bot/World/ViewExits.cpp
+    Bot/World/WorldViewExits.cpp
     Bot/World/TalkFacts.cpp
     Bot/Run/Route.cpp
     Bot/World/LeadsOn.cpp
@@ -946,7 +946,7 @@ SET(relive_lib_src
     Bot/Moves/SligBody.cpp
     Bot/Moves/SligLine.cpp
     Bot/Moves/SligPilot.cpp
-    Bot/World/ViewSligs.cpp
+    Bot/World/WorldViewSligs.cpp
     Bot/Planner/Explain.cpp
     Bot/Planner/Facts.cpp
     Bot/Moves/Line.cpp
@@ -961,11 +961,11 @@ SET(relive_lib_src
     Bot/Ask/Learn.cpp
     Bot/Run/RunnerReport.cpp
     Bot/Run/RunnerNevers.cpp
-    Bot/World/View.cpp
+    Bot/World/WorldView.cpp
     Bot/World/LiveFacts.cpp
-    Bot/World/ViewCells.cpp
+    Bot/World/WorldViewCells.cpp
     Bot/Planner/Prices.cpp
-    Bot/World/ViewWays.cpp
+    Bot/World/WorldViewWays.cpp
     Bot/Run/OwnerFillUp.cpp
     Bot/Planner/OwnerGoals.cpp
     Bot/Planner/Order.cpp
@@ -983,7 +983,7 @@ SET(relive_lib_src
     Bot/Run/RunnerTried.cpp
     Bot/Run/RunnerAsk.cpp
     Bot/Run/Widen.cpp
-    Bot/World/ViewPlaces.cpp
+    Bot/World/WorldViewPlaces.cpp
     Bot/World/NavGraph.hpp
     Bot/Moves/Pilot.hpp
     Bot/World/BombCycle.hpp

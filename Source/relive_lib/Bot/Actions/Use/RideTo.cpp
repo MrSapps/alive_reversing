@@ -10,14 +10,14 @@ static const s32 kRideCap = 2000;   // search: a ride that has not come to its s
 static const s32 kKeyFrames = 2;    // search: the frames the key of getting in or out is held (the game reads it in one)
 static const std::size_t kWays = 3; // search: the ways by the rails that are tried, the fewest rides first
 
-Facts RideTo::Needs() const
+Facts RideTo::Preconditions() const
 {
     Facts needs = mGates;
     needs.push_back(In(Who::Abe(), {PlaceKind::eMount, 0})); // (last: he goes to it when the gate is open)
     return needs;
 }
 
-Facts RideTo::Leaves(const View& view) const
+Facts RideTo::Leaves(const WorldView& view) const
 {
     Facts left;
     for (const Place& place : view.PlacesApartFrom(mPlace))
@@ -27,13 +27,13 @@ Facts RideTo::Leaves(const View& view) const
     return left;
 }
 
-std::vector<RideTo::Way> RideTo::Ways(const View& view, Place place)
+std::vector<RideTo::Way> RideTo::Ways(const WorldView& view, Place place)
 {
     OnFoot onFeet(view);
     return Ways(view, view.CellsOf(place), onFeet);
 }
 
-std::vector<RideTo::Way> RideTo::Ways(const View& view, const std::vector<Cell>& cells, OnFoot& onFeet)
+std::vector<RideTo::Way> RideTo::Ways(const WorldView& view, const std::vector<Cell>& cells, OnFoot& onFeet)
 {
     const Bot::NavGraph& map = view.Map();
     std::vector<Way> ways;
@@ -66,7 +66,7 @@ std::vector<RideTo::Way> RideTo::Ways(const View& view, const std::vector<Cell>&
     return ways;
 }
 
-Lines RideTo::Do(const View& view) const
+Lines RideTo::InputToPerform(const WorldView& view) const
 {
     Lines lines;
     for (const Way& way : Ways(view, mPlace))
@@ -88,7 +88,7 @@ Lines RideTo::Do(const View& view) const
     return lines;
 }
 
-void RideTo::Find(const View& view, Offers& offers)
+void RideTo::Find(const WorldView& view, PossibleActions& offers)
 {
     const Beast& beast = view.TheBeast();
     if (!beast.mOnRails || beast.mCell < 0)

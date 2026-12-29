@@ -6,7 +6,7 @@
 
 // The facts the search is made of. One function a fact; a fact is a Goap::Fact (key, value) with the key packed from a kind and
 // its arguments, so that the search (Bot/Goap) is used as it is. The game's enums in the arguments, no raw numbers.
-// May know: how a key is packed. Nothing about what makes a fact true: that is View::IsTrue.
+// May know: how a key is packed. Nothing about what makes a fact true: that is WorldView::IsTrue.
 // About 140 lines (Facts.cpp: the packing and the log text of a fact).
 namespace BotCore {
 
@@ -127,7 +127,7 @@ enum class PlaceKind : u8
     eNearer, // cells on the screen of a thing that hits him the same time after every start: its clock begins as he comes, so he times it from there (Runner)
     eGiver,     // cells from which a boom machine's button is pressed (the game's own test: he stands in its TLV)
     eThrowFrom, // cells near a thing from which a throw at it is asked: the game says from which one, and how, it is hit
-    eBeyond, // cells beyond the end of a floor, from which a Mudokon is called off it (CallOff); the id is the drop's number (View::DropsOfPath)
+    eBeyond, // cells beyond the end of a floor, from which a Mudokon is called off it (CallOff); the id is the drop's number (WorldView::DropsOfPath)
     eChantFar, // cells of the other floors of a portal's screen, from which his chant opens it too: who stands by it runs in without him (of a portal of his own: every cell it hears him from)
     eBesideBomb, // cells beside a blinking bomb from which he can turn it off by hand
     eHide, // ledges by a bomb to hang from, on another floor than its own, or such floors where there is no ledge (Ambush); the id is the bomb's
@@ -243,7 +243,7 @@ Fact ComesBy(u32 mudId, u32 leverId);   // the Mudokon has come to that lever an
 Fact WaitsBy(u32 mudId, u32 leverId);   // it stands there and follows nobody
 Fact WaitsAt(u32 mudId, Cell cell);      // the Mudokon stands in that cell and waits for a word
 Fact StandsBy(u32 mudId, u32 portalId);  // the Mudokon stands at the portal's chant cell
-// The same of a Slig that hears a Glukkon: a Mudokon's fact with the other body's bit (Live in ViewGlukkons.cpp)
+// The same of a Slig that hears a Glukkon: a Mudokon's fact with the other body's bit (Live in WorldViewGlukkons.cpp)
 inline Fact OfTheSlig(const Fact& mudokons) { return {mudokons.mKey ^ At(Who::Slig(0), 0).mKey ^ At(Who::Abe(), 0).mKey, mudokons.mValue}; }
 inline Fact SligHears(u32 sligId) { return OfTheSlig(WaitsForAWord(sligId)); } // it listens to the Glukkon he holds and waits for its next word
 inline Fact SligComesBy(u32 sligId, u32 leverId) { return OfTheSlig(ComesBy(sligId, leverId)); } // so it does, and "do it" would have it pull that lever

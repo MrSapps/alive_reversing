@@ -84,7 +84,7 @@ std::string Counts::Text() const
 }
 
 // One line of the log for each ask: where in the schedule, the way it takes, the starts asked
-void Runner::LogAsk(const View& view, const Action& action)
+void Runner::LogAsk(const WorldView& view, const Action& action)
 {
     const std::size_t gaits = action.GaitsPerWay();
     const Bot::Starts starts = Widen::StartsOf(mStage);
@@ -156,7 +156,7 @@ static const s32 kStepTriesBudget = 20000;      // search: a step of the plan th
 static const u64 kStepFramesBudget = 150000; // search: frames the game plays for the tries of one step of the plan (counted, never timed: the load of the machine decides nothing)
 
 // A step of the plan that has cost more tries or more frames than the budget: it is let go, with the sentence saying where the tries went
-void Runner::CheckBudget(const Bot::Answer& answer, const View& view)
+void Runner::CheckBudget(const Bot::Answer& answer, const WorldView& view)
 {
     if (mFault || mHavePlan == false || mAt >= mPlan.mSteps.size() || (mStepTries <= kStepTriesBudget && mStepFrames <= kStepFramesBudget))
     {

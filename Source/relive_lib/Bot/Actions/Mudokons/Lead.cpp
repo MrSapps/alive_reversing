@@ -5,7 +5,7 @@
 
 namespace BotCore {
 
-Facts Lead::Needs() const
+Facts Lead::Preconditions() const
 {
     Facts needs = mHello ? Facts{In(Who::Abe(), {PlaceKind::eHello, mMud}), NobodyListens()} : Facts{Following(mMud)};
     if (mStretch != 0)
@@ -16,13 +16,13 @@ Facts Lead::Needs() const
     return needs;
 }
 
-Facts Lead::Changes() const
+Facts Lead::ExpectedResult() const
 {
     return {StandsBy(mMud, mPortal), In(Who::Abe(), {PlaceKind::eChant, mPortal})};
 }
 
 // Where he is no more once he stands by the portal: every other place
-Facts Lead::Leaves(const View& view) const
+Facts Lead::Leaves(const WorldView& view) const
 {
     Facts left;
     for (const Place& place : view.PlacesApartFrom({PlaceKind::eChant, mPortal}))
@@ -32,7 +32,7 @@ Facts Lead::Leaves(const View& view) const
     return left;
 }
 
-std::vector<Cell> Lead::CellsByWay(const View& view, Place chant)
+std::vector<Cell> Lead::CellsByWay(const WorldView& view, Place chant)
 {
     const Cell from = view.CellOf(Who::Abe());
     std::vector<std::pair<s32, Cell>> cells;
@@ -53,7 +53,7 @@ std::vector<Cell> Lead::CellsByWay(const View& view, Place chant)
     return out;
 }
 
-Line Lead::WithHim(const View& view, u32 mud, Cell to, Bot::Gait gait, bool hello)
+Line Lead::WithHim(const WorldView& view, u32 mud, Cell to, Bot::Gait gait, bool hello)
 {
     Line line;
     if (hello)
@@ -73,14 +73,14 @@ Line Lead::WithHim(const View& view, u32 mud, Cell to, Bot::Gait gait, bool hell
     return line;
 }
 
-Line Lead::LeadLine(const View& view, u32 mud, u32 portal, Cell to, Bot::Gait gait, bool hello)
+Line Lead::LeadLine(const WorldView& view, u32 mud, u32 portal, Cell to, Bot::Gait gait, bool hello)
 {
     Line line = WithHim(view, mud, to, gait, hello);
     line.push_back(Step::Until(StandsBy(mud, portal)));
     return line;
 }
 
-Lines Lead::Do(const View& view) const
+Lines Lead::InputToPerform(const WorldView& view) const
 {
     Lines lines;
     for (const Cell cell : CellsByWay(view, {PlaceKind::eChant, mPortal}))
@@ -99,18 +99,18 @@ std::size_t Lead::GaitsPerWay() const
     return 2;
 }
 
-std::string Lead::WhyNoLine(const View& view) const
+std::string Lead::WhyNoLine(const WorldView& view) const
 {
     return "chant cells with a way: " + std::to_string(CellsByWay(view, {PlaceKind::eChant, mPortal}).size()) + " of " + std::to_string(view.CellsOf({PlaceKind::eChant, mPortal}).size());
 }
 
 // The Mudokon is not to be lost on the way
-Facts Lead::Keeps(const View&) const
+Facts Lead::Keeps(const WorldView&) const
 {
     return {Following(mMud)};
 }
 
-Facts Lead::Ends(const View&) const
+Facts Lead::Ends(const WorldView&) const
 {
     return {StandsBy(mMud, mPortal)};
 }
@@ -129,7 +129,7 @@ static bool CanFollow(Bot::EdgeKind kind)
 static const s32 kNoWayYet = 5000; // search: a portal with no way to it yet comes after those with one
 
 // The frames of the map's way from the Mudokon to the portal, and more for each edge it can not follow him over (order only, none is left out: the game says)
-static s32 CostTo(const View& view, const Mudokon& mud, const Portal& portal)
+static s32 CostTo(const WorldView& view, const Mudokon& mud, const Portal& portal)
 {
     s32 cost = kRoughCost;
     if (mud.mCell < 0 || portal.mChantCells.empty())
@@ -147,7 +147,7 @@ static s32 CostTo(const View& view, const Mudokon& mud, const Portal& portal)
 
 // (a wall may part the cells he chants from: the Mudokon has to be on the floor of one of them, whichever. Or it is on another ledge the portal takes one from: its own, when that is so
 // short that the doves mind him everywhere on it and he chants from the next)
-std::set<s32> Lead::FloorsItIsLedOn(const View& view, const Mudokon& mud, const Portal& portal)
+std::set<s32> Lead::FloorsItIsLedOn(const WorldView& view, const Mudokon& mud, const Portal& portal)
 {
     std::set<s32> floors;
     for (const Cell cell : portal.mChantCells)
@@ -162,7 +162,7 @@ std::set<s32> Lead::FloorsItIsLedOn(const View& view, const Mudokon& mud, const 
     return floors.empty() ? std::set<s32>{0} : floors;
 }
 
-void Lead::Find(const View& view, Offers& offers)
+void Lead::Find(const WorldView& view, PossibleActions& offers)
 {
     for (const Mudokon& mud : view.Mudokons())
     {

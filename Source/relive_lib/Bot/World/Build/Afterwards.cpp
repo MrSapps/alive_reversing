@@ -47,7 +47,7 @@ void NavGraph::DropTheWaysIntoTheCellPastAGapBetweenScreens(Making& making)
 // so two or three become one way.
 void NavGraph::JoinRunningJumpsAlongOneFloorIntoOne(Making& making)
 {
-    // (where the game made the jumps he stops where each comes down, and no line takes two for one: View::LineCost. A long floor full of them had a hundred thousand pairs)
+    // (where the game made the jumps he stops where each comes down, and no line takes two for one: WorldView::LineCost. A long floor full of them had a hundred thousand pairs)
     if (mInput.mMeasured && !mInput.mRide)
     {
         return;

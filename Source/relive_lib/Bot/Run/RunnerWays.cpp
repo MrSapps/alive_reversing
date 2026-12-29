@@ -35,13 +35,13 @@ bool WaysAlike::Covers(const Bot::NavGraph& map, const Bot::NavEdge& edge, s32 x
 }
 
 // One that hunts him on its floor (a Scrab, a Slog, a Paramite) was the end of that try
-bool Runner::ByAHunter(const View& view, const Bot::Answer::Stop& stop)
+bool Runner::ByAHunter(const WorldView& view, const Bot::Answer::Stop& stop)
 {
     return std::any_of(view.Hunters().begin(), view.Hunters().end(), [&stop](const Hunter& hunter) { return hunter.mGuid == stop.mByTlv; });
 }
 
 // The edges of the line the failed tries were in the middle of (a stop names its step of the ask's line, which has several for an edge)
-void Runner::NoteDyingEdges(const Action& action, const View& view, const Bot::Answer& answer)
+void Runner::NoteDyingEdges(const Action& action, const WorldView& view, const Bot::Answer& answer)
 {
     const Lines lines = mLines.Of(action, view);
     if (action.WhoDoes().mKind != Who::Kind::eAbe || mVariant >= lines.size())
@@ -100,7 +100,7 @@ static bool SameLines(const Lines& a, const Lines& b)
 }
 
 // True when the edges the tries died in, once dear, make the action's ways others: it is asked again by those, from the narrowest width
-bool Runner::AnotherWay(const Action& action, const View& view)
+bool Runner::AnotherWay(const Action& action, const WorldView& view)
 {
     const Lines before = mLines.Of(action, view);
     std::string names;
@@ -147,7 +147,7 @@ bool Runner::AnotherWay(const Action& action, const View& view)
 
 // The other way has failed at every start too. The first one was asked at the first widths only, and what was his end there (a bomb that swings over it) may be gone
 // later: it has its later starts before the never. Once: nothing is dear after that
-bool Runner::TheFirstWayLater(const Action& action, const View& view, s32 from)
+bool Runner::TheFirstWayLater(const Action& action, const WorldView& view, s32 from)
 {
     const Lines before = mLines.Of(action, view);
     for (DearEdge& dear : mDearEdges)
@@ -174,7 +174,7 @@ bool Runner::TheFirstWayLater(const Action& action, const View& view, s32 from)
 
 // He walks along a floor and one that hunts there is the end of him at every start: the map's way that is not over that one's floor comes before it is woken, drawn off
 // or gone nearer to (one that is after him follows him: that is another matter). What bars that way may be a thing an action changes (a well that leads elsewhere): then the never is about that
-bool Runner::RoundTheHuntersFloor(const Action& action, const View& view, const Bot::Answer& answer)
+bool Runner::RoundTheHuntersFloor(const Action& action, const WorldView& view, const Bot::Answer& answer)
 {
     Place place;
     const Cell here = view.CellOf(Who::Abe());

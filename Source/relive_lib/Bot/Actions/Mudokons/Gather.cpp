@@ -2,7 +2,7 @@
 
 namespace BotCore {
 
-Facts Gather::Changes() const
+Facts Gather::ExpectedResult() const
 {
     Facts changes;
     for (const u32 mud : mCrew)
@@ -12,7 +12,7 @@ Facts Gather::Changes() const
     return changes;
 }
 
-Lines Gather::Do(const View&) const
+Lines Gather::InputToPerform(const WorldView&) const
 {
     Line line = {Step::Say(Speak::eAllYa)};
     for (const u32 mud : mCrew)
@@ -27,7 +27,7 @@ Lines Gather::Do(const View&) const
     return {line};
 }
 
-void Gather::Find(const View& view, Offers& offers)
+void Gather::Find(const WorldView& view, PossibleActions& offers)
 {
     for (const std::vector<u32>& crew : view.Crews())
     {

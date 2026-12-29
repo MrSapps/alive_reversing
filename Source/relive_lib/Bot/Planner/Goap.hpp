@@ -101,7 +101,7 @@ public:
     static Plan FindUnordered(const State& start, const std::vector<Fact>& goal, const std::vector<Action>& actions, s32 maxExpanded);
     // Whether an action can be done in a state, and the state it leaves
     static bool Can(const State& state, const Action& action);
-    static void Do(State& state, const Action& action);
+    static void InputToPerform(State& state, const Action& action);
     // The actions that make a fact what the goal needs it to be, directly or through another action's needs (not those that only make it something else)
     static std::vector<bool> Relevant(const std::vector<Fact>& goal, const std::vector<Action>& actions);
 };

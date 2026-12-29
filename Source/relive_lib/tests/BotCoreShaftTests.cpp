@@ -1,5 +1,5 @@
 #include "BotTestsShared.hpp"
-#include "Bot/World/View.hpp"
+#include "Bot/World/WorldView.hpp"
 #include "Bot/Run/WayBack.hpp"
 #include "Bot/World/World.hpp"
 
@@ -19,14 +19,14 @@ static NavInput FloorsWithALift()
     return in;
 }
 
-static BotCore::View ViewOf(const NavGraph& map, const World& world)
+static BotCore::WorldView ViewOf(const NavGraph& map, const World& world)
 {
     AbeState abe;
     abe.mValid = true;
     abe.mOnGround = true;
     abe.mX = 562;
     abe.mY = 220;
-    return BotCore::View(world, abe, map);
+    return BotCore::WorldView(world, abe, map);
 }
 
 static World WorldWithTheLiftAt(s32 y)
@@ -73,8 +73,8 @@ TEST(BotCoreShaft, ARunningJumpWhoseSlideEndsOnALiftThatIsAwayIsNoWay)
     ASSERT_GE(jump.mFrom, 0);
     const World away = WorldWithTheLiftAt(100);
     const World there = WorldWithTheLiftAt(220);
-    const BotCore::View viewAway = ViewOf(map, away);
-    const BotCore::View viewThere = ViewOf(map, there);
+    const BotCore::WorldView viewAway = ViewOf(map, away);
+    const BotCore::WorldView viewThere = ViewOf(map, there);
     EXPECT_TRUE(viewAway.LiftIsAway(jump));
     EXPECT_EQ(viewAway.LiftStopOf(jump), map.Nodes()[static_cast<std::size_t>(platform)].mLiftStop);
     EXPECT_FALSE(viewThere.LiftIsAway(jump));
@@ -149,13 +149,13 @@ TEST(BotCoreShaft, TheWayHeCameByIsFoundThoughTheLiftHeRodeIsAwayNow)
     const World before = WorldWithTheLiftAt(100);
     const World after = WorldWithTheLiftAt(520);
     // (as he set out there was a way, and its passage is the drop)
-    const BotCore::View viewBefore = ViewOf(map, before);
+    const BotCore::WorldView viewBefore = ViewOf(map, before);
     ASSERT_FALSE(viewBefore.WayEdges(ledge, pit).empty());
     const s32 drop = BotCore::WayBack::PassageOf(viewBefore, ledge, pit);
     ASSERT_GE(drop, 0);
     EXPECT_EQ(map.Edges()[static_cast<std::size_t>(drop)].mKind, EdgeKind::eFall);
     // (he is down there: the lift is away from the ledge, and the passage is still that drop)
-    const BotCore::View viewAfter = ViewOf(map, after);
+    const BotCore::WorldView viewAfter = ViewOf(map, after);
     EXPECT_TRUE(viewAfter.WayEdges(ledge, pit).empty());
     EXPECT_FALSE(viewAfter.WayEdges(ledge, pit, false, false, true).empty());
     EXPECT_EQ(BotCore::WayBack::PassageOf(viewAfter, ledge, pit, nullptr, true), drop);

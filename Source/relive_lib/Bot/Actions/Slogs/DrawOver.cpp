@@ -12,13 +12,13 @@ static const std::size_t kShowsTried = 2;  // search: the cells nearest to the m
 static const s32 kLooks[] = {0, 15};       // search: turns he stands there once it is after him
 static const s32 kRunsOver = 300;          // search: turns it is given to come as far as the mine
 
-static const Bot::NavNode& NodeOf(const View& view, Cell cell)
+static const Bot::NavNode& NodeOf(const WorldView& view, Cell cell)
 {
     return view.Map().Nodes()[static_cast<std::size_t>(cell)];
 }
 
 // The cells he gets to from there over nothing that has to be gone first, the nearest first
-static std::vector<Cell> Reached(const View& view, Cell from, const std::function<bool(Cell)>& wanted)
+static std::vector<Cell> Reached(const WorldView& view, Cell from, const std::function<bool(Cell)>& wanted)
 {
     std::vector<std::pair<s32, Cell>> ways;
     for (std::size_t i = 0; i < view.Map().Nodes().size(); i++)
@@ -26,7 +26,7 @@ static std::vector<Cell> Reached(const View& view, Cell from, const std::functio
         const Cell cell = static_cast<Cell>(i);
         const bool stands = !NodeOf(view, cell).mRide && !NodeOf(view, cell).mLow && wanted(cell);
         const s32 frames = !stands ? -1 : cell == from ? 0 : view.WalkFrames(from, cell);
-        if (frames >= 0 && !View::GoesThroughAThing(frames))
+        if (frames >= 0 && !WorldView::GoesThroughAThing(frames))
         {
             ways.push_back({frames, cell});
         }
@@ -38,7 +38,7 @@ static std::vector<Cell> Reached(const View& view, Cell from, const std::functio
 }
 
 // One that is awake is called from where he is
-std::vector<Cell> DrawOver::CallsFrom(const View& view, Cell here) const
+std::vector<Cell> DrawOver::CallsFrom(const WorldView& view, Cell here) const
 {
     if (!mHunter.mAsleep)
     {
@@ -51,7 +51,7 @@ std::vector<Cell> DrawOver::CallsFrom(const View& view, Cell here) const
 }
 
 // The mine's own floor on the side the hunter does not come from
-std::vector<Cell> DrawOver::ShowsAt(const View& view, Cell from) const
+std::vector<Cell> DrawOver::ShowsAt(const WorldView& view, Cell from) const
 {
     const auto x = [&view](Cell cell) { return NodeOf(view, cell).mX; };
     std::vector<Cell> cells = Reached(view, from, [&](Cell cell) {
@@ -67,12 +67,12 @@ static void Append(Line& line, const Line& more)
     line.insert(line.end(), more.begin(), more.end());
 }
 
-static Line Run(const View& view, Cell from, Cell to)
+static Line Run(const WorldView& view, Cell from, Cell to)
 {
     return from == to ? Line() : WayLine(view.Map(), view.WayEdges(from, to, true), Bot::Gait::eRun);
 }
 
-Lines DrawOver::Do(const View& view) const
+Lines DrawOver::InputToPerform(const WorldView& view) const
 {
     Lines lines;
     const Cell here = view.CellOf(Who::Abe());
@@ -106,7 +106,7 @@ s32 DrawOver::Cost(const Bot::NavGraph&) const
 }
 
 // The barriers on its way there, each with the value that lets it by
-static Facts BarriersBetween(const View& view, const std::vector<s32>& way)
+static Facts BarriersBetween(const WorldView& view, const std::vector<s32>& way)
 {
     Facts needs;
     for (const s32 at : way)
@@ -122,7 +122,7 @@ static Facts BarriersBetween(const View& view, const std::vector<s32>& way)
     return needs;
 }
 
-void DrawOver::Find(const View& view, Offers& offers)
+void DrawOver::Find(const WorldView& view, PossibleActions& offers)
 {
     for (const Hunter& hunter : view.Hunters())
     {

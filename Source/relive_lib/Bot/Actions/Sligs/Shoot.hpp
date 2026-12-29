@@ -8,7 +8,7 @@
 // hunter (a Slog, a Scrab) where it is now.
 // A hunter on another floor is called first, from where the Slig stands: the Slig's own word for it, and the shot is held on the side it is on (or the other) until it
 // is dead.
-// May know: the target's cell (View). About 40 lines (Shoot.cpp).
+// May know: the target's cell (WorldView). About 40 lines (Shoot.cpp).
 namespace BotCore {
 
 class Shoot final : public Action
@@ -16,16 +16,16 @@ class Shoot final : public Action
 public:
     Shoot(u32 sligId, u32 targetId, u32 targetStopKey, bool hunter = false, bool called = false) : mSligId(sligId), mTarget(targetId), mTargetStopKey(targetStopKey), mHunter(hunter), mCalled(called) {}
     Who WhoDoes() const override { return Who::Slig(mSligId); }
-    Facts Needs() const override { return mCalled ? Facts{Holds(mSligId)} : Facts{Holds(mSligId), In(Who::Slig(mSligId), {PlaceKind::eShootFrom, mTarget})}; }
-    Facts Changes() const override { return {Dead(mTarget), Changed(mTargetStopKey)}; }
-    Lines Do(const View& view) const override; // {Face(target), Press(throw key), Until(Dead(id))}
+    Facts Preconditions() const override { return mCalled ? Facts{Holds(mSligId)} : Facts{Holds(mSligId), In(Who::Slig(mSligId), {PlaceKind::eShootFrom, mTarget})}; }
+    Facts ExpectedResult() const override { return {Dead(mTarget), Changed(mTargetStopKey)}; }
+    Lines InputToPerform(const WorldView& view) const override; // {Face(target), Press(throw key), Until(Dead(id))}
     s32 Cost(const Bot::NavGraph&) const override { return kRoughCost; }
     std::string Text() const override;
     How DoneBy() const override { return How::eTake; }
-    static void Find(const View& view, Offers& offers);
+    static void Find(const WorldView& view, PossibleActions& offers);
 
 private:
-    std::vector<u32> Between(const View& view, Cell from, Cell to) const;
+    std::vector<u32> Between(const WorldView& view, Cell from, Cell to) const;
     u32 mSligId;
     u32 mTarget;
     u32 mTargetStopKey;

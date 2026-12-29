@@ -5,7 +5,7 @@
 
 namespace BotCore {
 
-Facts SligTeleport::Leaves(const View& view) const
+Facts SligTeleport::Leaves(const WorldView& view) const
 {
     Facts left;
     for (const Place& place : view.PlacesApartFrom(mPlace))
@@ -15,12 +15,12 @@ Facts SligTeleport::Leaves(const View& view) const
     return left;
 }
 
-static bool Walks(const View& view, Cell from, Cell to)
+static bool Walks(const WorldView& view, Cell from, Cell to)
 {
     return from == to || !view.SligsWay(from, to).empty();
 }
 
-static Cell NearestOf(const View& view, Cell from, const std::vector<Cell>& cells)
+static Cell NearestOf(const WorldView& view, Cell from, const std::vector<Cell>& cells)
 {
     Cell nearest = -1;
     std::size_t edges = 0;
@@ -36,7 +36,7 @@ static Cell NearestOf(const View& view, Cell from, const std::vector<Cell>& cell
     return nearest;
 }
 
-Lines SligTeleport::Do(const View& view) const
+Lines SligTeleport::InputToPerform(const WorldView& view) const
 {
     Lines lines;
     const Cell here = view.CellOf(Who::Slig(mSlig));
@@ -60,14 +60,14 @@ Lines SligTeleport::Do(const View& view) const
 }
 
 // What a held Slig goes to a place for: a lever, a cell to shoot from (Go::Find)
-static std::vector<Place> PlacesForASlig(const View& view)
+static std::vector<Place> PlacesForASlig(const WorldView& view)
 {
     std::vector<Place> places;
     std::copy_if(view.Places().begin(), view.Places().end(), std::back_inserter(places), [](const Place& place) { return place.mKind == PlaceKind::eLeverStand || place.mKind == PlaceKind::eShootFrom; });
     return places;
 }
 
-void SligTeleport::Find(const View& view, Offers& offers)
+void SligTeleport::Find(const WorldView& view, PossibleActions& offers)
 {
     for (const Lever& lever : view.Levers())
     {

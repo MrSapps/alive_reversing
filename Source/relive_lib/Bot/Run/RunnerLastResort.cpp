@@ -53,7 +53,7 @@ bool Runner::TakesTheLastResort(const Action& action)
 }
 
 // The way of the line in hand holds an edge he can not go back over (a drop, a well): that edge, else -1
-s32 Runner::OneWayEdge(const Action& action, const View& view)
+s32 Runner::OneWayEdge(const Action& action, const WorldView& view)
 {
     Place place;
     const Cell here = view.CellOf(Who::Abe());
@@ -69,7 +69,7 @@ s32 Runner::OneWayEdge(const Action& action, const View& view)
 
 // Beyond such an edge every way on is the end of him: another way there comes first, without that edge, then every other action that is of use. With nothing else left it is played all the
 // same (BeginStep): the look asks few starts, so it may be wrong
-bool Runner::GoesAnotherWayFirst(const Action& action, const Bot::Answer& then, const View& view)
+bool Runner::GoesAnotherWayFirst(const Action& action, const Bot::Answer& then, const WorldView& view)
 {
     const s32 edge = mChainAction ? -1 : OneWayEdge(action, view);
     if (edge < 0)

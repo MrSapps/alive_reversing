@@ -2,7 +2,7 @@
 
 namespace BotCore {
 
-Facts TurnWith::Needs() const
+Facts TurnWith::Preconditions() const
 {
     Facts needs;
     for (const u32 wheel : mWorks.mWheels)
@@ -12,7 +12,7 @@ Facts TurnWith::Needs() const
     return needs;
 }
 
-Facts TurnWith::Changes() const
+Facts TurnWith::ExpectedResult() const
 {
     Facts changes = {SwitchIs(mWorks.mSwitch, 1)};
     for (const u32 thing : mWorks.mHangs)
@@ -22,7 +22,7 @@ Facts TurnWith::Changes() const
     return changes;
 }
 
-Lines TurnWith::Do(const View&) const
+Lines TurnWith::InputToPerform(const WorldView&) const
 {
     const Fact comes = SwitchIs(mWorks.mSwitch, 1);
     return {{mOwn.mId == 0 ? Step::Until(comes) : Step::HoldUntil(Bot::Btn::eUp, comes)}};

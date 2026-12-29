@@ -1,4 +1,4 @@
-#include "ViewPlaces.hpp"
+#include "WorldViewPlaces.hpp"
 #include "../Moves/Line.hpp"
 #include "ThrowFacts.hpp"
 #include "GameView.hpp"
@@ -14,7 +14,7 @@
 namespace BotCore {
 
 
-// Where each thing of the path is reached from, by the game's own tests (see View.hpp: no cell is picked, the game refuses what does not work)
+// Where each thing of the path is reached from, by the game's own tests (see WorldView.hpp: no cell is picked, the game refuses what does not work)
 static const s32 kChantCellsOffered = 4; // search: the nearest cells of each side keep the offers few; the game refuses what does not open it
 
 static const s32 kAboveFloor = 5; // search: lifts a point off the floor line so the map finds the camera it is in
@@ -144,7 +144,7 @@ static bool DovesMind(const Bot::NavGraph& map, const Bot::NavNode& n, const Por
 
 // The birds are back when a portal's screen is loaded again, and gone again when he comes in too near them (a portal beside the edge of its screen): off the
 // screen are the cells from which he comes back to chant past no cell its doves mind
-void View::KeepOffCellsWithAClearWay(const Bot::World& world)
+void WorldView::KeepOffCellsWithAClearWay(const Bot::World& world)
 {
     mDovesMind.assign(mMap.Nodes().size(), false);
     for (const Bot::Entity& e : world.mEntities)
@@ -264,7 +264,7 @@ bool OrbGone(const Bot::World& world, const Bot::AbeState& abe, const Bot::Entit
     return orb.mGone || (orb.mCamera == abe.mCamera && !world.mScreenChanges && !ThrowFacts::HasObject(orb.mGuid)); // (its TLV is deleted when its health is taken: ~SecurityOrb; Exoddus' any blow does that)
 }
 
-void View::PretendAt(Who who, Cell cell)
+void WorldView::PretendAt(Who who, Cell cell)
 {
     mState.Set(At(who, 0).mKey, cell + 1);
     mHangs = mHangs && who.mKind != Who::Kind::eAbe;

@@ -14,7 +14,7 @@ void Runner::FreeTheBarsOf(const Action& done)
     mBarred.erase(std::remove_if(mBarred.begin(), mBarred.end(), [&done](const Bar& bar) { return bar.mAction == done.Text(); }), mBarred.end());
 }
 
-// A place he was to stay in while he goes into another, and no way does it: the plan no longer counts him as in it after (View::PlacesApartFrom)
+// A place he was to stay in while he goes into another, and no way does it: the plan no longer counts him as in it after (WorldView::PlacesApartFrom)
 void Runner::NoteApart(const Action& action, const Facts& wishes)
 {
     Place into;
@@ -30,7 +30,7 @@ void Runner::NoteApart(const Action& action, const Facts& wishes)
 }
 
 // What the Runner has learned goes into the view each turn: the cells that were no use, the places nearer to a thing
-void Runner::GiveWhatIsLearned(const View& view) const
+void Runner::GiveWhatIsLearned(const WorldView& view) const
 {
     std::vector<std::pair<Place, Cell>> bars(mBarred.size());
     std::transform(mBarred.begin(), mBarred.end(), bars.begin(), [](const Bar& bar) { return std::make_pair(bar.mPlace, bar.mCell); });
@@ -43,7 +43,7 @@ void Runner::GiveWhatIsLearned(const View& view) const
 static const s32 kFramesOff = 16; // search: he is a few frames later there than the look-ahead was
 
 // The line passed: its Changes are true in the game, then the next step of the plan begins; false (and the turn's result) when they are not
-bool Runner::VerifyPassedLine(const View& view, Turn& turn)
+bool Runner::VerifyPassedLine(const WorldView& view, Turn& turn)
 {
     mVerify = false;
     const Action& done = *mOffers.All()[static_cast<std::size_t>(mPlan.mSteps[mAt])];
@@ -52,7 +52,7 @@ bool Runner::VerifyPassedLine(const View& view, Turn& turn)
     {
         mProven.clear();
     }
-    else if (!view.AreTrue(Observable(done.Changes())))
+    else if (!view.AreTrue(Observable(done.ExpectedResult())))
     {
         turn = VerifyFailed(view, done);
         return false;
@@ -119,20 +119,20 @@ std::vector<Never::Stopper> Runner::StoppersThere() const
 // A never is said FROM WHERE HE STANDS: the action needs a place, he stands in one of its cells, the game said no from there and other cells of the place
 // are left: that cell is barred (out of the place for the search until the action is done) and the plan goes to another cell first. When the cells are
 // used up the never holds for the place.
-bool Runner::BarThisCell(const Action& action, const View& view)
+bool Runner::BarThisCell(const Action& action, const WorldView& view)
 {
     return BarCell(action, view, view.CellOf(action.WhoDoes()));
 }
 
 // A cell of the action's place that the game said no from: out of the place until the action is done, the plan goes to another cell
-bool Runner::BarCell(const Action& action, const View& view, Cell here)
+bool Runner::BarCell(const Action& action, const WorldView& view, Cell here)
 {
     // (three cells that failed alike are enough: then it is the action's never, not thirty more cells)
     if (std::count_if(mBarred.begin(), mBarred.end(), [&action](const Bar& bar) { return bar.mAction == action.Text(); }) >= kBarsBeforeTheNever)
     {
         return false;
     }
-    for (const Fact& need : action.Needs())
+    for (const Fact& need : action.Preconditions())
     {
         Who who;
         Place place;
@@ -155,11 +155,11 @@ bool Runner::BarCell(const Action& action, const View& view, Cell here)
 
 // An action that tried the floor he is on (or the one of the cell given) about where he is: the place's cells there are barred, as long as there are others. Not further off
 // than it took him, nor on another screen: from there nothing was tried yet, and a throw from there is another one
-bool Runner::BarThisFloor(const Action& action, const View& view, Cell from, bool wholeLevel)
+bool Runner::BarThisFloor(const Action& action, const WorldView& view, Cell from, bool wholeLevel)
 {
     const Cell here = from >= 0 ? from : view.CellOf(action.WhoDoes());
     const std::vector<Bot::NavNode>& nodes = view.Map().Nodes();
-    for (const Fact& need : action.Needs())
+    for (const Fact& need : action.Preconditions())
     {
         Who who;
         Place place;
@@ -238,8 +238,8 @@ std::string Runner::PlansText() const
     return out;
 }
 
-// The View is whole when its build set no fact twice with another value (a fact read two ways): else the Runner is stuck with a FAULT naming the keys
-bool Runner::ViewIsWhole(const View& view)
+// The WorldView is whole when its build set no fact twice with another value (a fact read two ways): else the Runner is stuck with a FAULT naming the keys
+bool Runner::ViewIsWhole(const WorldView& view)
 {
     if (!mFault && mMindsMudokons && view.KilledCount() > mKilledAtBegin)
     {
@@ -250,14 +250,14 @@ bool Runner::ViewIsWhole(const View& view)
     if (!mFault && !view.Conflict().empty())
     {
         mFault = true;
-        mWhy = "FAULT: the View set a fact twice with another value (a fact read two ways):" + view.Conflict();
+        mWhy = "FAULT: the WorldView set a fact twice with another value (a fact read two ways):" + view.Conflict();
         mAsk.Log("[core] " + mWhy);
     }
     return !mFault;
 }
 
-// What the line was to change and the View does not have, with the game's own reading of it (the two must be one)
-std::string Runner::WhatIsNotDone(const View& view, const Facts& changes)
+// What the line was to change and the WorldView does not have, with the game's own reading of it (the two must be one)
+std::string Runner::WhatIsNotDone(const WorldView& view, const Facts& changes)
 {
     std::string out;
     for (const Fact& change : changes)
@@ -268,9 +268,9 @@ std::string Runner::WhatIsNotDone(const View& view, const Facts& changes)
 }
 
 // A line passed and left a Changes fact false in the game: the world is what it is, so the search is made again from here, once; the same step twice is stuck
-Turn Runner::VerifyFailed(const View& view, const Action& done)
+Turn Runner::VerifyFailed(const WorldView& view, const Action& done)
 {
-    mWhy = "the line of " + done.Text() + " passed and did not do what it says:" + WhatIsNotDone(view, Observable(done.Changes()));
+    mWhy = "the line of " + done.Text() + " passed and did not do what it says:" + WhatIsNotDone(view, Observable(done.ExpectedResult()));
     mAsk.Log("[core] " + mWhy);
     if (std::find(mNotDone.begin(), mNotDone.end(), done.Text()) != mNotDone.end())
     {
