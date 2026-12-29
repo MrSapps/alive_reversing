@@ -174,7 +174,7 @@ private:
     Bot::Starts CloseStarts() const;
     bool StandsTillItEnds(const Action& action, const Bot::Answer& answer);
     void NoteOfNoUse(const Action& done, const WorldView& view); void LiftNoUse(); // (RunnerNoUse.cpp)
-    bool OnlyForWhatItMoves(const Facts& seen) const; const Action* WhatItIsDoneFor(const Action& action) const; void DoesNotHelp(const Action& action, const Bot::Answer& then, const WorldView& view); // (these: RunnerProof.cpp)
+    bool OnlyForWhatItMoves(const Facts& seen) const; const Action* WhatItIsDoneFor(const Action& action) const; void DoesNotHelp(const Action& action, const Bot::Answer& then, const WorldView& view); Facts WhatElseTheKillNeeds(const Action& refused, const Never& never) const; // (these: RunnerProof.cpp)
     std::map<std::string, std::vector<Never::Stopper>> mNoUse; std::map<std::string, s32> mDoneForNothing; // what was of no use, and whom it was to change; how often it was done for something that was as before after it
     std::string PlansText() const;
     std::vector<Bot::LineStep> AskLineOf(const WorldView& view, const Action& action, std::size_t variant, const Lines* made = nullptr);

@@ -189,6 +189,7 @@ void Runner::SayNever(const Action& action, const Bot::Answer& answer, bool earl
     never.mFailedBothWays = FailedTheOtherWay(never, true);
     never.mAtStage = mStage;
     never.mSaidIn = mAtCell;
+    never.mOpensTheKill = WhatElseTheKillNeeds(action, never);
     never.mHits = early ? mHits : never.mHits;
     std::for_each(never.mStoppers.begin(), never.mStoppers.end(), [this](Never::Stopper& stopper) { stopper.mSaid = mAsk.Frame(); });
     // (a wait for a fact, and no creature in it: the never hangs on that fact, not on a stopper nobody named)

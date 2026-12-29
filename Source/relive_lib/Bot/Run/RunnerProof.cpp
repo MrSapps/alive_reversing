@@ -54,4 +54,28 @@ void Runner::DoesNotHelp(const Action& action, const Bot::Answer& then, const Wo
     SayNever(action, then, true);
 }
 
+// A creature stops the action, and what kills that creature needs the very switch the action turns: the search goes round in a circle (Mudanchee's vault, path 4: the lever of the
+// gate between a Scrab and the Fleeches that sleep at that lever). The other switches the kill waits for come first then, the Scrab's own pen: with those on it is asked again
+Facts Runner::WhatElseTheKillNeeds(const Action& refused, const Never& never) const
+{
+    Facts others;
+    const Facts makes = refused.ExpectedResult();
+    const auto isSwitch = [](const Fact& fact) { return KindOf(fact) == FactKind::eSwitch; };
+    for (const auto& kill : mOffers.All())
+    {
+        const Facts needs = kill->Preconditions();
+        const Facts ends = kill->ExpectedResult();
+        const bool waitsForIt = std::any_of(needs.begin(), needs.end(), [&](const Fact& need) { return isSwitch(need) && std::find(makes.begin(), makes.end(), need) != makes.end(); });
+        const bool kills = std::any_of(ends.begin(), ends.end(), [](const Fact& fact) { return KindOf(fact) == FactKind::eDead && fact.mValue != 0; });
+        const bool ofAStopper = std::any_of(never.mStoppers.begin(), never.mStoppers.end(), [&ends](const Never::Stopper& s) { return IsACreature(s.mType) && std::find(ends.begin(), ends.end(), Changed(NumberOfGuid(s.mTlv))) != ends.end(); });
+        if (waitsForIt && kills && ofAStopper)
+        {
+            std::copy_if(needs.begin(), needs.end(), std::back_inserter(others), [&](const Fact& need) {
+                return isSwitch(need) && std::find(makes.begin(), makes.end(), need) == makes.end() && mAsk.SwitchValue(static_cast<s32>(IdOf(need))) != need.mValue;
+            });
+        }
+    }
+    return others;
+}
+
 } // namespace BotCore

@@ -1978,6 +1978,63 @@ TEST(BotCoreRunner, WhatIsDoneToHaveACreatureElsewhereIsPlayedWithWhatItIsDoneFo
     EXPECT_EQ(PlayedWithAScrabInTheWay(true, true, true, said), "32 done") << said;
 }
 
+// Mudanchee's fourth vault: a lever opens the gate between a Scrab and the Fleeches that sleep at that lever. They stop the pull, and the Scrab's kill of them waits for it: the lever of the
+// Scrab's own pen comes first, then the pull is asked again. Without a kill that waits for both, the pen's lever is no help and is left alone
+TEST(BotCoreRunner, TheOtherGateOfAKillIsOpenedBeforeTheLeverThatThoseItKillsSleepAt)
+{
+    for (const bool kills : {true, false})
+    {
+        Bot::NavGraph map;
+        TablePort port;
+        BotCore::PossibleActions offers;
+        const Guid fleech = Guid::NewGuid();
+        const BotCore::Fact pen = BotCore::SwitchIs(167, 1);
+        const BotCore::Fact gate = BotCore::SwitchIs(172, 1);
+        BotCore::Runner runner(port, offers, [&](const BotCore::WorldView&, BotCore::PossibleActions& o) {
+            o.Add<FakeAction>("Gate", BotCore::Facts{}, BotCore::Facts{gate}, 4u);
+            o.Add<FakeAction>("Pen", BotCore::Facts{}, BotCore::Facts{pen}, 3u);
+            kills ? o.Add<FakeAction>("Kill", BotCore::Facts{pen, gate}, BotCore::Facts{BotCore::Dead(8), BotCore::Changed(BotCore::NumberOfGuid(fleech))}, 5u) : void();
+        });
+        BotCore::WorldView view(map);
+        view.PretendAt(BotCore::Who::Abe(), 5);
+        view.SetTrue(BotCore::SwitchIs(167, 0));
+        view.SetTrue(BotCore::SwitchIs(172, 0));
+        std::string played;
+        port.mRespond = [&](const Bot::Ask& ask, Bot::Answer& answer) {
+            const bool isGate = ask.mLine.size() == 4;
+            const bool passes = !isGate || view.IsTrue(pen);
+            answer = Bot::Answer();
+            answer.mVerdict = passes ? Bot::Verdict::ePass : Bot::Verdict::eNoWay;
+            answer.mStart = ask.mStarts.mFirst;
+            Bot::Answer::Stop stop;
+            stop.mKind = Bot::StopKind::eAbeDead;
+            stop.mBy = ReliveTypes::eFleech;
+            stop.mById = stop.mByTlv = fleech;
+            stop.mPrim = 1;
+            for (s32 start = ask.mStarts.mFirst; !passes && start <= ask.mStarts.mLast; start += ask.mStarts.mCoarse)
+            {
+                stop.mStart = start;
+                stop.mFrame = start + 30;
+                answer.mStops.push_back(stop);
+                answer.mTried.push_back({start, false});
+            }
+            if (passes)
+            {
+                played += isGate ? "gate " : "pen ";
+                view.SetTrue(isGate ? gate : pen);
+            }
+        };
+        runner.Begin(view, {gate});
+        BotCore::Turn turn = BotCore::Turn::eAsking;
+        for (int i = 0; i < 300 && turn != BotCore::Turn::eStuck && turn != BotCore::Turn::eDone; i++)
+        {
+            turn = runner.Step(view);
+        }
+        EXPECT_EQ(played, kills ? "pen gate " : "") << port.Said();
+        EXPECT_EQ(turn, kills ? BotCore::Turn::eDone : BotCore::Turn::eStuck) << port.Said();
+    }
+}
+
 // Nothing else is left to do: it is done all the same, as before, and not without end
 TEST(BotCoreRunner, WhatDoesNotHelpIsDoneWhenNothingElseIsLeft)
 {

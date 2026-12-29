@@ -18,7 +18,8 @@ bool Runner::HasChanged(const Never::Stopper& stopper, const WorldView& view) co
 
 bool Runner::NeverIsOver(const Never& never, const WorldView& view) const
 {
-    return (never.mWaited.mKey != 0 && view.IsTrue(never.mWaited)) || std::any_of(never.mStoppers.begin(), never.mStoppers.end(), [&](const Never::Stopper& stopper) { return stopper.mScreen >= 0 ? OwedIsDone(never, stopper, view) : HasChanged(stopper, view); });
+    const bool opened = std::any_of(never.mOpensTheKill.begin(), never.mOpensTheKill.end(), [&view](const Fact& fact) { return view.IsTrue(fact); });
+    return opened || (never.mWaited.mKey != 0 && view.IsTrue(never.mWaited)) || std::any_of(never.mStoppers.begin(), never.mStoppers.end(), [&](const Never::Stopper& stopper) { return stopper.mScreen >= 0 ? OwedIsDone(never, stopper, view) : HasChanged(stopper, view); });
 }
 
 // A step of the plan from this one on takes the last he has: he has set out for that because nothing else got there. What he could do instead from where he has come to
