@@ -19,7 +19,9 @@ bool Runner::HasChanged(const Never::Stopper& stopper, const WorldView& view) co
 bool Runner::NeverIsOver(const Never& never, const WorldView& view) const
 {
     const bool opened = std::any_of(never.mOpensTheKill.begin(), never.mOpensTheKill.end(), [&view](const Fact& fact) { return view.IsTrue(fact); });
-    return opened || (never.mWaited.mKey != 0 && view.IsTrue(never.mWaited)) || std::any_of(never.mStoppers.begin(), never.mStoppers.end(), [&](const Never::Stopper& stopper) { return stopper.mScreen >= 0 ? OwedIsDone(never, stopper, view) : HasChanged(stopper, view); });
+    // (those it is refused for go about all the time. While he is on his way to the other gate of their kill that is no reason to come back: only their end is)
+    const auto changed = [&](const Never::Stopper& stopper) { return HasChanged(stopper, view) && (never.mOpensTheKill.empty() || IsGone(stopper)); };
+    return opened || (never.mWaited.mKey != 0 && view.IsTrue(never.mWaited)) || std::any_of(never.mStoppers.begin(), never.mStoppers.end(), [&](const Never::Stopper& stopper) { return stopper.mScreen >= 0 ? OwedIsDone(never, stopper, view) : changed(stopper); });
 }
 
 // A step of the plan from this one on takes the last he has: he has set out for that because nothing else got there. What he could do instead from where he has come to
@@ -47,7 +49,7 @@ void Runner::Replan(const WorldView& view)
                 stopper.mObject = now;
                 stopper.mKey = KeyOf(stopper);
             }
-            if (stopper.mScreen < 0 && KeyOf(stopper) != stopper.mKey)
+            if (stopper.mScreen < 0 && never.mOpensTheKill.empty() && KeyOf(stopper) != stopper.mKey)
             {
                 mAsk.Log("[core] the never of " + never.mAction + " is over: " + stopper.mTlv.ToString() + " has changed");
                 NoteChangedOnce(never, stopper);
@@ -104,6 +106,11 @@ bool Runner::LiftEarlyNevers()
             mResume[never.mAction] = {never.mAtStage, never.mHits, never.mSaidIn};
             mNothingToChange.insert(never.mAction);
             mAsk.Log("[core] the early never of " + never.mAction + " leaves no plan: let go, it goes on at width " + std::to_string(never.mAtStage));
+            lifted = true;
+        }
+        else if (!never.mOpensTheKill.empty() && std::any_of(never.mStoppers.begin(), never.mStoppers.end(), [this](const Never::Stopper& stopper) { return KeyOf(stopper) != stopper.mKey; }))
+        {
+            mAsk.Log("[core] the never of " + never.mAction + " leaves no plan, and those it is said for have changed: let go"); // (the other gate of their kill is out of reach)
             lifted = true;
         }
         else

@@ -1994,7 +1994,8 @@ TEST(BotCoreRunner, TheOtherGateOfAKillIsOpenedBeforeTheLeverThatThoseItKillsSle
         const BotCore::Fact gate = BotCore::SwitchIs(172, 1);
         BotCore::Runner runner(port, offers, [&](const BotCore::WorldView&, BotCore::PossibleActions& o) {
             o.Add<FakeAction>("Gate", BotCore::Facts{}, BotCore::Facts{gate}, 4u);
-            o.Add<FakeAction>("Pen", BotCore::Facts{}, BotCore::Facts{pen}, 3u);
+            o.Add<FakeAction>("Way", BotCore::Facts{}, BotCore::Facts{BotCore::Rescued(1)}, 6u);
+            o.Add<FakeAction>("Pen", BotCore::Facts{BotCore::Rescued(1)}, BotCore::Facts{pen}, 3u);
             kills ? o.Add<FakeAction>("Kill", BotCore::Facts{pen, gate}, BotCore::Facts{BotCore::Dead(8), BotCore::Changed(BotCore::NumberOfGuid(fleech))}, 5u) : void();
         });
         BotCore::WorldView view(map);
@@ -2002,6 +2003,8 @@ TEST(BotCoreRunner, TheOtherGateOfAKillIsOpenedBeforeTheLeverThatThoseItKillsSle
         view.SetTrue(BotCore::SwitchIs(167, 0));
         view.SetTrue(BotCore::SwitchIs(172, 0));
         std::string played;
+        u64 state = 1000;
+        port.mKeyOf = [&](const Guid&) { return kills && !played.empty() ? ++state : state; }; // (on his way to the pen the Fleeches go about: he does not turn back for that)
         port.mRespond = [&](const Bot::Ask& ask, Bot::Answer& answer) {
             const bool isGate = ask.mLine.size() == 4;
             const bool passes = !isGate || view.IsTrue(pen);
@@ -2020,10 +2023,12 @@ TEST(BotCoreRunner, TheOtherGateOfAKillIsOpenedBeforeTheLeverThatThoseItKillsSle
                 answer.mStops.push_back(stop);
                 answer.mTried.push_back({start, false});
             }
+            played += passes ? "" : played.empty() ? "" : "back ";
             if (passes)
             {
-                played += isGate ? "gate " : "pen ";
-                view.SetTrue(isGate ? gate : pen);
+                const bool isWay = ask.mLine.size() == 6;
+                played += isGate ? "gate " : isWay ? "way " : "pen ";
+                view.SetTrue(isGate ? gate : isWay ? BotCore::Rescued(1) : pen);
             }
         };
         runner.Begin(view, {gate});
@@ -2032,7 +2037,7 @@ TEST(BotCoreRunner, TheOtherGateOfAKillIsOpenedBeforeTheLeverThatThoseItKillsSle
         {
             turn = runner.Step(view);
         }
-        EXPECT_EQ(played, kills ? "pen gate " : "") << port.Said();
+        EXPECT_EQ(played, kills ? "way pen gate " : "") << port.Said();
         EXPECT_EQ(turn, kills ? BotCore::Turn::eDone : BotCore::Turn::eStuck) << port.Said();
     }
 }
