@@ -22,7 +22,7 @@ void BesideIt::Start(const Bot::AbeState& abe)
             mFaceLeft = pIts->mX < node.mX;
         }
     }
-    mGoes ? mPilot.Start(Bot::Prim::MoveTo(nearest, Bot::Gait::eWalk), abe) : void();
+    mGoes ? mPilot.Start(Bot::Prim::MoveTo(nearest, mGait), abe) : void();
 }
 
 Bot::PilotStatus BesideIt::Step(const Bot::AbeState& abe, u32& bits)

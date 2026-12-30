@@ -2,6 +2,7 @@
 #include "Throw.hpp"
 #include "../../Moves/BesideIt.hpp"
 #include "../../World/ThrowFacts.hpp"
+#include <algorithm>
 
 namespace BotCore {
 
@@ -56,10 +57,16 @@ Lines TakeThrowable::InputToPerform(const WorldView& view) const
     if (!mGiver.mLies)
     {
         // (from beside where it came to rest, whichever cell that is: the last of the ways, for what lies where he can not crouch down on it)
-        Step beside;
-        beside.mKind = Step::Kind::eDriven;
-        beside.mDrive = std::make_shared<BesideIt>(view.Map(), WhereItLies);
-        lines.push_back({Step::Until(Thrown(Throwing::eGiven, false), kGone), Step::Press(mGiver.mSack ? Bot::Btn::eUp : Bot::Btn::eAction), Step::Until(Thrown(Throwing::eLies)), beside, Step::Press(Bot::Btn::eDown), Step::Press(Bot::Btn::eAction), Step::Until(Thrown(Throwing::eCarries), 1), Step::Press(Bot::Btn::eUp), Step::MoveTo(here, Bot::Gait::eRun)});
+        // (with a Slig on the screen it is sneaked to and brought away the same: that is asked first. Barracks, path 1: "sneak to beside the grenade and crouch to pick it up")
+        const bool heard = std::any_of(view.Sligs().begin(), view.Sligs().end(), [&](const Sligger& slig) { return slig.mAlive && slig.mAwake && slig.mCamera == view.ScreenOfCell(here); });
+        for (const Bot::Gait gait : heard ? std::vector<Bot::Gait>{Bot::Gait::eRun, Bot::Gait::eSneak} : std::vector<Bot::Gait>{Bot::Gait::eRun})
+        {
+            const bool quiet = gait == Bot::Gait::eSneak;
+            Step beside;
+            beside.mKind = Step::Kind::eDriven;
+            beside.mDrive = std::make_shared<BesideIt>(view.Map(), WhereItLies, quiet ? gait : Bot::Gait::eWalk);
+            lines.insert(quiet ? lines.begin() : lines.end(), {Step::Until(Thrown(Throwing::eGiven, false), kGone), Step::Press(mGiver.mSack ? Bot::Btn::eUp : Bot::Btn::eAction), Step::Until(Thrown(Throwing::eLies)), beside, Step::Press(Bot::Btn::eDown), Step::Press(Bot::Btn::eAction), Step::Until(Thrown(Throwing::eCarries), 1), Step::Press(Bot::Btn::eUp), Step::MoveTo(here, gait)});
+        }
     }
     // (the game: he who crouches down takes what lies where he is, he who is crouched what lies one cell ahead of him. Where he can not stand,
     // under a low ceiling, it is taken so, from the cell beside it)
