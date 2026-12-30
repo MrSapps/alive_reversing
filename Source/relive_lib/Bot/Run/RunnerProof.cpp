@@ -24,14 +24,15 @@ bool Runner::ComesInTime(const Action& action, const Action& next) const
 // creature, or nothing else is left to do and it is done unproven)
 const Action* Runner::WhatItIsDoneFor(const Action& action) const
 {
-    if (mAsk.OnlyLooks() || mAt + 1 >= mPlan.mSteps.size() || mNothingToChange.count(action.Text()) != 0 || mUnproven == action.Text())
+    if (mAsk.OnlyLooks() || mAt + 1 >= mPlan.mSteps.size() || mUnproven == action.Text())
     {
         return nullptr;
     }
     const Action& next = *mOffers.All()[static_cast<std::size_t>(mPlan.mSteps[mAt + 1])];
-    if (ComesInTime(action, next) && !Observable(next.ExpectedResult()).empty())
+    const bool inTime = ComesInTime(action, next) && !Observable(next.ExpectedResult()).empty();
+    if (inTime || mNothingToChange.count(action.Text()) != 0)
     {
-        return &next;
+        return inTime ? &next : nullptr;
     }
     const Facts changes = action.ExpectedResult();
     const auto movesIt = [&changes](const Never::Stopper& stopper) {

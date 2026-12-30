@@ -44,7 +44,8 @@ public:
             return Bot::PilotStatus::eFailed;
         }
         const s32 away = mX - body.mX;
-        const bool there = std::abs(away) * 2 <= Bot::NavGraph::GridStep(body.mHalfScale);
+        // (it stands only on the grid: the nearest place to one between two of them is half a step off, rounded up)
+        const bool there = std::abs(away) <= (Bot::NavGraph::GridStep(body.mHalfScale) + 1) / 2;
         if (there && Stands(body))
         {
             return Bot::PilotStatus::eDone;

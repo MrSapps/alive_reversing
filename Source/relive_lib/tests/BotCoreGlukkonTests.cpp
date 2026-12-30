@@ -592,6 +592,9 @@ TEST(BotCoreGlukkonPilot, ItWalksUntilHalfACellIsLeft)
     EXPECT_EQ(walk->Step(Body(498, Move::eWalk), bits), PilotStatus::eRunning); // (it plays its stride out)
     EXPECT_EQ(bits, 0u);
     EXPECT_EQ(walk->Step(Body(501, Move::eIdle), bits), PilotStatus::eDone);
+    // (500 lies between two places of the grid: the nearer is 13 off, and walking on it would only come to stand as far beyond)
+    EXPECT_EQ(walk->Step(Body(487, Move::eIdle), bits), PilotStatus::eDone);
+    EXPECT_EQ(walk->Step(Body(486, Move::eIdle), bits), PilotStatus::eRunning);
     walk->Start(Body(400, Move::eIdle));
     EXPECT_EQ(walk->Step(Body(420, Move::eAir), bits), PilotStatus::eFailed);
 }

@@ -777,6 +777,37 @@ TEST(BotCoreThrow, WhatAMachineGaveIsTakenFromBesideWhereItCameToRest)
     EXPECT_EQ(keysToward(its, its - step, false, false).first, Bot::PilotStatus::eFailed); // nothing lies there
 }
 
+// The machine stands in the light, a shadow is near and a Slig is on the screen: its button, back into the shadow, a wait, and out again for what it gave. No such way with nobody there to
+// see him, nor where there is no shadow
+TEST(BotCoreThrow, BetweenTheButtonAndWhatItGaveHeWaitsInTheShadow)
+{
+    for (const bool dark : {false, true})
+    {
+        Bot::NavInput in = Floor();
+        Bot::NavFeature zone;
+        zone.mKind = Bot::FeatureKind::eInvisibleZone;
+        zone.mX1 = 480;
+        zone.mX2 = 600;
+        zone.mY1 = 0;
+        zone.mY2 = 110;
+        in.mFeatures.insert(in.mFeatures.end(), dark ? 1 : 0, zone);
+        Bot::NavGraph map;
+        map.Build(in);
+        for (const bool watched : {false, true})
+        {
+            BotCore::WorldView view(map);
+            view.SetTrue(BotCore::At(BotCore::Who::Abe(), map.NodeAt(440, 100, false)));
+            BotCore::Sligger slig;
+            slig.mId = 3;
+            slig.mCamera = view.ScreenOfCell(map.NodeAt(300, 100, false));
+            watched ? view.Add(slig) : void();
+            const BotCore::Lines lines = BotCore::TakeThrowable(BotCore::Giver{2004, {}, false}).InputToPerform(view);
+            const auto waits = std::count_if(lines.begin(), lines.end(), [&map](const BotCore::Line& line) { return line.size() == 11 && map.Nodes()[static_cast<std::size_t>(line[2].mCell)].mHiddenStill && line.back().mCell == line[2].mCell; });
+            EXPECT_EQ(waits > 1, dark && watched) << dark << watched;
+        }
+    }
+}
+
 // A sack that hangs where he only flies through it: from the cell the map's drop begins in the line is that drop, and what fell is taken on the floor below
 TEST(BotCoreThrow, ASackOverAPitIsFlownThrough)
 {
