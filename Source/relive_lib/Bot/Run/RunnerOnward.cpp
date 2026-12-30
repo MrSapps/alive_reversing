@@ -91,7 +91,7 @@ std::shared_ptr<Bot::Ask> Runner::NextOfThePlan(const WorldView& view, const Act
         // (a switch is for good, and so is a body that letting go loses: any way on from it is the next link of the chain, asked before he sets out for it)
         then.mThenAtGoal = true;
         // (it is a matter of the moment: what was seen to pass is played to the end of it, two frames later it may not)
-        mPlaysAll = mMoments > 0 || mLandsRunning;
+        mPlaysAll = mMoments > 0 || mLandsRunning || OpensForAMoment(next, view);
         const bool stays = next.EndCell(there, 0) == end; // (where the line left him: the pull is played on with it, at the moment the way on was seen from)
         then.mPlayOn = mPlaysAll || stays;
         then.mMakeThen = WayOnFromTheEnd(true, mPlaysAll, stays);

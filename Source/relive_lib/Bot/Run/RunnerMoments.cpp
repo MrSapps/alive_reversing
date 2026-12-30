@@ -131,6 +131,16 @@ bool Runner::IsForGood(const Action& action) const
     return TurnsASwitch(action) || TakesForGood(action);
 }
 
+// The lever of a trap door that shuts by itself: the way on that was seen through it is gone while he thinks about another
+bool Runner::OpensForAMoment(const Action& action, const WorldView& view)
+{
+    const Facts changes = action.ExpectedResult();
+    const std::vector<Bot::NavFeature>& features = view.Map().Input().mFeatures;
+    return std::any_of(features.begin(), features.end(), [&changes](const Bot::NavFeature& door) {
+        return door.mKind == Bot::FeatureKind::eTrapDoor && door.mB > 0 && door.mSwitch > 1 && std::any_of(changes.begin(), changes.end(), [&door](const Fact& change) { return change.mKey == SwitchIs(door.mSwitch, 1).mKey; });
+    });
+}
+
 // A body has no way on where he would take it, and holding it he throws nothing: what hunts and he can still throw at is dealt with before. Not only who ended it there: a
 // living Slog somewhere else holds a kennel back that it is to empty (Oddysee's Rupture Farms, path 8). An early never: over with each of them that is gone, and let go when
 // it leaves no plan. False: there is none, or it was let go once

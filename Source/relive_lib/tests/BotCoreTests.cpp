@@ -5749,6 +5749,59 @@ TEST(BotCoreRunner, AWayOnFromALeverHeGoesToIsAskedBeforeHeSetsOutAndWhenThereIs
     }
 }
 
+// The lever opens a trap door that shuts by itself: the way on that was seen through it is played on with the pull, for it is gone while he plans anew (FeeCo Depot, path 7: over a flying Slig).
+// One that stays open leaves him the time
+TEST(BotCoreRunner, TheWayThroughATrapDoorThatShutsByItselfIsPlayedOnWithThePull)
+{
+    for (const s32 openFor : {40, 0})
+    {
+        Bot::NavInput in;
+        in.mLines.push_back(Line(250, 260, 610, 260, 0));
+        Bot::NavFeature door = Feature(Bot::FeatureKind::eTrapDoor, 500, 250, 550, 264);
+        door.mSwitch = 5;
+        door.mB = openFor;
+        in.mFeatures.push_back(door);
+        Bot::NavGraph map;
+        map.Build(in);
+        const BotCore::Fact switched = BotCore::SwitchIs(5, 1);
+        const BotCore::Place place{BotCore::PlaceKind::eHello, 3001};
+        LookingPort port(map);
+        BotCore::PossibleActions offers;
+        BotCore::Runner runner(port, offers, [&](const BotCore::WorldView&, BotCore::PossibleActions& o) {
+            o.Add<FakeGo>(place);
+            o.Add<FakeAction>("Pull", BotCore::Facts{BotCore::In(BotCore::Who::Abe(), place)}, BotCore::Facts{switched}, 4u);
+        });
+        runner.SetAfterwards([](const BotCore::WorldView&) {
+            return std::vector<BotCore::Runner::Wanted>{{BotCore::Rescued(7), [](const BotCore::WorldView&, BotCore::PossibleActions& o) { o.Add<FakeAction>("On", BotCore::Facts{}, BotCore::Facts{BotCore::Rescued(7)}, 2u); }}};
+        });
+        bool asked = false;
+        port.mRespond = [&asked, openFor](const Bot::Ask& ask, Bot::Answer& answer) {
+            answer = Bot::Answer();
+            answer.mVerdict = Bot::Verdict::eNoWay;
+            if (ask.mThen && !asked)
+            {
+                asked = true;
+                ASSERT_TRUE(ask.mThen->mMakeThen);
+                const std::shared_ptr<Bot::Ask> on = ask.mThen->mMakeThen(nullptr);
+                ASSERT_TRUE(on);
+                EXPECT_EQ(on->mPlayOn, openFor > 0);
+            }
+        };
+        BotCore::WorldView view(map);
+        BotCore::Mudokon mud;
+        mud.mId = 3001;
+        mud.mTalkCells = {10};
+        view.Add(mud);
+        view.Refresh();
+        runner.Begin(view, {switched});
+        for (int i = 0; i < 20 && !asked; i++)
+        {
+            runner.Step(view);
+        }
+        EXPECT_TRUE(asked);
+    }
+}
+
 class StandThere final : public FakeAction
 {
 public:

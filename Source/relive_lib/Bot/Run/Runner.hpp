@@ -128,7 +128,7 @@ private:
     std::function<std::shared_ptr<Bot::Ask>(const Bot::Answer*)> OnFromTheStop(const Action* wanted, s32 cellsLeft);
     void StopLedNowhere(const Action& stop, const WorldView& view, const Bot::Answer& then);
     std::shared_ptr<Bot::Ask> NextOfThePlan(const WorldView& view, const Action& action); std::function<std::shared_ptr<Bot::Ask>(const Bot::Answer*)> WhetherItHelps(const Action& action, const Action& next);
-    static bool TurnsASwitch(const Action& action); bool TakesForGood(const Action& action) const; bool IsForGood(const Action& action) const; void OnlyWhileHeld(std::vector<Wanted>& wanted) const;
+    static bool TurnsASwitch(const Action& action); bool TakesForGood(const Action& action) const; bool IsForGood(const Action& action) const; static bool OpensForAMoment(const Action& action, const WorldView& view); void OnlyWhileHeld(std::vector<Wanted>& wanted) const;
     static bool Leaves(const Action& action);
     void ChainFailed(const Bot::Answer& then, const WorldView& view, s32 start);
     void StrikeOutTheFirst(const Action& next, const Bot::Answer& then);
