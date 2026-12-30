@@ -1432,6 +1432,37 @@ TEST(BotCoreWay, AWellThatThrowsHimToALedgesEdgeIsAHungWayByTheGamesRule)
     }
 }
 
+// The ledge a well throws him to is a stop to hang at (the War Room: the Slig there hears the well and looks at the ledge for ninety turns). Not while the well's switch sends him elsewhere
+TEST_F(BotCoreWays, HeHangsWhereAWellThrowsHimToALedge)
+{
+    for (const s32 on : {0, 1})
+    {
+        NavInput in = WithAWellThatThrowsToTheLedge(true);
+        for (NavFeature& f : in.mFeatures)
+        {
+            if (f.mKind == FeatureKind::eWellLocal)
+            {
+                f.mSwitch = 35;
+                f.mOnC = 562; // (on: along the lower floor)
+                f.mOnD = 256;
+            }
+        }
+        NavGraph map;
+        map.Build(in);
+        const auto thrown = std::find_if(map.Edges().begin(), map.Edges().end(), [](const NavEdge& e) { return e.mKind == EdgeKind::eWell && e.mHung; });
+        ASSERT_NE(thrown, map.Edges().end());
+        EXPECT_TRUE(BotCore::Hang::HasALedge(map, thrown->mTo));
+        BotCore::WorldView view(map);
+        view.SetTrue(BotCore::At(BotCore::Who::Abe(), map.NodeAt(425, 260, false)));
+        view.SetTrue(BotCore::SwitchIs(35, on));
+        const std::vector<s32> way = BotCore::Hang::WayTo(view, map.NodeAt(425, 260, false), thrown->mTo, false);
+        EXPECT_EQ(way.empty(), on == 1);
+        const std::vector<LineStep> steps = BotCore::Hang::Steps(*thrown, [](const BotCore::Fact&) { return []() { return false; }; });
+        ASSERT_EQ(steps.size(), 2u); // (into the well, and until his hands are on the ledge: up is let go of)
+        EXPECT_EQ(steps[1].mHold ? 1 : 0, 0);
+    }
+}
+
 // A well that shoots him up past the top of its screen: the game puts him low on the screen above only where the path has one (it changes the screen then,
 // and sets his height for it). With none he flies on as he is and comes down on the ledge under him; with one he comes down on the floor of the screen above
 TEST(BotCoreWay, AWellsThrowIsPutOnTheScreenAboveOnlyWhereThePathHasOne)

@@ -11,7 +11,7 @@ namespace BotCore {
 class Hang final
 {
 public:
-    // A jump that ends with his hands on the far ledge
+    // A jump that ends with his hands on the far ledge, or a well that throws him to one (it is heard: who looks there by then has looked away again before he pulls himself up)
     static bool EndsOnALedge(const Bot::NavGraph& map, s32 edge);
     static bool HasALedge(const Bot::NavGraph& map, Cell cell); // some jump into the cell is one
     // The edge as far as the ledge: he hangs there and presses nothing
