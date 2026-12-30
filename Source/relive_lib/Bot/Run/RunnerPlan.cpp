@@ -242,7 +242,7 @@ void Runner::BeginStep()
     mAlikeLater = false;
     mAlikeHits.clear();
     mHits.clear();
-    mNoWayOnAsked = false;
+    mNoWayOnAsked = mLineRefused = false;
     mEndsBeforeTheWait = mGoesOnWithoutAStay = mLandsRunning = false;
     mNearest.clear();
     mCloseUp = -1;

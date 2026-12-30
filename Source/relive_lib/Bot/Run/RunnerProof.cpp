@@ -64,6 +64,7 @@ void Runner::DoesNotHelp(const Action& action, const Bot::Answer& then, const Wo
         return;
     }
     mAsk.Log("[core] the line of " + action.Text() + " passed, but " + mDoneFor->Text() + ", which it is done for, fails from its end; nothing was played");
+    mLineRefused = true; // (it has a line, so whenever its never is said it is one that can be let go: SayNever)
     if (NextVariant(mVariant + 1, mLines.Of(action, view).size()))
     {
         return;

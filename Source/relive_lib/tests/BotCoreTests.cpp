@@ -1918,7 +1918,7 @@ static std::string PlayedWithAScrabInTheWay(bool helps, bool lever, bool round, 
     std::string played;
     const auto answerTo = [&](const Bot::Ask& ask, bool moved) {
         Bot::Answer a;
-        const bool refused = ask.mLine.size() >= 10 && !(moved && helps);
+        const bool refused = (ask.mLine.size() >= 10 && !(moved && helps)) || (ask.mLine.size() == 3 && ask.mStarts.mFirst > 0); // (the move has its line at the first width alone)
         a.mVerdict = refused ? Bot::Verdict::eNoWay : Bot::Verdict::ePass;
         a.mStart = ask.mStarts.mFirst;
         Bot::Answer::Stop stop;
