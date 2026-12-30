@@ -424,7 +424,8 @@ TEST_F(BotCoreFlight, AFlyingSligPullsTheLeverHeHasNoWayTo)
     EXPECT_TRUE(Has(pull->Keeps(view), BotCore::FlyerWhole()));
     const BotCore::Lines lines = pull->InputToPerform(view);
     ASSERT_FALSE(lines.empty());
-    EXPECT_TRUE(lines[0].front().mFact == BotCore::Flies(2001));
+    EXPECT_TRUE(lines[0][0].mFact == BotCore::Reached(2001)); // (the chant ends there)
+    EXPECT_TRUE(lines[0][1].mFact == BotCore::Flies(2001));
     const auto byItsPilot = [](const BotCore::Step& step) { return step.mKind == BotCore::Step::Kind::eByItsPilot; };
     EXPECT_EQ(std::count_if(lines[0].begin(), lines[0].end(), byItsPilot), 3); // (there, round, the key)
     EXPECT_TRUE(lines[0].back().mFact == BotCore::FliesNothing());
@@ -489,6 +490,11 @@ TEST_F(BotCoreFlight, WhatHeFliesIsReadAndTheChantIsOverWithIt)
     EXPECT_TRUE(BotCore::WorldView::Live(world, abe, map, BotCore::ChantOver()));
     world.mFlown.mFart = false;
     world.mFlown.mId = 2001;
+    EXPECT_TRUE(BotCore::WorldView::Live(world, abe, map, BotCore::Reached(2001)));
+    world.mFlown.mLive = false; // (it is being taken over, and takes no key yet)
+    EXPECT_TRUE(BotCore::WorldView::Live(world, abe, map, BotCore::Reached(2001)));
+    EXPECT_FALSE(BotCore::WorldView::Live(world, abe, map, BotCore::Flies(2001)));
+    world.mFlown.mLive = true;
     EXPECT_TRUE(BotCore::WorldView::Live(world, abe, map, BotCore::Flies(2001)));
     EXPECT_FALSE(BotCore::WorldView::Live(world, abe, map, BotCore::Flies(BotCore::kHisFart)));
     EXPECT_TRUE(BotCore::WorldView::Live(world, abe, map, BotCore::FlyerWhole()));

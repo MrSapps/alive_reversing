@@ -73,6 +73,7 @@ enum class His : u8
     eNoBees, // no swarm of bees is after him (any more)
     eKennelsSpent, // (of the path) every Slog kennel that is set going has let out all it has, and no Slog that is awake is about
     eFlies,      // what he flies takes a key: his fart, or a flying Slig he has taken over (whose: the value, Flies)
+    eReached,    // his chant has reached a flying Slig: it is being taken over, or is his (whose: the value, Reached)
     eFlyerWhole, // nothing has hit what he flies
     eRunAt, // somebody runs at him on his floor (WhoComes): from which side and how near is the value
 };
@@ -207,6 +208,7 @@ inline Fact Unseen() { return OfHim(His::eUnseen); }
 inline Fact HasBrew(bool yes = true) { return OfHim(His::eBrew, yes); }
 inline Fact Heals(bool yes = true) { return OfHim(His::eHeals, yes); }
 inline Fact Flies(u32 flierId) { return {OfHim(His::eFlies).mKey, static_cast<s32>(flierId) + 1}; } // he flies that flying Slig (kHisFart: his fart)
+inline Fact Reached(u32 flierId) { return {OfHim(His::eReached).mKey, static_cast<s32>(flierId) + 1}; } // (the chant key let go of only when it is his is one that begins its end: Brain_12_Possessed)
 static const u32 kHisFart = 0; // packing: no flying Slig of a path has that id
 inline Fact FliesNothing() { return OfHim(His::eFlies, false); } // it has blown up, or he has not begun
 inline Fact FlyerWhole() { return OfHim(His::eFlyerWhole); } // what he flies has not been shot, bombed or fried

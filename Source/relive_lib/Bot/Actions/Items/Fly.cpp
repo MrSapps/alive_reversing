@@ -9,6 +9,7 @@ namespace BotCore {
 
 static const s32 kFartOver = 32;  // search: about where a fart begins, over his feet
 static const s32 kTakes = 300;    // search: turns a take-over may take (a chant of some 70, and half as many until it takes a key)
+static const s32 kBegins = 80;     // search: turns until a flying Slig the chant has reached takes a key (35 of them, then it greets: the word it says before it can say another)
 static const s32 kEnds = 120;     // search: turns the chant key is held for its end
 static const s32 kThrows = 400;   // search: turns it throws at a thing: some ten grenades
 static const s32 kPulls = 200;    // search: turns for a lever: it goes up to it by itself
@@ -159,7 +160,7 @@ Line Fly::WhatItDoesThere(const Stand& stand) const
 // some time after that, and the camera back where he is: the chant is over then)
 Lines Fly::InputToPerform(const WorldView& view) const
 {
-    Line taken = IsFart() ? Line{Step::Press(Bot::Btn::eFartOrRoll), Step::HoldUntil(Bot::Btn::eChant, Flies(kHisFart), kTakes)} : Line{Step::HoldUntil(Bot::Btn::eChant, Flies(mFlier.mId), kTakes)};
+    Line taken = IsFart() ? Line{Step::Press(Bot::Btn::eFartOrRoll), Step::HoldUntil(Bot::Btn::eChant, Flies(kHisFart), kTakes)} : Line{Step::HoldUntil(Bot::Btn::eChant, Reached(mFlier.mId), kTakes), Step::Until(Flies(mFlier.mId), kBegins)};
     Line ends = {Step::HoldUntil(Bot::Btn::eChant, FliesNothing(), kEnds)};
     if (IsFart())
     {
