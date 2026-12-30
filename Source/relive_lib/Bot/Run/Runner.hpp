@@ -100,13 +100,13 @@ private:
     bool TheFirstWayLater(const Action& action, const WorldView& view, s32 from);
     std::vector<s32> DearEdges() const;
     static std::vector<Cell> WayOf(const Action& action, const WorldView& view);
+    static std::vector<Cell> WithTheFloorsBefore(const WorldView& view, const std::vector<Cell>& way, std::size_t hit, std::vector<Cell> cells);
     static std::size_t FarthestHit(const WorldView& view, const std::vector<Cell>& way, const std::vector<Bot::Answer::Stop>& hits);
     bool ComeNearer(const Action& action, const WorldView& view, const Bot::Answer& answer);
     bool NoStopIsOfUse(const Action& action, const std::vector<Cell>& way, std::size_t hit) const;
     bool StopOnTheWay(const Action& action, const WorldView& view, const Bot::Answer& answer);
     void NeedStop(const Action& action, const WorldView& view, const Bot::Answer& answer, const std::vector<Cell>& cells, const std::string& why);
-    bool DropStop(const Action& action, s32 stage);
-    static bool StopsAreOfThisCell(const Bot::Answer& answer, s32 upFirst = 0);
+    bool DropStop(const Action& action, s32 stage); static bool StopsAreOfThisCell(const Bot::Answer& answer, s32 upFirst = 0);
     void Replan(const WorldView& view); void NeverSleeps(const Never& never); void WakeNevers(std::vector<Never>& kept); bool FailedTheOtherWay(const Never& never, bool forGood) const;
     void Put(const WorldView& view, const Action& action);
     Bot::Ask MakeAsk(const WorldView& view, const Action& action, s32 stage, std::size_t variant, bool then);

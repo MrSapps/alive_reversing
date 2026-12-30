@@ -8,6 +8,8 @@ namespace BotCore {
 
 static const std::size_t kFloors = 3; // search: the nearest floors of his screen, his own first
 static const s32 kTimesAtMost = 6;    // search: floors he goes to before the door
+static const std::size_t kWithRests = 4; // search: up to so many floors he may rest on each before he goes on
+static const s32 kRest = 18;          // search: turns: one that jumps at him has gone past him or not
 static const s32 kTimesAWalk = 3;     // search: dearer than to wait before the door, where he can
 
 Facts KeepAway::Preconditions() const
@@ -67,12 +69,12 @@ std::vector<Cell> KeepAway::Floors(const WorldView& view)
 }
 
 // From floor to floor, and to the door (none: the map has no way of one of these)
-Line KeepAway::Round(const WorldView& view, std::vector<Cell> stops) const
+Line KeepAway::Round(const WorldView& view, std::vector<Stop> stops) const
 {
-    stops.push_back(EndCell(view, 0));
+    stops.push_back({EndCell(view, 0), false});
     Line line;
     Cell from = view.CellOf(Who::Abe());
-    for (const Cell to : stops)
+    for (const auto& [to, rests] : stops)
     {
         const Line leg = WayLine(view.Map(), view.WayEdges(from, to, true), Bot::Gait::eRun);
         if (leg.empty() && to != from)
@@ -80,28 +82,32 @@ Line KeepAway::Round(const WorldView& view, std::vector<Cell> stops) const
             return {};
         }
         line.insert(line.end(), leg.begin(), leg.end());
+        line.insert(line.end(), rests ? 1 : 0, Step::Hold(0, kRest));
         from = to;
     }
     line.push_back(Step::Until(SwitchIs(mWorks.mSwitch, 1)));
     return line;
 }
 
-// Every round of the floors, the shortest first: which of them is free next is a matter of who is after him, and he need not go back to the one he came from
+// Every round of the floors, the shortest first: which of them is free next, and when, is a matter of who is after him
 Lines KeepAway::InputToPerform(const WorldView& view) const
 {
     const std::vector<Cell> floors = EndCell(view, 0) < 0 ? std::vector<Cell>() : Floors(view);
-    std::vector<std::vector<Cell>> rounds = {{}};
+    std::vector<std::vector<Stop>> rounds = {{}};
     Lines lines;
     for (s32 times = 1; times <= kTimesAtMost; times++)
     {
-        std::vector<std::vector<Cell>> longer;
-        for (const std::vector<Cell>& round : rounds)
+        std::vector<std::vector<Stop>> longer;
+        for (const std::vector<Stop>& round : rounds)
         {
-            for (const Cell next : floors)
+            for (std::size_t i = 0; i < 2 * floors.size(); i++)
             {
-                std::vector<Cell> stops = round;
+                const Stop next = {floors[i / 2], i % 2 != 0};
+                std::vector<Stop> stops = round;
                 stops.push_back(next);
-                const Line line = next == (round.empty() ? view.CellOf(Who::Abe()) : round.back()) ? Line() : Round(view, stops);
+                const bool there = next.first == (round.empty() ? view.CellOf(Who::Abe()) : round.back().first);
+                const bool restsLate = stops.size() > kWithRests && std::any_of(stops.begin(), stops.end(), [](const Stop& stop) { return stop.second; });
+                const Line line = there || restsLate ? Line() : Round(view, stops);
                 if (!line.empty())
                 {
                     lines.push_back(line);

@@ -28,20 +28,20 @@ void Runner::NoteAlike(const Bot::Answer& answer)
     std::copy_if(stops.begin(), stops.end(), std::back_inserter(mHits), [&noticed](const Bot::Answer::Stop& s) { return (Named(s) || noticed(s)) && s.mPrim >= 0; });
     // Starts while he was still at the end of another motion are one and the same start (the same frame of the game each time): they say nothing, the
     // next width does. Nor does a way that nothing in the game stopped
-    const auto sameFrame = [&stops](const Bot::Answer::Stop& s) { return s.mFrame == stops[0].mFrame; };
+    std::vector<Bot::Answer::Stop> apart; // (of those the last)
+    std::for_each(stops.begin(), stops.end(), [&apart](const Bot::Answer::Stop& s) { !apart.empty() && apart.back().mFrame == s.mFrame ? void(apart.back() = s) : apart.push_back(s); });
     const auto unnamed = [&noticed](const Bot::Answer::Stop& s) { return !Named(s) || noticed(s); }; // (the Slig that noticed him is its culprit, not what ended him)
-    const bool oneStart = stops.size() >= kStartsToCompare && stops[0].mStart != stops[1].mStart && std::all_of(stops.begin(), stops.end(), sameFrame);
+    const bool oneStart = stops.size() >= kStartsToCompare && stops[0].mStart != stops[1].mStart && apart.size() < kStartsToCompare;
     if (oneStart || std::all_of(stops.begin(), stops.end(), unnamed))
     {
         mAlikeLater = mAlikeLater || oneStart;
         return;
     }
-    // (one step between the starts is let pass: the first start may still have a turn or a slide to end before the line begins)
-    const s32 step = stops.size() >= kStartsToCompare ? stops[1].mStart - stops[0].mStart : 0;
-    const bool alike = stops.size() >= kStartsToCompare && std::all_of(stops.begin(), stops.end(), [&stops, step](const Bot::Answer::Stop& s) {
+    const s32 step = stops.size() >= kStartsToCompare ? stops[1].mStart - stops[0].mStart : 0; // (so much is let pass: the first start may still have a turn or a slide to end before the line begins)
+    const bool alike = apart.size() >= kStartsToCompare && std::all_of(apart.begin(), apart.end(), [&apart, step](const Bot::Answer::Stop& s) {
         // (the same thing of the path: its object is made as its screen is loaded, so it is another one, with another id, in every try)
-        const bool same = s.mById == stops[0].mById || (s.mByTlv.IsValid() && s.mByTlv == stops[0].mByTlv);
-        return Named(s) && same && std::abs((s.mFrame - s.mStart) - (stops[1].mFrame - stops[1].mStart)) <= step;
+        const bool same = s.mById == apart[0].mById || (s.mByTlv.IsValid() && s.mByTlv == apart[0].mByTlv);
+        return Named(s) && same && std::abs((s.mFrame - s.mStart) - (apart[1].mFrame - apart[1].mStart)) <= step;
     });
     mAlike = mAlike && alike;
     if (alike)
@@ -185,7 +185,7 @@ bool Runner::ComeNearer(const Action& action, const WorldView& view, const Bot::
     {
         return false;
     }
-    NeedStop(action, view, answer, cells, "hit the same time after every start, its clock begins as he comes");
+    NeedStop(action, view, answer, WithTheFloorsBefore(view, way, hit, cells), "hit the same time after every start, its clock begins as he comes");
     return true;
 }
 

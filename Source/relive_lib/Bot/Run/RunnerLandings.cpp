@@ -100,4 +100,19 @@ void Runner::WatchHimDown(Bot::Ask& ask, const WorldView& view, const Action& ac
     ask.mComesDown = [stands = mAsk.Live(HeStands()), onIt = mAsk.Live(OnFloorOf(here))]() { return stands() && !onIt(); };
 }
 
+// And, after those cells, one of each floor above or below that the way has on the screens after his own: what comes at him begins with the screen next to it too, and there it does not
+// reach him (a Greeter goes to and fro on the floor of FeeCo's stone: seen from the landing over it, it is a matter of the moment when he goes down). The nearest floor first
+std::vector<Cell> Runner::WithTheFloorsBefore(const WorldView& view, const std::vector<Cell>& way, std::size_t hit, std::vector<Cell> cells)
+{
+    const auto line = [&view](Cell cell) { return view.Map().Nodes()[static_cast<std::size_t>(cell)].mLine; };
+    s32 last = line(way[hit]);
+    for (std::size_t i = hit; i-- > 0 && view.ScreenOfCell(way[i]) != view.ScreenOfCell(way[0]);)
+    {
+        const bool another = line(way[i]) != last;
+        last = line(way[i]);
+        cells.insert(cells.end(), another ? 1 : 0, way[i]);
+    }
+    return cells;
+}
+
 } // namespace BotCore

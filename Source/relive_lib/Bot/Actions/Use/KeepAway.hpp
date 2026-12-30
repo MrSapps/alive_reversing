@@ -24,7 +24,8 @@ public:
 
 private:
     static std::vector<Cell> Floors(const WorldView& view); // the nearest cell of each floor of his screen, with somebody awake on it who hunts
-    Line Round(const WorldView& view, std::vector<Cell> stops) const;
+    using Stop = std::pair<Cell, bool>; // a floor's cell; he rests there a moment
+    Line Round(const WorldView& view, std::vector<Stop> stops) const;
     Works mWorks;
     u32 mExit;
 };

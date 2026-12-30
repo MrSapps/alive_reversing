@@ -6626,17 +6626,10 @@ TEST(BotCoreRunner, AStopBeforeWhatBeginsAsHeComesIsNotMadeInTheCellHeComesInBy)
     EXPECT_EQ(runner.Why().find("replanned too often"), std::string::npos);
 }
 
-// ... but it is made where he comes down into it from another floor: there he stands (Bonewerkz' last path: up on a ledge, and a drill two cells further on begins)
-TEST(BotCoreRunner, WhereHeComesDownIntoTheScreenHeCanStop)
+// He goes from the left of the map to its right end, and something there hits him the same time after every start, so far into the last screen: the cells he stops in first (busyFor: he is
+// at the end of another motion for so long)
+static std::vector<BotCore::Cell> StopsWhereItBeginsAsHeComes(const Bot::NavGraph& map, s32 farIn, s32 busyFor = 0)
 {
-    Bot::NavInput in;
-    in.mCamW = 400;
-    in.mCamH = 240;
-    in.mLines.push_back(Line(0, 110, 380, 110, 0));
-    in.mLines.push_back(Line(380, 150, 800, 150, 0));
-    Bot::NavGraph map;
-    map.Build(in);
-    ASSERT_FALSE(map.Nodes().empty());
     const BotCore::Cell to = static_cast<BotCore::Cell>(std::max_element(map.Nodes().begin(), map.Nodes().end(), [](const Bot::NavNode& a, const Bot::NavNode& b) { return a.mX < b.mX; }) - map.Nodes().begin());
     TablePort port;
     BotCore::PossibleActions offers;
@@ -6662,13 +6655,13 @@ TEST(BotCoreRunner, WhereHeComesDownIntoTheScreenHeCanStop)
         const bool there = view.ScreenOfCell(static_cast<BotCore::Cell>(i)) == view.ScreenOfCell(to);
         first = there && (first < 0 || map.Nodes()[i].mX < map.Nodes()[static_cast<std::size_t>(first)].mX) ? static_cast<BotCore::Cell>(i) : first;
     }
-    ASSERT_GE(first, 0);
-    const s32 hitX = map.Nodes()[static_cast<std::size_t>(first)].mX + 100;
+    EXPECT_GE(first, 0);
+    const s32 hitX = map.Nodes()[static_cast<std::size_t>(first)].mX + farIn;
     const Guid ball = Guid::NewGuid();
     port.mRespond = [&](const Bot::Ask& ask, Bot::Answer& answer) {
         answer = {};
         answer.mVerdict = Bot::Verdict::eNoWay;
-        for (int n = 0; n < 3; n++)
+        for (int n = 0; n < 6; n++)
         {
             Bot::Answer::Stop stop;
             stop.mStart = ask.mStarts.mFirst + n * ask.mStarts.mCoarse;
@@ -6678,8 +6671,8 @@ TEST(BotCoreRunner, WhereHeComesDownIntoTheScreenHeCanStop)
             stop.mByTlv = ball;
             stop.mPrim = 0;
             stop.mX = hitX;
-            stop.mY = 150;
-            stop.mFrame = stop.mStart + 90; // (the same time after every start)
+            stop.mY = map.Nodes()[static_cast<std::size_t>(to)].mY;
+            stop.mFrame = std::max(stop.mStart, busyFor) + 90; // (the same time after every start)
             answer.mStops.push_back(stop);
             answer.mTried.push_back({stop.mStart, false});
         }
@@ -6689,12 +6682,51 @@ TEST(BotCoreRunner, WhereHeComesDownIntoTheScreenHeCanStop)
     {
         runner.Step(view);
     }
-    ASSERT_TRUE(Logged(port, "its clock begins as he comes"));
-    const std::vector<BotCore::Cell> stops = view.CellsOf({BotCore::PlaceKind::eNearer, 0});
+    EXPECT_TRUE(Logged(port, "its clock begins as he comes"));
+    return view.CellsOf({BotCore::PlaceKind::eNearer, 0});
+}
+
+// ... but it is made where he comes down into it from another floor: there he stands (Bonewerkz' last path: up on a ledge, and a drill two cells further on begins)
+TEST(BotCoreRunner, WhereHeComesDownIntoTheScreenHeCanStop)
+{
+    Bot::NavInput in;
+    in.mCamW = 400;
+    in.mCamH = 240;
+    in.mLines.push_back(Line(0, 110, 380, 110, 0));
+    in.mLines.push_back(Line(380, 150, 800, 150, 0));
+    Bot::NavGraph map;
+    map.Build(in);
+    ASSERT_FALSE(map.Nodes().empty());
+    const std::vector<BotCore::Cell> stops = StopsWhereItBeginsAsHeComes(map, 100);
     EXPECT_TRUE(std::any_of(map.Edges().begin(), map.Edges().end(), [&](const Bot::NavEdge& edge) {
         const bool down = map.Nodes()[static_cast<std::size_t>(edge.mFrom)].mY < map.Nodes()[static_cast<std::size_t>(edge.mTo)].mY;
         return down && std::find(stops.begin(), stops.end(), edge.mTo) != stops.end();
     })) << stops.size();
+}
+
+// ... and, after those, on the floor he comes from on the screen before, not on the one he sets out from (FeeCo's Greeter begins with the screen next to it: on its floor it has him wherever
+// he stands, and the landing over that floor is where he waits until it is far)
+TEST(BotCoreRunner, TheFloorBeforeIsAStopTooWhereItBeginsAsHeComes)
+{
+    Bot::NavInput in;
+    in.mCamW = 375;
+    in.mCamH = 260;
+    in.mGrid = {12, 362, 6, 370, 12, 6, 0, 375, 0, 260, 375, 260}; // (Exoddus' screens lie side by side)
+    in.mLines.push_back(Line(0, 110, 360, 110, 0));
+    in.mLines.push_back(Line(360, 150, 735, 150, 0));
+    in.mLines.push_back(Line(735, 190, 1110, 190, 0));
+    Bot::NavGraph map;
+    map.Build(in);
+    ASSERT_FALSE(map.Nodes().empty());
+    const auto y = [&map](BotCore::Cell cell) { return map.Nodes()[static_cast<std::size_t>(cell)].mY; };
+    const std::vector<BotCore::Cell> stops = StopsWhereItBeginsAsHeComes(map, 100);
+    ASSERT_GE(stops.size(), 2u);
+    EXPECT_EQ(y(stops.front()), 190);
+    EXPECT_EQ(y(stops.back()), 150);
+    const auto above = std::count_if(stops.begin(), stops.end(), [&y](BotCore::Cell cell) { return y(cell) != 190; });
+    EXPECT_EQ(above, 1);
+    // (he comes out of a door as the first starts are tried: they are one and the same, and only the others say anything)
+    EXPECT_EQ(StopsWhereItBeginsAsHeComes(map, 100, 28), stops);
 }
 
 // What was after him before he went through his portal does not come after him there: where it lets him out is the first place to stop in on a way that no start gets
