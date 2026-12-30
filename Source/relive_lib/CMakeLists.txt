@@ -881,6 +881,7 @@ SET(relive_lib_src
     Bot/Actions/Glukkons/OrderFire.cpp
     Bot/Actions/Glukkons/CallHelp.cpp
     Bot/Actions/Glukkons/StepOnMine.cpp
+    Bot/Actions/Glukkons/SligOverMine.cpp
     Bot/Actions/Scrabs/HangAside.cpp
     Bot/Ask/BeastSurvey.cpp
     Bot/Ask/BeastLegs.cpp

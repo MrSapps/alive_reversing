@@ -11,6 +11,7 @@
 #include "Bot/Actions/Glukkons/OrderLift.hpp"
 #include "Bot/Actions/Glukkons/OrderPull.hpp"
 #include "Bot/Actions/Glukkons/StepOnMine.hpp"
+#include "Bot/Actions/Glukkons/SligOverMine.hpp"
 #include "Bot/Actions/Glukkons/TakeGlukkon.hpp"
 #include "Bot/Planner/Plan.hpp"
 #include "Bot/World/WorldView.hpp"
@@ -308,6 +309,39 @@ TEST(BotCoreGlukkon, AMineIsSteppedOnFromTheCellBesideIt)
     EXPECT_EQ(on.mKind, BotCore::Step::Kind::eHoldUntil);
     EXPECT_EQ(on.mBits, static_cast<u32>(Btn::eRight));
     EXPECT_EQ(on.mFact, BotCore::Dead(2000));
+}
+
+// A mine between the Slig and the Glukkon: called, the Slig walks on to it. Where both are on one side the Glukkon jumps over it first: it calls from beyond the mine
+TEST(BotCoreGlukkon, ItCallsASligOverAMine)
+{
+    const InExoddus game;
+    for (const s32 from : {300, 600})
+    {
+        World world;
+        NavGraph map;
+        map.Build(WithAMine(world, 2000));
+        AddIt(world, from, 260);
+        HeHoldsIt(world);
+        AddSlig(world, 5, 325, 260);
+        const BotCore::WorldView view(world, AbeState(), map);
+        ASSERT_EQ(view.FloorMines().size(), 1u);
+        BotCore::PossibleActions offers;
+        BotCore::SligOverMine::Find(view, offers);
+        ASSERT_EQ(offers.All().size(), 1u);
+        const BotCore::Action& calls = *offers.All()[0];
+        EXPECT_TRUE(Has(calls.ExpectedResult(), BotCore::Dead(2000)));
+        EXPECT_FALSE(Has(calls.ExpectedResult(), BotCore::HoldsNobody())); // (the Glukkon stays his)
+        const BotCore::Lines lines = calls.InputToPerform(view);
+        ASSERT_FALSE(lines.empty());
+        for (const BotCore::Line& line : lines)
+        {
+            const auto speaks = std::find_if(line.begin(), line.end(), [](const BotCore::Step& step) { return step.mKind == BotCore::Step::Kind::eFace; });
+            ASSERT_NE(speaks, line.end());
+            EXPECT_TRUE(speaks->mLeft); // (the Slig is to its left, and so is the mine)
+            const auto stands = std::find_if(std::make_reverse_iterator(speaks), line.rend(), [](const BotCore::Step& step) { return step.mKind == BotCore::Step::Kind::eMoveTo; });
+            EXPECT_TRUE(stands == line.rend() || map.Nodes()[static_cast<std::size_t>(stands->mCell)].mX > 524);
+        }
+    }
 }
 
 // The Slig stops by the lever as it walks towards the Glukkon: so that one stands beyond it

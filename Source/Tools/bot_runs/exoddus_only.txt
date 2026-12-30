@@ -17,6 +17,8 @@ Bot/Actions/Glukkons/OrderPull.cpp
 Bot/Actions/Glukkons/OrderPull.hpp
 Bot/Actions/Glukkons/SligOrder.cpp
 Bot/Actions/Glukkons/SligOrder.hpp
+Bot/Actions/Glukkons/SligOverMine.cpp
+Bot/Actions/Glukkons/SligOverMine.hpp
 Bot/Actions/Glukkons/StepOnMine.cpp
 Bot/Actions/Glukkons/StepOnMine.hpp
 Bot/Actions/Glukkons/TakeGlukkon.cpp

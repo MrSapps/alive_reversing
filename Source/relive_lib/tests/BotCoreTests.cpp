@@ -7529,6 +7529,68 @@ TEST(BotCoreRunner, AGapNarrowerThanTheStartsIsFoundByACloserLook)
     EXPECT_TRUE(Logged(port, "a closer look around start"));
 }
 
+// A well lets him out at the feet of a Slig, at every start. With its switch on it would let him out elsewhere: the lever of that switch is a plan (Barracks, General Dripik). Not where the
+// well has no switch, nor where he was ended before he came to it
+TEST(BotCoreRunner, AWellThatLetsHimOutBeforeASligIsTurnedElsewhere)
+{
+    enum class Case : u8 { eBeyond, eNoSwitch, eBefore };
+    for (const Case now : {Case::eBeyond, Case::eNoSwitch, Case::eBefore})
+    {
+        Bot::NavInput in;
+        in.mPath = 5;
+        in.mCamW = 1024;
+        in.mCamH = 480;
+        in.mLines.push_back(Line(256, 300, 624, 300, 0));
+        in.mLines.push_back(Line(256, 100, 624, 100, 0));
+        Bot::NavFeature well = Feature(Bot::FeatureKind::eWellLocal, 500, 276, 524, 300);
+        well.mGuid = Guid::NewGuid();
+        well.mSwitch = now == Case::eNoSwitch ? 1 : 30;
+        well.mOnC = 562;
+        well.mOnD = 80;
+        well.mC = now == Case::eNoSwitch ? 562 : 300;
+        well.mD = 80;
+        in.mFeatures.push_back(well);
+        Bot::NavGraph map;
+        map.Build(in);
+        BotCore::WorldView view(map);
+        view.SetTrue(BotCore::At(BotCore::Who::Abe(), map.NodeAt(275, 300, false)));
+        BotCore::Mudokon mud;
+        mud.mId = 7;
+        mud.mCell = map.NodeAt(600, 100, false);
+        mud.mTalkCells = {mud.mCell};
+        view.Add(mud);
+        view.Refresh();
+        TablePort port;
+        port.mRespond = [&](const Bot::Ask& ask, Bot::Answer& answer) {
+            answer = {};
+            answer.mVerdict = Bot::Verdict::eNoWay;
+            for (int n = 0; n < 3; n++)
+            {
+                Bot::Answer::Stop stop;
+                stop.mStart = ask.mStarts.mFirst + n * ask.mStarts.mCoarse;
+                stop.mKind = Bot::StopKind::eAbeDead;
+                stop.mBy = ReliveTypes::eSlig;
+                stop.mPrim = 0;
+                stop.mX = now == Case::eBefore ? 350 : 325;
+                stop.mY = now == Case::eBefore ? 300 : 100;
+                stop.mFrame = 100 + n * n * 20;
+                answer.mStops.push_back(stop);
+                answer.mTried.push_back({stop.mStart, false});
+            }
+        };
+        BotCore::PossibleActions offers;
+        BotCore::Runner runner(port, offers, [&well](const BotCore::WorldView& there, BotCore::PossibleActions& o) {
+            BotCore::Go::Find(there, o);
+            o.Add<FakeAction>("Turn it", BotCore::Facts{}, BotCore::Facts{BotCore::Changed(BotCore::NumberOfGuid(well.mGuid))}, 5u);
+        });
+        runner.Begin(view, {BotCore::In(BotCore::Who::Abe(), {BotCore::PlaceKind::eHello, 7})});
+        for (int i = 0; i < 300 && !Logged(port, "plan: Turn it") && runner.Step(view) != BotCore::Turn::eStuck; i++)
+        {
+        }
+        EXPECT_EQ(Logged(port, "plan: Turn it"), now == Case::eBeyond) << static_cast<s32>(now) << AllOf(port);
+    }
+}
+
 // A Slig is about that does not know of him: that it stays so is asked for, but not of an action that does not mind being seen (a ride in the car)
 class SeenAction final : public FakeAction
 {

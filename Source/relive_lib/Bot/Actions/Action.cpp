@@ -51,6 +51,7 @@
 #include "Glukkons/OrderFire.hpp"
 #include "Glukkons/CallHelp.hpp"
 #include "Glukkons/StepOnMine.hpp"
+#include "Glukkons/SligOverMine.hpp"
 #include "Use/RunIn.hpp"
 #include "Elum/Sting.hpp"
 #include "Items/Defuse.hpp"
@@ -178,6 +179,7 @@ static void FindInExoddus(const WorldView& view, PossibleActions& offers)
     OrderFire::Find(view, offers);
     CallHelp::Find(view, offers);
     StepOnMine::Find(view, offers);
+    SligOverMine::Find(view, offers);
     LeaveGlukkon::Find(view, offers);
 }
 

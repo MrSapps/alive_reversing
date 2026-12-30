@@ -252,6 +252,7 @@ void Runner::GiveUpWidth(const Action& action, const WorldView& view, const Bot:
     {
         return;
     }
+    mStage == kWidthsBeforeTheLever ? NoteWellsThatCanLeadElsewhere(action, view) : void();
     // (a stop on the way comes after what an action could change: at the next width when that was tried and gone back on; but before it on the way to his ride: in it nobody gets at him)
     const bool stops = mStage == kWidthsBeforeTheLever + 1 || (mStage == kWidthsBeforeTheLever && (NewChangeableStoppers(action).empty() || GoesToHisRide(action)));
     // (nor is another way before every moment of this one, where it is a matter of the moment)

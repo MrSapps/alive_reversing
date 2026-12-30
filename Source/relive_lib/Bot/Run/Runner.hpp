@@ -145,7 +145,7 @@ private:
     void GiveUpWidth(const Action& action, const WorldView& view, const Bot::Answer& answer);
     void NoLine(const Action& action, const WorldView& view);
     bool ThingsBarIt(const Action& action, const WorldView& view, const std::vector<s32>& things);
-    bool AWallIsOnBeforeIt(const Action& action, const WorldView& view);
+    bool AWallIsOnBeforeIt(const Action& action, const WorldView& view); void NoteWellsThatCanLeadElsewhere(const Action& action, const WorldView& view);
     bool IsAboutThoseAlone(const Action& action, const WorldView& view, const std::vector<s32>& things);
     bool RoundTheHuntersFloor(const Action& action, const WorldView& view, const Bot::Answer& answer);
     bool NoWayOnceHeLetsGo(const Action& action, const WorldView& view);
