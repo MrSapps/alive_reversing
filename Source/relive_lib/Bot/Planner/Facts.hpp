@@ -56,6 +56,7 @@ enum class Throwing : u8
     eLetsGo,  // he is in the throw itself: letting go of the key no longer takes it back
     eBusy,    // one is in the air or ticking, or something is blowing up
     eShrykull, // no thing, but his to use once: the power to be the Shrykull
+    eMeat,    // what he has on him is meat: it kills no Slig and sets off no mine. It stays what it was when he comes to where the sacks give something else (ThrowableCarry)
     eSoMany,   // (the last: this and a number, he has that many on him, or more: CarriesSoMany)
 };
 // The facts of Abe himself, which share a kind

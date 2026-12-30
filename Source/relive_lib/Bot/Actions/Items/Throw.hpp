@@ -52,7 +52,7 @@ public:
     ThrowAway(s32 number, u32 giver) : mNumber(number), mGiver(giver) {}
     Who WhoDoes() const override { return Who::Abe(); }
     Facts Preconditions() const override { return {Thrown(Throwing::eCarries), In(Who::Abe(), {PlaceKind::eGiver, mGiver})}; }
-    Facts ExpectedResult() const override { return {Thrown(Throwing::eCarries, false), Thrown(Throwing::eGiven, false)}; }
+    Facts ExpectedResult() const override { return {Thrown(Throwing::eCarries, false), Thrown(Throwing::eGiven, false), Thrown(Throwing::eMeat, false)}; }
     Lines InputToPerform(const WorldView& view) const override;
     s32 Cost(const Bot::NavGraph&) const override { return kRoughCost * mNumber; }
     std::string Text() const override { return "Throw away what he has at giver#" + std::to_string(mGiver); }

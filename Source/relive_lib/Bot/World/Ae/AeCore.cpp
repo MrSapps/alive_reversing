@@ -149,6 +149,11 @@ SligSays AeSide::SligSaysOf(s16 motion) const
     return m == M::Motion_29_SpeakWhat || m == M::Motion_31_Blurgh ? SligSays::eRefuses : m == M::Motion_17_GameSpeak ? SligSays::eSpeaks : SligSays::eNothing;
 }
 
+bool AeSide::CarriesMeat() const
+{
+    return ::gAbe && ::gAbe->mBaseThrowableCount > 0 && ::gAbe->mThrowableCarry.mType == PathThrowable::eMeat;
+}
+
 s32 AeSide::Carried() const
 {
     return ::gAbe ? ::gAbe->mBaseThrowableCount : 0;

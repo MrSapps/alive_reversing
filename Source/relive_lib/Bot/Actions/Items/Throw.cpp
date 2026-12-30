@@ -76,6 +76,7 @@ Facts Throw::Preconditions() const
 {
     Facts needs = {In(Who::Abe(), {PlaceKind::eThrowFrom, mTarget.mId}), Thrown(Throwing::eCarries)};
     mTarget.mFalls && mTarget.mForBeast ? needs.push_back(BeastEats()) : void();
+    needs.insert(needs.end(), mTarget.mEats || mTarget.mFalls ? 0 : 1, Thrown(Throwing::eMeat, false));
     return needs;
 }
 
@@ -266,7 +267,9 @@ void ThrowAway::Find(const WorldView& view, PossibleActions& offers)
 {
     for (const Giver& giver : view.Givers())
     {
-        if (view.Carried() > 0 && !giver.mLies && giver.mGives > view.Carried() && view.ThrowsBurn()) // (a rock lies there after, and the giver gives none while it does)
+        // (a rock lies there after, and the giver gives none while it does. Meat he has come in with, where rocks are given: he can take none while he has it)
+        const bool more = !giver.mLies && giver.mGives > view.Carried() && view.ThrowsBurn();
+        if (view.Carried() > 0 && (more || (view.IsTrue(Thrown(Throwing::eMeat)) && !view.ThrowsBurn())))
         {
             offers.Add<ThrowAway>(view.Carried(), giver.mId);
         }

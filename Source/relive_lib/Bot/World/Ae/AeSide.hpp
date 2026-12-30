@@ -65,6 +65,7 @@ public:
     Talk TalkOf(const Guid& tlvGuid) const override; // (Ae/AeTalk.cpp)
     static Talk HowFar(::SecurityDoorStates state);
     s32 Carried() const override;
+    bool CarriesMeat() const override;
     bool LetsGoOfAThrow() const override;
     bool HasShrykull() const override;
     s32 CellsAFollowerStopsFromHim() const override;

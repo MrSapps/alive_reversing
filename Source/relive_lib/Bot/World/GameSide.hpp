@@ -221,6 +221,7 @@ public:
     virtual Talk TalkOf(const Guid& tlvGuid) const = 0;
     // What he carries to throw, whether his hand lets go of it this frame, and whether he has the Shrykull's power
     virtual s32 Carried() const = 0;
+    virtual bool CarriesMeat() const = 0; // (the kind of the first he took, wherever he is now)
     virtual bool LetsGoOfAThrow() const = 0;
     virtual bool HasShrykull() const = 0;
 
