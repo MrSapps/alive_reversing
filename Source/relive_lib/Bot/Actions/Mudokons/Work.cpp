@@ -146,7 +146,7 @@ void Work::Find(const WorldView& view, PossibleActions& offers)
             exit = way.mKind == Bot::FeatureKind::eLevelLoader && way.mSwitch == works.mSwitch ? static_cast<s32>(i) : exit;
         }
         s32 screen = -1;
-        for (const std::vector<u32>& crew : works.WantsACrew() ? view.CrewsFor(works, screen) : view.Crews())
+        for (const std::vector<u32>& crew : view.WantsFromElsewhere(works) ? view.CrewsFor(works, screen) : view.Crews())
         {
             for (const Lever& lever : view.Levers())
             {

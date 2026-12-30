@@ -43,7 +43,7 @@ void BringUp::Find(const WorldView& view, PossibleActions& offers)
     for (const Works& works : view.AllWorks())
     {
         s32 screen = -1;
-        for (const std::vector<u32>& crew : works.WantsACrew() && !view.IsTrue(SwitchIs(works.mSwitch, 1)) ? view.CrewsFor(works, screen) : std::vector<std::vector<u32>>())
+        for (const std::vector<u32>& crew : view.WantsFromElsewhere(works) ? view.CrewsFor(works, screen) : std::vector<std::vector<u32>>())
         {
             const auto wheel = std::find_if(view.Levers().begin(), view.Levers().end(), [&works](const Lever& lever) { return lever.mId == works.mWheels.front(); });
             for (const u32 mud : crew)

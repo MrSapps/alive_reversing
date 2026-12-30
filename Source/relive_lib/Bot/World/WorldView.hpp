@@ -78,6 +78,7 @@ public:
     const std::vector<Lever>& Steps() const { return mSteps; } // the plates and zones that are set by stepping on them (Lever::Kind::eStep)
     void AddStep(const Lever& step) { mSteps.push_back(step); } // (for the unit tests)
     const std::vector<Works>& AllWorks() const { return mWorks; }
+    bool WantsFromElsewhere(const Works& works) const; // wheels to be set within a moment, still to be set, and on no screen are there as many as they want
     std::vector<std::vector<u32>> CrewsFor(const Works& works, s32& screen) const; // for wheels that want one: whoever can be brought to their screen, too
     std::vector<std::vector<u32>> Crews() const; // the Mudokons that can be called together: those of one screen that take orders, two at least
     bool NeedsEveryMudokon() const; // some wheels want all that are left (WorldViewSingers.cpp)
