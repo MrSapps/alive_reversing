@@ -126,13 +126,17 @@ bool Runner::StopWhereHeIsSeen(const Action& action, const WorldView& view, cons
 void Runner::StopLedNowhere(const Action& stop, const WorldView& view, const Bot::Answer& then)
 {
     const std::string what = mFromStop.mAction->Text();
-    if (mFromStop.mFarther)
+    const Cell end = stop.EndCell(view, mVariant);
+    const std::vector<Cell> way = mFromStop.mFarther ? std::vector<Cell>() : WayOf(*mFromStop.mAction, view);
+    const std::vector<Cell> landings = way.empty() ? way : LandingsOnTheWay(view, way, way.size());
+    // (beyond a well or a portal he can wait for his moment as long as he likes, with what comes and goes on this side of it behind him: Bonewerkz, four drills before a well)
+    const bool beyond = end >= 0 && std::find(landings.begin(), landings.end(), end) != landings.end();
+    if (mFromStop.mFarther || beyond)
     {
         mNoWayOnAsked = true;
-        mAsk.Log("[core] from the end of " + stop.Text() + " " + what + " gets farther: he goes there");
+        mAsk.Log("[core] from the end of " + stop.Text() + " " + what + (beyond ? " gets no farther, but he is let out there: he goes there" : " gets farther: he goes there"));
         return;
     }
-    const Cell end = stop.EndCell(view, mVariant);
     mAsk.Log("[core] from the end of " + stop.Text() + " (cell " + std::to_string(end) + ") " + what + " gets no farther: not there");
     Place place;
     stop.Destination(place);

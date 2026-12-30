@@ -6518,6 +6518,80 @@ TEST(BotCoreRunner, WhereHisPortalLetsHimOutIsTheFirstStopOnAWayThroughIt)
     EXPECT_EQ(stops[0], through->mTo);
 }
 
+// ... and he goes there although no try from it gets farther than one from here: he can wait there, and what comes and goes before the portal is behind him (Bonewerkz: four drills)
+TEST(BotCoreRunner, HeGoesToWhereHisPortalLetsHimOutThoughNothingGetsThroughFromThere)
+{
+    Bot::NavInput in;
+    in.mCamW = 1024;
+    in.mCamH = 480;
+    in.mLines.push_back(Line(250, 260, 610, 260, 0));
+    in.mLines.push_back(Line(1350, 260, 1600, 260, 0));
+    Bot::NavFeature portal = Feature(Bot::FeatureKind::ePortal, 500, 250, 524, 274);
+    portal.mId = 4015;
+    portal.mDestPath = -1;
+    portal.mDir = 0;
+    portal.mDestCamera = 7;
+    in.mFeatures.push_back(portal);
+    Bot::NavFeature exit = Feature(Bot::FeatureKind::ePortalExit, 1400, 250, 1424, 274);
+    exit.mCamera = 7;
+    in.mFeatures.push_back(exit);
+    Bot::NavGraph map;
+    map.Build(in);
+    BotCore::WorldView view(map);
+    view.SetTrue(BotCore::At(BotCore::Who::Abe(), map.NodeAt(275, 260, false)));
+    BotCore::Lever lever;
+    lever.mId = 1;
+    lever.mStands.push_back({map.NodeAt(1590, 260, false), true});
+    view.Add(lever);
+    view.Refresh();
+    TablePort port;
+    port.mLook = [&]() {
+        auto there = std::make_unique<BotCore::WorldView>(map);
+        there->Add(lever);
+        there->PretendAt(BotCore::Who::Abe(), map.NodeAt(1414, 260, false));
+        return there;
+    };
+    const auto dies = [](const Bot::Ask& ask) {
+        Bot::Answer answer;
+        answer.mVerdict = Bot::Verdict::eNoWay;
+        for (int n = 0; n < 3; n++)
+        {
+            Bot::Answer::Stop stop;
+            stop.mStart = ask.mStarts.mFirst + n * ask.mStarts.mCoarse;
+            stop.mKind = Bot::StopKind::eAbeDead;
+            stop.mBy = ReliveTypes::eSlog;
+            stop.mPrim = 0;
+            stop.mX = 1560;
+            stop.mY = 260;
+            stop.mFrame = 200 + n * n * 20;
+            answer.mStops.push_back(stop);
+            answer.mTried.push_back({stop.mStart, false});
+        }
+        return answer;
+    };
+    port.mRespond = [&](const Bot::Ask& ask, Bot::Answer& answer) {
+        if (ask.mSafeAfter <= BotCore::Widen::Tail() || !ask.mMakeThen)
+        {
+            answer = dies(ask);
+            return;
+        }
+        answer = {};
+        answer.mVerdict = Bot::Verdict::ePass;
+        for (std::shared_ptr<Bot::Ask> then = ask.mMakeThen(nullptr); then; then = ask.mMakeThen(answer.mThenAnswer.get()))
+        {
+            answer.mThenAnswer = std::make_shared<Bot::Answer>(dies(*then));
+        }
+    };
+    BotCore::PossibleActions offers;
+    BotCore::Runner runner(port, offers, BotCore::Go::Find);
+    runner.Begin(view, {BotCore::In(BotCore::Who::Abe(), {BotCore::PlaceKind::eLeverStand, 1})});
+    for (int turn = 0; turn < 120 && !Logged(port, "from the end of Go to place 7#0"); turn++)
+    {
+        runner.Step(view);
+    }
+    EXPECT_TRUE(Logged(port, "but he is let out there: he goes there")) << AllOf(port);
+}
+
 // He comes to a stop on a way and is hit while he stands there (a bomb flies over it at the height of his head): the same way is asked once more with a
 // duck at its end, and only when he can not stay there ducked either is the next way asked
 TEST(BotCoreRunner, AStopHeCanNotStayInOnHisFeetIsAskedAgainDucked)

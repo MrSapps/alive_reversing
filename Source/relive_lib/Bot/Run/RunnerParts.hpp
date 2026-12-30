@@ -15,6 +15,9 @@ class WorldView;
 // Who a never is about where a wall that is on lies on every way (RunnerBeyond.cpp)
 void OnlyTheWallCounts(const Action& action, const WorldView& view, std::vector<Never::Stopper>& stoppers);
 
+// Where the portals and wells of the way (its cells) that lie before its cell number `hit` let him out, the farthest first (RunnerNearer.cpp)
+std::vector<Cell> LandingsOnTheWay(const WorldView& view, const std::vector<Cell>& way, std::size_t hit);
+
 using JumpedThings = std::map<s32, Never::Stopper>; // things of the map that can be got rid of (their features), as what a never would be about
 
 // An edge of the map a try died in, and what stopped it there; in force once a whole way with it has failed (RunnerWays.cpp)
