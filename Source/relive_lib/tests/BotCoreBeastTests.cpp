@@ -687,6 +687,15 @@ TEST(BotCoreBeast, AScrabThatHasKilledIsShutInAgainByTheLeverOfItsPen)
             EXPECT_LT(at(BotCore::HoldsBeast(0)), at(BotCore::SwitchIs(166, 0)));
             EXPECT_LT(at(BotCore::SwitchIs(166, 0)), static_cast<std::ptrdiff_t>(line.size()));
         }
+        // (he is not at that lever: the kill alone, as cheap as where no lever turns the gate. In Mudomo's vault, path 11, he went for a far one and lost his way)
+        BotCore::WorldView away(world, abe, map);
+        lever.mStands[0].mCell++;
+        away.Add(lever);
+        BotCore::PossibleActions alone;
+        BotCore::SetItOn::Find(away, alone);
+        ASSERT_EQ(alone.All().size(), 1u);
+        EXPECT_EQ(alone.All()[0]->Text(), "Have hunter#7 kill #8");
+        EXPECT_LE(alone.All()[0]->Cost(map), shuts.Cost(map));
     }
 }
 

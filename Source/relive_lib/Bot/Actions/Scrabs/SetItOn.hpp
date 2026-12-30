@@ -35,7 +35,7 @@ public:
     Lines InputToPerform(const WorldView& view) const override;
     s32 Cost(const Bot::NavGraph&) const override;
     bool IsAMatterOfWhen() const override { return true; } // (it goes about, and may be off his screen before he has it)
-    Tried WhatItTries() const override { return Tried::eCell; }
+    Tried WhatItTries() const override { return mShuts ? Tried::eAll : Tried::eCell; } // (shut in from its lever alone: no other cell is tried for that)
     std::string Text() const override;
     static void Find(const WorldView& view, PossibleActions& offers);
 

@@ -127,16 +127,12 @@ Line SetItOn::WalkedBackAndShutIn(Line line, const Line& pull) const
 Lines SetItOn::InputToPerform(const WorldView& view) const
 {
     Lines lines;
-    if (!mShuts)
-    {
-        return Kills(view, true);
-    }
-    const Lines kills = Kills(view, false);
-    for (const Line& pull : PullLever(Who::Abe(), *mShuts).InputToPerform(view))
+    const Lines kills = Kills(view, !mShuts);
+    for (const Line& pull : mShuts ? PullLever(Who::Abe(), *mShuts).InputToPerform(view) : Lines())
     {
         std::transform(kills.begin(), kills.end(), std::back_inserter(lines), [&](const Line& kill) { return WalkedBackAndShutIn(kill, pull); });
     }
-    return lines;
+    return mShuts ? lines : kills;
 }
 
 Lines SetItOn::Kills(const WorldView&, bool bringsItHome) const
@@ -281,7 +277,9 @@ void SetItOn::Find(const WorldView& view, PossibleActions& offers)
             {
                 const std::optional<Lever> pen = LeverOfItsPen(view, its, group.mLeft);
                 SetItOn kill(beast, prey, group.mAt, group.mGates, group.mLeft, home);
-                if (pen && !group.mGates.empty())
+                // (only from where he is: a way to the lever of a far pen is no reason for another plan)
+                const auto isHere = [here = view.CellOf(Who::Abe())](const Lever::Stand& stand) { return stand.mCell == here; };
+                if (pen && !group.mGates.empty() && std::any_of(pen->mStands.begin(), pen->mStands.end(), isHere))
                 {
                     SetItOn shuts(beast, prey, group.mAt, group.mGates, group.mLeft, its.mX);
                     shuts.ShutItInBy(*pen, NumberOfGuid(beast.mGuid));
