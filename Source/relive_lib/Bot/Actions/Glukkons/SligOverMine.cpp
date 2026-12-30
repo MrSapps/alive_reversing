@@ -60,17 +60,9 @@ void SligOverMine::Find(const WorldView& view, PossibleActions& offers)
             {
                 const bool level = mine.mCell >= 0 && nodes[static_cast<std::size_t>(mine.mCell)].mY == its.mY && nodes[static_cast<std::size_t>(mine.mCell)].mHalf == its.mHalf && view.ScreenOfCell(mine.mCell) == view.ScreenOfCell(CellOf(slig.mSlig));
                 const GlukkonWays::Way way = level ? WayFrom(view, glukkon, slig, Behind(view, mine, CellOf(slig.mSlig))) : GlukkonWays::Way();
-                std::vector<u32> before;
-                for (const FloorMine& other : way.mEnd >= 0 ? view.FloorMines() : std::vector<FloorMine>())
-                {
-                    const s32 x = other.mCell < 0 ? its.mX : nodes[static_cast<std::size_t>(other.mCell)].mX;
-                    const s32 to = nodes[static_cast<std::size_t>(mine.mCell)].mX;
-                    const bool between = other.mCell >= 0 && nodes[static_cast<std::size_t>(other.mCell)].mY == its.mY && std::min(its.mX, to) < x && x < std::max(its.mX, to);
-                    before.insert(before.end(), between ? 1 : 0, other.mId);
-                }
                 if (way.mEnd >= 0)
                 {
-                    offers.Add<SligOverMine>(glukkon, slig, mine, before, way);
+                    offers.Add<SligOverMine>(glukkon, slig, mine, MinesBefore(view, CellOf(slig.mSlig), nodes[static_cast<std::size_t>(mine.mCell)].mX), way);
                 }
             }
         }

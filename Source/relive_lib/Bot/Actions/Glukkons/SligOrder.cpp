@@ -70,6 +70,20 @@ bool SligOrder::IsBy(const WorldView& view, s32 x, Cell slig)
     return std::abs(XOf(view, slig) - x) <= step + step / 2; // (the cells are not quite where the lever is; what the game says of it is waited for)
 }
 
+std::vector<u32> SligOrder::MinesBefore(const WorldView& view, Cell slig, s32 x)
+{
+    const std::vector<Bot::NavNode>& nodes = view.Map().Nodes();
+    const Bot::NavNode& its = nodes[static_cast<std::size_t>(slig)];
+    std::vector<u32> before;
+    for (const FloorMine& mine : view.FloorMines())
+    {
+        const Bot::NavNode* at = mine.mCell < 0 ? nullptr : &nodes[static_cast<std::size_t>(mine.mCell)];
+        const bool between = at && at->mY == its.mY && at->mHalf == its.mHalf && std::min(its.mX, x) < at->mX && at->mX < std::max(its.mX, x);
+        before.insert(before.end(), between ? 1 : 0, mine.mId);
+    }
+    return before;
+}
+
 std::vector<Cell> SligOrder::Beyond(const WorldView& view, s32 x, Cell slig, bool fromTheLeft)
 {
     const std::vector<Bot::NavNode>& nodes = view.Map().Nodes();

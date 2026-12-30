@@ -402,6 +402,30 @@ TEST(BotCoreGlukkon, ItCallsASligFromBeyondTheLever)
     }
 }
 
+// A mine between the Slig and the lever: it would walk on to it on its way, so that mine goes first. One beyond the lever is no matter (General Dripik's gate behind a row of four)
+TEST(BotCoreGlukkon, TheMinesBeforeALeverAreClearedBeforeASligIsSentToIt)
+{
+    const InExoddus game;
+    for (const s32 lever : {700, 400})
+    {
+        World world;
+        NavGraph map;
+        map.Build(WithAMine(world, 2000));
+        AddIt(world, 800, 260);
+        HeHoldsIt(world);
+        AddSlig(world, 5, 325, 260);
+        world.mEntities.push_back(Thing(EntityKind::eLever, 1, lever - 35, lever + 35, 260, 30));
+        const BotCore::WorldView view(world, AbeState(), map);
+        ASSERT_EQ(view.FloorMines().size(), 1u);
+        const s32 mine = map.Nodes()[static_cast<std::size_t>(view.FloorMines()[0].mCell)].mX;
+        ASSERT_TRUE(400 < mine && mine < 700) << mine;
+        BotCore::PossibleActions offers;
+        BotCore::OrderPull::Find(view, offers);
+        ASSERT_EQ(offers.All().size(), 1u);
+        EXPECT_EQ(Has(offers.All()[0]->Preconditions(), BotCore::Dead(2000)), lever == 700);
+    }
+}
+
 // Of the two cells a lever is pulled from the first is one the Slig does not get to: it has it pull the lever from the other
 TEST(BotCoreGlukkon, ALeverIsWithinTheSligsReachWhenOneSideOfItIs)
 {

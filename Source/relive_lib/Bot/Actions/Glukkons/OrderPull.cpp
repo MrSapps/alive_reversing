@@ -1,4 +1,5 @@
 #include "OrderPull.hpp"
+#include <iterator>
 
 namespace BotCore {
 
@@ -6,6 +7,13 @@ static const std::size_t kCells = 3; // search: cells it speaks from
 static const s32 kToComeOn = 600;    // search: turns until it has come from the other end of the screen
 static const s32 kForTheFirst = 200; // search: turns until the first Slog is there
 static const s32 kForASlog = 40;     // search: turns a Slog takes to come and fall, at most
+
+Facts OrderPull::Preconditions() const
+{
+    Facts needs = SligOrder::Preconditions();
+    std::transform(mBefore.begin(), mBefore.end(), std::back_inserter(needs), [](u32 mine) { return Dead(mine); });
+    return needs;
+}
 
 // What the lever lets loose is after both. The Slig pulls it from the side away from the kennel, so that it looks that way, and fires until none comes any more. The Glukkon stands in the
 // very cell (the bullets go past one that is so near: Bullet::ShootObject) and has it come on, past the lever it stops before, until it is there too
@@ -109,7 +117,7 @@ void OrderPull::Find(const WorldView& view, PossibleActions& offers)
                 const GlukkonWays::Way way = Reaches(view, slig.mSlig, lever) ? WayFrom(view, glukkon, slig, SpeaksFrom(view, lever.mX, CellOf(slig.mSlig))) : GlukkonWays::Way();
                 if (way.mEnd >= 0)
                 {
-                    offers.Add<OrderPull>(glukkon, slig, lever, way, FallBy(view, glukkon, ways, lever.mSwitch));
+                    offers.Add<OrderPull>(glukkon, slig, lever, MinesBefore(view, CellOf(slig.mSlig), lever.mX), way, FallBy(view, glukkon, ways, lever.mSwitch));
                 }
             }
         }
