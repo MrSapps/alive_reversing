@@ -190,13 +190,9 @@ void WorldView::NoteTakeOverOrder()
         if (pObj && pObj->Type() == ReliveTypes::eSlig && pObj->GetCanBePossessed() && pObj->mHealth > FP_FromInteger(0))
         {
             const Guid& tlv = pObj->VTlvId();
-            for (const Sligger& sl : mSligs)
-            {
-                if (sl.mGuid == tlv && sl.mAlive)
-                {
-                    order.push_back(sl.mId);
-                }
-            }
+            // (several may have come out of one locker: each object is another of them)
+            const auto its = std::find_if(mSligs.begin(), mSligs.end(), [&](const Sligger& sl) { return sl.mGuid == tlv && sl.mAlive && std::find(order.begin(), order.end(), sl.mId) == order.end(); });
+            its != mSligs.end() ? order.push_back(its->mId) : void();
         }
     }
     for (const Sligger& sl : mSligs)

@@ -116,6 +116,8 @@ private:
     static void ReadTheBrewMachines(Reading& reading); // (Ae/AeBrew.cpp)
     static void ReadTheFliers(Reading& reading); // (Ae/AeFliers.cpp)
     static void ReadTheNaked(Reading& reading); // (Ae/AeNaked.cpp)
+    static bool IsALocker(const World& world, std::size_t entity); // (of trousers: a Slig of the bot's that is there once one has dressed)
+    static void AddThoseWhoMayDress(World& world);
     static void ReadWhoDressed(World& world, const std::vector<Guid>& cameFrom); // (the same; whose TLV each Slig of the world came from)
     static void ReadTheGlukkons(Reading& reading); // (Ae/AeGlukkons.cpp)
     static Talk VoiceLockTalk(const Guid& tlvGuid);

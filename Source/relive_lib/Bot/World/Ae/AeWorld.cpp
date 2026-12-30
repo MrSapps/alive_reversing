@@ -40,6 +40,7 @@ void AeSide::ReadTheSligs(Reading& reading)
     World& world = reading.mWorld;
     world.mSligs.clear();
     std::vector<Guid> cameFrom;
+    AddThoseWhoMayDress(world);
     for (s32 i = 0; i < gBaseAliveGameObjects->Size(); i++)
     {
         BaseAliveGameObject* pObj = gBaseAliveGameObjects->ItemAt(i);
@@ -65,7 +66,7 @@ void AeSide::ReadTheSligs(Reading& reading)
         for (std::size_t k = 0; k < world.mEntities.size(); k++)
         {
             Entity& e = world.mEntities[k];
-            if (e.mKind != EntityKind::eSlig || e.mSoMany > 1 || pObj->mBaseGameObjectTlvInfo != static_cast<const relive::Path_TLV*>(world.mTlvs[k])->mId)
+            if (e.mKind != EntityKind::eSlig || IsALocker(world, k) || pObj->mBaseGameObjectTlvInfo != static_cast<const relive::Path_TLV*>(world.mTlvs[k])->mId)
             {
                 continue;
             }
