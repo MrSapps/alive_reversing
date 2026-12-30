@@ -5862,12 +5862,26 @@ private:
 
 // A lever he can walk back from, and the look sees the end of him beyond it, always; inTheWait: in the pull's own last wait, before any way on is asked. second: another action
 // that is on offer beside the pull. What the runner said until he sets out for the lever to ask from there, and at the end "he goes" when he did
-static std::string SaysAtALeverHeCanComeBackFrom(Second second, bool inTheWait = false)
+// byAWell: the lever is on a floor of its own, a well leads there and another back
+static std::string SaysAtALeverHeCanComeBackFrom(Second second, bool inTheWait = false, bool byAWell = false)
 {
     Bot::NavInput in;
     in.mCamW = 1024;
     in.mCamH = 480;
     in.mLines.push_back(Line(256, 100, 624, 100, 0));
+    in.mLines.push_back(Line(256, 300, 624, 300, 0));
+    for (const bool down : {true, false})
+    {
+        Bot::NavFeature well;
+        well.mKind = Bot::FeatureKind::eWellLocal;
+        well.mX1 = down ? 575 : 275;
+        well.mX2 = well.mX1 + 24;
+        well.mY2 = down ? 100 : 300;
+        well.mY1 = well.mY2 - 24;
+        well.mC = down ? 500 : 350;
+        well.mD = down ? 280 : 80;
+        byAWell ? in.mFeatures.push_back(well) : void();
+    }
     Bot::NavGraph map;
     map.Build(in);
     const BotCore::Fact switched = BotCore::SwitchIs(5, 1);
@@ -5926,7 +5940,7 @@ static std::string SaysAtALeverHeCanComeBackFrom(Second second, bool inTheWait =
     BotCore::WorldView view(map);
     BotCore::Mudokon mud;
     mud.mId = 3001;
-    mud.mTalkCells = {map.NodeAt(500, 100, false)};
+    mud.mTalkCells = {byAWell ? map.NodeAt(450, 300, false) : map.NodeAt(500, 100, false)};
     view.Add(mud);
     view.SetTrue(BotCore::At(BotCore::Who::Abe(), map.NodeAt(300, 100, false)));
     view.SetTrue(BotCore::SwitchIs(6, 0));
@@ -5948,6 +5962,19 @@ TEST(BotCoreRunner, WhereHeCanComeBackHeGoesToTheLeverAndAsksEveryMomentFromTher
     EXPECT_NE(said.find("Pull: to be asked again from where it is done"), std::string::npos) << said;
     EXPECT_EQ(said.find("never: Pull"), std::string::npos) << said;
     EXPECT_EQ(said.find("first the other action"), std::string::npos) << said;
+}
+
+// Not down a well: he can not look before it has him, nor turn round when he sees who waits for him (Mudomo's vault, path 11, two Paramites about the lock below). Whether the end of
+// him is on the way on or in the pull's own last wait, the pull has a never from here
+TEST(BotCoreRunner, HeIsNotTakenDownAWellToAskFromThereWhatIsTheEndOfHim)
+{
+    for (const bool inTheWait : {false, true})
+    {
+        const std::string said = SaysAtALeverHeCanComeBackFrom(Second::eNone, inTheWait, true);
+        EXPECT_EQ(said.find("he goes"), std::string::npos) << said;
+        EXPECT_EQ(said.find("to be asked again from where it is done"), std::string::npos) << said;
+        EXPECT_NE(said.find("never"), std::string::npos) << said;
+    }
 }
 
 // But when another action of his turns the same switch (a lock slapped and left at once), that one is asked before he walks to where the look saw the end of him: Mudanchee's

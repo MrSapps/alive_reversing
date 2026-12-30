@@ -873,6 +873,7 @@ SET(relive_lib_src
     Bot/Actions/Glukkons/CallGlukkon.cpp
     Bot/Actions/Glukkons/SligOrder.cpp
     Bot/Actions/Glukkons/OrderPull.cpp
+    Bot/Actions/Glukkons/OrderAlong.cpp
     Bot/Actions/Glukkons/OrderLift.cpp
     Bot/Actions/Glukkons/OrderFire.cpp
     Bot/Actions/Glukkons/CallHelp.cpp

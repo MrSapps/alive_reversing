@@ -45,6 +45,7 @@ std::vector<u32> HangingOn(const Bot::World& world, const Bot::NavGraph& map, s3
 // A Paramite he can take that hangs in its web, the game's object or not made yet: the floor it comes down on and the switch that brings it (WorldViewBeast.cpp)
 void NoteItsWeb(const Bot::NavGraph& map, const Bot::Entity& e, const Bot::ParamiteAt* now, Hunter& hunter);
 Cell CellNear(const Bot::NavGraph& map, s32 x, s32 y, bool half); // the cell a creature is in, else the nearest of its level on its screen (WorldViewHunters.cpp)
+Cell FirstFloorUnder(const Bot::NavGraph& map, s32 x, s32 y, bool half); // where who is let out in the air comes down (WorldViewAir.cpp)
 Facts FollowsBy(const Bot::World& world, s32 input); // (WorldViewSingers.cpp)
 void AddWhatItTurnsToo(const Bot::World& world, const Bot::NavGraph& map, s32 switchId, Lever& lever); // (WorldViewSingers.cpp)
 std::vector<Cell> HelloCells(const Bot::NavGraph& map, const Bot::World& world, const Bot::Entity& mud);

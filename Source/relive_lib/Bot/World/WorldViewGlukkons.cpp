@@ -45,7 +45,7 @@ std::vector<s32> GlukkonsHere::Floors(const Bot::NavGraph& map)
     };
     for (const Bot::NavEdge& edge : map.Edges())
     {
-        if (edge.mKind == Bot::EdgeKind::eWalk)
+        if (map.IsAStep(edge))
         {
             const s32 a = first(edge.mFrom);
             const s32 b = first(edge.mTo);
@@ -142,7 +142,7 @@ static VoiceLock LockOf(const Bot::World& world, const Bot::NavGraph& map, const
     for (std::size_t i = 0; i < map.Nodes().size(); i++)
     {
         const Bot::NavNode& node = map.Nodes()[i];
-        if (!node.mRide && !node.mLow && Inside(e, node))
+        if (!node.mRide && node.StandsUp() && Inside(e, node))
         {
             lock.mSets.mStands.push_back({static_cast<Cell>(i), false});
         }
@@ -176,6 +176,10 @@ void WorldView::NoteGlukkons(const Bot::World& world)
         Put(At(Who::Glukkon(at.mId), 0).mKey, at.mState == State::eThere ? mMap.NodeAt(at.mX, at.mY, at.mHalf) + 1 : 0);
         Put(GlukkonOn(at.mId, 0).mKey, mGlukkons.FloorOf(glukkon.mCell));
         at.mState != State::eGone ? mGlukkons.mAll.push_back(glukkon) : void();
+    }
+    for (const Sligger& slig : world.mGlukkons.empty() ? std::vector<Sligger>() : mSligs)
+    {
+        Put(SligOnFloorOf(slig.mId, 0).mKey, mGlukkons.FloorOf(slig.mFloorCell));
     }
     for (const Bot::Entity& e : world.mEntities)
     {

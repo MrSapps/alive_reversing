@@ -6,6 +6,18 @@
 // What the WorldView says of brews and of what flies, read from the world.
 namespace BotCore {
 
+Cell FirstFloorUnder(const Bot::NavGraph& map, s32 x, s32 y, bool half)
+{
+    Cell below = -1;
+    for (std::size_t i = 0; i < map.Nodes().size(); i++)
+    {
+        const Bot::NavNode& node = map.Nodes()[i];
+        const bool under = !node.mRide && node.mHalf == half && node.mY > y && std::abs(node.mX - x) <= Bot::NavGraph::GridStep(half) / 2;
+        below = under && (below < 0 || node.mY < map.Nodes()[static_cast<std::size_t>(below)].mY) ? static_cast<Cell>(i) : below;
+    }
+    return below;
+}
+
 // He drinks where the game finds the machine under him (Abe::Motion_0_Idle asks for the TLV at his place), on the scale a machine is drawn in
 static std::vector<Cell> StandsOf(const Bot::NavGraph& map, const Bot::Entity& machine)
 {

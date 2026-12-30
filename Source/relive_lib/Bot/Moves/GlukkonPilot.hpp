@@ -36,6 +36,8 @@ public:
     static std::shared_ptr<Bot::BodyStep> Press(u32 bits);
 
     static Step Say(GlukkonWord word);
+    // The same word over and over until the fact is true
+    static Step SayUntil(GlukkonWord word, const Fact& fact, s32 maxFrames);
     // A line of a Glukkon's as the Ask's steps: walks to a cell, jumps (Step::Kind::eRunJump: from that cell), drops (an edge of the map), words and waits.
     // Empty when it holds a step no Glukkon can do
     static std::vector<Bot::LineStep> Steps(const Line& line, const Bot::NavGraph& map, const LiveFact& live);

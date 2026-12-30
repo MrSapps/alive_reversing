@@ -10,7 +10,7 @@ namespace BotCore {
 class OrderFire final : public SligOrder
 {
 public:
-    OrderFire(const Glukkon& glukkon, const Sligger& slig, u32 target, u32 stopKey, Cell at, const GlukkonWays::Way& way) : SligOrder(glukkon, slig, way), mTarget(target), mStopKey(stopKey), mAt(at) {}
+    OrderFire(const Glukkon& glukkon, const Stand& slig, u32 target, u32 stopKey, Cell at, const GlukkonWays::Way& way) : SligOrder(glukkon, slig, way), mTarget(target), mStopKey(stopKey), mAt(at) {}
     Facts ExpectedResult() const override { return {Dead(mTarget), Changed(mStopKey)}; }
     Lines InputToPerform(const WorldView& view) const override;
     std::string Text() const override { return Name() + " has " + ItsName() + " shoot #" + std::to_string(mTarget); }

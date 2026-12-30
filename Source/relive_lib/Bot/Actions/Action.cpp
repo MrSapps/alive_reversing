@@ -46,6 +46,7 @@
 #include "Use/NakedButton.hpp"
 #include "Glukkons/CallGlukkon.hpp"
 #include "Glukkons/OrderPull.hpp"
+#include "Glukkons/OrderAlong.hpp"
 #include "Glukkons/OrderLift.hpp"
 #include "Glukkons/OrderFire.hpp"
 #include "Glukkons/CallHelp.hpp"
@@ -171,6 +172,7 @@ static void FindInExoddus(const WorldView& view, PossibleActions& offers)
     NakedButton::Find(view, offers);
     CallGlukkon::Find(view, offers);
     OrderPull::Find(view, offers);
+    OrderAlong::Find(view, offers);
     OrderLift::Find(view, offers);
     OrderFire::Find(view, offers);
     CallHelp::Find(view, offers);

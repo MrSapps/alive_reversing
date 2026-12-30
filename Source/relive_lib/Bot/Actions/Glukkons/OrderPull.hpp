@@ -10,7 +10,7 @@ namespace BotCore {
 class OrderPull final : public SligOrder
 {
 public:
-    OrderPull(const Glukkon& glukkon, const Sligger& slig, const Lever& lever, const GlukkonWays::Way& way, const Fall& fall) : SligOrder(glukkon, slig, way), mLever(lever), mFall(fall) {}
+    OrderPull(const Glukkon& glukkon, const Stand& slig, const Lever& lever, const GlukkonWays::Way& way, const Fall& fall) : SligOrder(glukkon, slig, way), mLever(lever), mFall(fall) {}
     Facts ExpectedResult() const override { return ChangesOf(mLever, mFall); }
     Lines InputToPerform(const WorldView& view) const override;
     std::string Text() const override { return Name() + " has " + ItsName() + " pull lever#" + std::to_string(mLever.mId) + (mFall.mOn >= 0 ? " and falls" : ""); }
@@ -18,6 +18,7 @@ public:
 
 private:
     static bool Reaches(const WorldView& view, const Sligger& slig, const Lever& lever);
+    static const Kennel* LetsLoose(const WorldView& view, const Lever& lever); // the kennel on the lever's floor that its switch sets going
     Lever mLever;
     Fall mFall;
 };

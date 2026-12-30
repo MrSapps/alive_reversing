@@ -321,6 +321,9 @@ struct NavNode final
     s32 mSweepHigh = -1;
     // A ceiling too low to stand under
     bool mLow = false;
+    // Low only for that drill: who knows when it is away, or still, stands here
+    bool mLowByADrill = false;
+    bool StandsUp() const { return !mLow || mLowByADrill; }
     // On a lift's platform when it is at this stop (the stop's feature), or -1
     s32 mLiftStop = -1;
     // On a trap door (its feature), or -1: floor only while it is shut
@@ -401,6 +404,13 @@ public:
     // AO, full scale: a let go from a hang onto a floor drop under the ledge kills him (forgive: NavInput::mFallForgive)
     static bool AoHangDropDeadly(s32 drop, s32 forgive);
 
+    // To the next cell of the floor on his feet: under a drill too, for who knows when it is still
+    bool IsAStep(const NavEdge& edge) const
+    {
+        const NavNode& from = mNodes[static_cast<std::size_t>(edge.mFrom)];
+        const NavNode& to = mNodes[static_cast<std::size_t>(edge.mTo)];
+        return edge.mKind == EdgeKind::eWalk || (edge.mKind == EdgeKind::eRoll && (from.mLowByADrill || to.mLowByADrill) && from.StandsUp() && to.StandsUp());
+    }
     const std::vector<NavNode>& Nodes() const
     {
         return mNodes;

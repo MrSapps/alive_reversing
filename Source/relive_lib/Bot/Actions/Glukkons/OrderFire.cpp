@@ -16,7 +16,7 @@ std::vector<Cell> OrderFire::From(const WorldView& view, Cell slig, Cell target)
     {
         const bool side = nodes[i].mX != its.mX && (nodes[i].mX < its.mX) == left;
         const bool past = std::abs(nodes[i].mY - its.mY) > 2 * Bot::NavGraph::GridStep(its.mHalf);
-        if (side && past && !nodes[i].mRide && !nodes[i].mLow && nodes[i].mHalf == its.mHalf && view.ScreenOfCell(static_cast<Cell>(i)) == view.ScreenOfCell(slig))
+        if (side && past && !nodes[i].mRide && nodes[i].StandsUp() && nodes[i].mHalf == its.mHalf && view.ScreenOfCell(static_cast<Cell>(i)) == view.ScreenOfCell(slig))
         {
             cells.push_back(static_cast<Cell>(i));
         }
@@ -68,7 +68,7 @@ void OrderFire::Find(const WorldView& view, PossibleActions& offers)
                 const GlukkonWays::Way way = level ? ways.To(From(view, CellOf(slig), target.mCell)) : GlukkonWays::Way();
                 if (way.mEnd >= 0)
                 {
-                    offers.Add<OrderFire>(glukkon, slig, target.mId, target.mStopKey, target.mCell, way);
+                    offers.Add<OrderFire>(glukkon, Stand{slig, 0}, target.mId, target.mStopKey, target.mCell, way);
                 }
             }
         }

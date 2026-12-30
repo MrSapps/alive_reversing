@@ -11,8 +11,8 @@ class OrderLift final : public SligOrder
 {
 public:
     // ride: the map's edge; floor: the one it is on then (GlukkonsHere::Floors)
-    OrderLift(const Glukkon& glukkon, const Sligger& slig, s32 ride, s32 floor, const GlukkonWays::Way& way) : SligOrder(glukkon, slig, way), mRide(ride), mFloor(floor) {}
-    Facts ExpectedResult() const override { return {GlukkonOn(mGlukkon.mId, mFloor)}; }
+    OrderLift(const Glukkon& glukkon, const Stand& slig, s32 ride, s32 floor, const GlukkonWays::Way& way) : SligOrder(glukkon, slig, way), mRide(ride), mFloor(floor) {}
+    Facts ExpectedResult() const override { return {GlukkonOn(mGlukkon.mId, mFloor), IsOn(mSlig.mId, mFloor)}; }
     Lines InputToPerform(const WorldView& view) const override;
     std::string Text() const override { return Name() + " has " + ItsName() + " send the lift by way#" + std::to_string(mRide); }
     static void Find(const WorldView& view, PossibleActions& offers);

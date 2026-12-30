@@ -19,14 +19,14 @@ static const s32 kBarred = 5000;  // search: many times a walk: past what bars i
 class GlukkonSearch final
 {
 public:
-    explicit GlukkonSearch(const WorldView& view) : mView(view), mMap(view.Map()), mOut(view.Map().Nodes().size())
+    GlukkonSearch(const WorldView& view, Cell from) : mView(view), mMap(view.Map()), mStop(from < 0 ? -1 : view.Map().Nodes()[static_cast<std::size_t>(from)].mLiftStop), mOut(view.Map().Nodes().size())
     {
         for (std::size_t i = 0; i < mMap.Edges().size(); i++)
         {
             const Bot::NavEdge& edge = mMap.Edges()[i];
             mOut[static_cast<std::size_t>(edge.mFrom)].push_back(static_cast<s32>(i));
             // (a jump clears a hole or a mine, not a gate)
-            if (edge.mKind == Bot::EdgeKind::eWalk && edge.mClear < 0 && Node(edge.mFrom).mTrapDoor < 0 && Node(edge.mTo).mTrapDoor < 0 && !NeedsOf(edge).empty())
+            if (mMap.IsAStep(edge) && edge.mClear < 0 && Node(edge.mFrom).mTrapDoor < 0 && Node(edge.mTo).mTrapDoor < 0 && !NeedsOf(edge).empty())
             {
                 mShut.push_back(edge);
             }
@@ -46,6 +46,7 @@ private:
     void AddJump(Cell from, bool left, std::vector<Leg>& legs) const;
     const WorldView& mView;
     const Bot::NavGraph& mMap;
+    s32 mStop; // of the lift it stands on, now or when it has been brought there by it
     std::vector<std::vector<s32>> mOut; // by cell: the map's edges out of it
     std::vector<Bot::NavEdge> mShut;    // the steps a gate or a wall of current stands in now
 };
@@ -86,9 +87,9 @@ bool GlukkonSearch::ShutsAgain(const Bot::NavEdge& edge) const
 // An edge a Glukkon can go: a step where it can stand, a drop to a floor, a lift's ride. Not on to the platform of a lift that is elsewhere, but where a switch brings it
 bool GlukkonSearch::Passes(const Bot::NavEdge& edge) const
 {
-    const bool stands = !Node(edge.mFrom).mLow && !Node(edge.mTo).mLow && !Node(edge.mFrom).mRide && !Node(edge.mTo).mRide;
+    const bool stands = Node(edge.mFrom).StandsUp() && Node(edge.mTo).StandsUp() && !Node(edge.mFrom).mRide && !Node(edge.mTo).mRide;
     const bool drops = edge.mKind == Bot::EdgeKind::eFall && !edge.mHung && !edge.mCrouched && edge.mWell < 0;
-    return stands && (edge.mKind == Bot::EdgeKind::eWalk || drops || edge.mKind == Bot::EdgeKind::eLift) && (!mView.LiftIsAway(edge) || !NeedsOf(edge).empty());
+    return stands && ((mMap.IsAStep(edge) && !(edge.mKind == Bot::EdgeKind::eRoll && WallBetween(Node(edge.mFrom), Node(edge.mTo)))) || drops || edge.mKind == Bot::EdgeKind::eLift) && (!mView.LiftIsAway(edge) || !NeedsOf(edge).empty() || (edge.mKind != Bot::EdgeKind::eFall && mStop >= 0 && (Node(edge.mFrom).mLiftStop == mStop || Node(edge.mTo).mLiftStop == mStop)));
 }
 
 bool GlukkonSearch::WallBetween(const Bot::NavNode& from, const Bot::NavNode& to) const
@@ -112,7 +113,7 @@ void GlukkonSearch::AddJump(Cell from, bool left, std::vector<Leg>& legs) const
     const Bot::NavNode& at = Node(from);
     const s32 far = Bot::GameSide::Now().GlukkonJump() / (at.mHalf ? 2 : 1);
     const Cell to = far == 0 ? -1 : mMap.NodeAt(at.mX + (left ? -far : far), at.mY, at.mHalf);
-    if (to < 0 || to == from || Node(to).mLow || IsAHole(Node(to)) || (Node(to).mHazard && !mView.IsGone(Node(to).mClear)) || WallBetween(at, Node(to)))
+    if (to < 0 || to == from || !Node(to).StandsUp() || IsAHole(Node(to)) || (Node(to).mHazard && !mView.IsGone(Node(to).mClear)) || WallBetween(at, Node(to)))
     {
         return;
     }
@@ -133,7 +134,7 @@ std::vector<Leg> GlukkonSearch::From(Cell cell) const
     {
         const Bot::NavEdge& edge = mMap.Edges()[static_cast<std::size_t>(at)];
         const bool taken = edge.mKind == Bot::EdgeKind::eLift || ShutsAgain(edge);
-        const Leg::Kind kind = taken ? Leg::Kind::eTaken : edge.mKind == Bot::EdgeKind::eWalk ? Leg::Kind::eStep : Leg::Kind::eDrop;
+        const Leg::Kind kind = taken ? Leg::Kind::eTaken : mMap.IsAStep(edge) ? Leg::Kind::eStep : Leg::Kind::eDrop;
         Passes(edge) ? legs.push_back({kind, cell, edge.mTo, edge.mLeft, at}) : void();
     }
     for (const VoiceLock& lock : mView.Glukkons().mLocks)
@@ -167,7 +168,7 @@ GlukkonWays::GlukkonWays(const WorldView& view, u32 glukkonId, Cell from) : mVie
     {
         return;
     }
-    const GlukkonSearch search(view);
+    const GlukkonSearch search(view, from);
     std::set<std::pair<s32, Cell>> open = {{0, from}};
     mCame[static_cast<std::size_t>(from)].mFrames = 0;
     while (!open.empty())

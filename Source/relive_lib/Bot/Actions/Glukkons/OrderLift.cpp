@@ -1,4 +1,5 @@
 #include "OrderLift.hpp"
+#include <algorithm>
 #include <set>
 
 namespace BotCore {
@@ -26,15 +27,20 @@ Lines OrderLift::InputToPerform(const WorldView& view) const
     const std::vector<Cell> platform = CellOf(Now(view)) < 0 ? std::vector<Cell>() : Platform(view, on);
     const bool there = CellOf(Now(view)) == on;
     Lines lines;
-    for (const GlukkonWays::Way& way : GlukkonWays(view, mGlukkon.mId, view.CellOf(WhoDoes())).Nearest(platform, kCells))
+    // (first past the middle, seen from the Slig: it stops a cell short of who it follows)
+    std::vector<GlukkonWays::Way> ways = GlukkonWays(view, mGlukkon.mId, view.CellOf(WhoDoes())).Nearest(platform, kCells);
+    std::stable_partition(ways.begin(), ways.end(), [&](const GlukkonWays::Way& way) { return (XOf(view, way.mEnd) > XOf(view, on)) == (XOf(view, CellOf(Now(view))) < XOf(view, on)); });
+    for (const GlukkonWays::Way& way : ways)
     {
         for (const bool comes : {false, true})
         {
             // (one that has come up with it on the lift before is only told to send it)
             if (view.AreTrue(way.mNeeds) && (comes || there))
             {
-                Line line = CallIt(view, way, SligOnItsLift(mSlig.mId), comes);
-                line.insert(line.end(), {GlukkonPilot::Say(GlukkonWord::eDoIt), Step::Until(LiftsRest(false)), Step::Until(GlukkonOn(mGlukkon.mId, mFloor)), Step::Until(LiftsRest())});
+                const Fact stands = At(Who::Slig(mSlig.mId), on); // (on this lift: it may stand on the one it came by)
+                const Line leads = comes ? LeadIt(view, way, stands) : Line();
+                Line line = leads.empty() ? CallIt(view, way, stands, comes) : leads;
+                line.insert(line.end(), {Step::Face(XOf(view, on) < XOf(view, way.mEnd)), Step::Until(SligOnItsLift(mSlig.mId)), GlukkonPilot::Say(GlukkonWord::eDoIt), Step::Until(LiftsRest(false)), Step::Until(GlukkonOn(mGlukkon.mId, mFloor)), Step::Until(LiftsRest()), Step::Until(IsOn(mSlig.mId, mFloor))});
                 lines.push_back(line);
             }
         }
@@ -46,9 +52,9 @@ void OrderLift::Find(const WorldView& view, PossibleActions& offers)
 {
     const std::vector<Bot::NavEdge>& edges = view.Map().Edges();
     const std::vector<Bot::NavNode>& nodes = view.Map().Nodes();
+    const std::vector<Stand> stands = StandsOf(view);
     for (const Glukkon& glukkon : view.Glukkons().mAll)
     {
-        const GlukkonWays ways(view, glukkon.mId, glukkon.mCell);
         std::set<std::pair<s32, s32>> rides; // from which stop to which: the map has a ride for each cell of the platform
         for (std::size_t i = 0; i < edges.size(); i++)
         {
@@ -58,10 +64,11 @@ void OrderLift::Find(const WorldView& view, PossibleActions& offers)
             {
                 continue;
             }
-            const GlukkonWays::Way way = ways.To(Platform(view, edges[i].mFrom));
-            for (const Sligger& slig : way.mEnd >= 0 ? view.Sligs() : std::vector<Sligger>())
+            for (const Stand& slig : stands)
             {
-                if (Hears(slig) && view.ByWalksAlone(CellOf(slig), edges[i].mFrom))
+                const bool level = view.Glukkons().FloorOf(CellOf(slig.mSlig)) == view.Glukkons().FloorOf(edges[i].mFrom);
+                const GlukkonWays::Way way = level ? WayFrom(view, glukkon, slig, Platform(view, edges[i].mFrom)) : GlukkonWays::Way();
+                if (way.mEnd >= 0)
                 {
                     offers.Add<OrderLift>(glukkon, slig, static_cast<s32>(i), view.Glukkons().FloorOf(edges[i].mTo), way);
                 }

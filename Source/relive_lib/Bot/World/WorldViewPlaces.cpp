@@ -34,14 +34,13 @@ bool Inside(const Bot::Entity& e, const Bot::NavNode& n)
     return n.mX >= e.mX1 && n.mX <= e.mX2 && n.mY >= e.mY1 && n.mY <= e.mY2;
 }
 
-// Where Abe may pull a lever: inside its rectangle, from the side the game says (GameSide::PullsALeverFrom), facing it
-std::vector<Lever::Stand> LeverStands(const Bot::NavGraph& map, const Bot::Entity& lever)
+static std::vector<Lever::Stand> LeverStands(const Bot::NavGraph& map, const Bot::Entity& lever, bool underADrill)
 {
     std::vector<Lever::Stand> stands;
     for (std::size_t i = 0; i < map.Nodes().size(); i++)
     {
         const Bot::NavNode& n = map.Nodes()[i];
-        if (n.mRide || n.mLow || !Inside(lever, n)) // (under a low ceiling he crouches: the action key pulls nothing there)
+        if (n.mRide || !n.StandsUp() || n.mLowByADrill != underADrill || !Inside(lever, n)) // (under a low ceiling he crouches: the action key pulls nothing there)
         {
             continue;
         }
@@ -54,6 +53,13 @@ std::vector<Lever::Stand> LeverStands(const Bot::NavGraph& map, const Bot::Entit
         }
     }
     return stands;
+}
+
+// Where Abe may pull a lever: inside its rectangle, from the side the game says (GameSide::PullsALeverFrom), facing it. Under a drill only when it can be pulled nowhere else
+std::vector<Lever::Stand> LeverStands(const Bot::NavGraph& map, const Bot::Entity& lever)
+{
+    const std::vector<Lever::Stand> clear = LeverStands(map, lever, false);
+    return clear.empty() ? LeverStands(map, lever, true) : clear;
 }
 
 // Where he may slap a lock with a spirit in it: the point a cell before him is inside its picture (Abe::Motion_62_Punch), a cell off on either side
