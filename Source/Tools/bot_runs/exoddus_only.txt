@@ -93,6 +93,7 @@ Bot/Ask/TrackSurvey.hpp
 Bot/Moves/FlyerPilot.cpp
 Bot/Moves/FlyerPilot.hpp
 Bot/Moves/GlukkonPilot.cpp
+Bot/Moves/GlukkonWords.cpp
 Bot/Moves/GlukkonPilot.hpp
 Bot/Moves/GlukkonWays.cpp
 Bot/Moves/GlukkonWays.hpp

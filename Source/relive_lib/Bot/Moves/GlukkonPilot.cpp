@@ -5,17 +5,20 @@
 namespace BotCore {
 
 static const s32 kMoveFrames = 900;  // search: a move that takes longer than this fails
-static const s32 kPressFrames = 120; // search: a word or a jump that has not begun and played out by now fails
+static const s32 kPressFrames = 120; // search: a turn that has not begun and played out by now fails
 
-static bool Lost(const Bot::AbeState& body)
+bool GlukkonPilot::Lost(const Bot::AbeState& body)
 {
     return !body.mValid || body.mMove == Bot::Move::eDead;
 }
 
-static bool Stands(const Bot::AbeState& body)
+bool GlukkonPilot::Stands(const Bot::AbeState& body)
 {
     return body.mMove == Bot::Move::eIdle;
 }
+
+static bool Lost(const Bot::AbeState& body) { return GlukkonPilot::Lost(body); }
+static bool Stands(const Bot::AbeState& body) { return GlukkonPilot::Stands(body); }
 
 static u32 DirectionKey(bool left)
 {
@@ -118,78 +121,6 @@ private:
     bool mWent = false;
 };
 
-class GlukkonSpeaks final : public Bot::BodyStep
-{
-public:
-    explicit GlukkonSpeaks(u32 bits, std::function<bool()> needless = nullptr) : mBits(bits), mNeedless(std::move(needless)) {}
-    void Start(const Bot::AbeState&) override
-    {
-        mFrames = 0;
-        mDown = false;
-        mStarted = false;
-    }
-    Bot::PilotStatus Step(const Bot::AbeState& body, u32& bits) override
-    {
-        bits = 0;
-        if (mFrames == 0 && mNeedless && mNeedless())
-        {
-            return Bot::PilotStatus::eDone;
-        }
-        if (++mFrames > kPressFrames || Lost(body))
-        {
-            return Bot::PilotStatus::eFailed;
-        }
-        if (Stands(body) && mStarted)
-        {
-            return Bot::PilotStatus::eDone;
-        }
-        mStarted = mStarted || !Stands(body);
-        // (only a key that goes down counts: held from before it says nothing, so it is let go between two tries)
-        mDown = !mStarted && !mDown;
-        bits = mDown ? mBits : 0;
-        return Bot::PilotStatus::eRunning;
-    }
-
-private:
-    u32 mBits;
-    std::function<bool()> mNeedless;
-    s32 mFrames = 0;
-    bool mDown = false;
-    bool mStarted = false;
-};
-
-// The key goes down and up again: each time it goes down as it stands it says the word
-class GlukkonRepeats final : public Bot::BodyStep
-{
-public:
-    GlukkonRepeats(u32 bits, std::function<bool()> done, s32 maxFrames) : mBits(bits), mDone(std::move(done)), mMaxFrames(maxFrames) {}
-    void Start(const Bot::AbeState&) override
-    {
-        mFrames = 0;
-    }
-    Bot::PilotStatus Step(const Bot::AbeState& body, u32& bits) override
-    {
-        bits = 0;
-        if (++mFrames > mMaxFrames || Lost(body))
-        {
-            return Bot::PilotStatus::eFailed;
-        }
-        const bool done = mDone();
-        if (done && Stands(body))
-        {
-            return Bot::PilotStatus::eDone;
-        }
-        bits = !done && mFrames % 2 == 1 ? mBits : 0;
-        return Bot::PilotStatus::eRunning;
-    }
-
-private:
-    u32 mBits;
-    std::function<bool()> mDone;
-    s32 mMaxFrames;
-    s32 mFrames = 0;
-};
-
 std::shared_ptr<Bot::BodyStep> GlukkonPilot::WalkTo(s32 x)
 {
     return std::make_shared<GlukkonWalks>(x);
@@ -208,40 +139,6 @@ std::shared_ptr<Bot::BodyStep> GlukkonPilot::Jump(bool left)
 std::shared_ptr<Bot::BodyStep> GlukkonPilot::Off(bool left)
 {
     return std::make_shared<GlukkonLeaps>(left, DirectionKey(left));
-}
-
-std::shared_ptr<Bot::BodyStep> GlukkonPilot::Press(u32 bits)
-{
-    return std::make_shared<GlukkonSpeaks>(bits);
-}
-
-static u32 KeyOf(GlukkonWord word)
-{
-    static const u32 kKeys[] = {Bot::Btn::eSpeak1, Bot::Btn::eSpeak2, Bot::Btn::eSpeak3, Bot::Btn::eSpeak4, Bot::Btn::eSpeak5, Bot::Btn::eSpeak6, Bot::Btn::eSpeak7, Bot::Btn::eSpeak8}; // (as GlukkonWord)
-    return kKeys[static_cast<std::size_t>(word)];
-}
-
-Step GlukkonPilot::Say(GlukkonWord word)
-{
-    return Step::Press(KeyOf(word));
-}
-
-Step GlukkonPilot::SayUnless(GlukkonWord word, const Fact& fact)
-{
-    return Step::ByItsPilot([word, fact](const LiveFact& live) {
-        Bot::LineStep says;
-        says.mDrive = std::make_shared<GlukkonSpeaks>(KeyOf(word), live(fact));
-        return says;
-    });
-}
-
-Step GlukkonPilot::SayUntil(GlukkonWord word, const Fact& fact, s32 maxFrames)
-{
-    return Step::ByItsPilot([word, fact, maxFrames](const LiveFact& live) {
-        Bot::LineStep says;
-        says.mDrive = std::make_shared<GlukkonRepeats>(KeyOf(word), live(fact), maxFrames);
-        return says;
-    });
 }
 
 std::vector<Bot::LineStep> GlukkonPilot::Steps(const Line& line, const Bot::NavGraph& map, const LiveFact& live)

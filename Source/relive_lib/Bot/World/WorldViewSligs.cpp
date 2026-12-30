@@ -225,15 +225,6 @@ void WorldView::NoteTakeOverOrder()
     }
 }
 
-// The cell a Slig that is not made yet will stand in: the game's own rule, a ray down from the top left of its rectangle
-static Cell StartsOn(const Bot::NavGraph& map, const Bot::Entity& slig)
-{
-    const s32 half = SligInit::Rule().mRayLength / 2;
-    const Cell cell = map.NodeAt(slig.mX1, slig.mY1 + half, slig.mHalf, half);
-    const Cell near = CellNear(map, slig.mX1, slig.mY2, slig.mHalf); // (a spawner beyond the last cell of its floor: it comes on to it)
-    return cell >= 0 ? cell : near >= 0 ? near : FirstFloorUnder(map, slig.CentreX(), slig.mY1, slig.mHalf);
-}
-
 void WorldView::NoteSligs(const Bot::World& world)
 {
     for (const Bot::Entity& e : world.mEntities)

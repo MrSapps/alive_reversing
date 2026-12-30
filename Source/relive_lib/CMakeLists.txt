@@ -893,6 +893,7 @@ SET(relive_lib_src
     Bot/World/AirMap.cpp
     Bot/Moves/FlyerPilot.cpp
     Bot/Moves/GlukkonPilot.cpp
+    Bot/Moves/GlukkonWords.cpp
     Bot/Actions/Items/Fly.cpp
     Bot/Actions/Items/FlyFind.cpp
     Bot/Actions/Items/LeaveFart.cpp

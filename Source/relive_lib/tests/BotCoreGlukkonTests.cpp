@@ -108,7 +108,7 @@ static std::vector<u32> Keys(const BotCore::Line& line)
     std::vector<u32> keys;
     for (const BotCore::Step& step : line)
     {
-        if (step.mKind == BotCore::Step::Kind::ePress)
+        if (step.mKind == BotCore::Step::Kind::ePress || step.mKind == BotCore::Step::Kind::eByItsPilot)
         {
             keys.push_back(step.mBits);
         }
@@ -333,8 +333,10 @@ TEST(BotCoreGlukkon, ItCallsASligFromBeyondTheLever)
     for (const BotCore::Line& line : lines)
     {
         ASSERT_EQ(line[0].mKind, BotCore::Step::Kind::eMoveTo);
-        EXPECT_GE(map.Nodes()[static_cast<std::size_t>(line[0].mCell)].mX, 600 - 12); // (before the lever itself, or beyond: the Slig stops a cell short of it)
-        EXPECT_TRUE(line[1].mLeft); // (it hears who faces it)
+        // (before the lever itself, or beyond: the Slig stops a cell short of it. From the side it is on first, then for one that is on its way to the other)
+        const s32 x = map.Nodes()[static_cast<std::size_t>(line[0].mCell)].mX;
+        EXPECT_TRUE(&line - lines.data() < 3 ? x >= 600 - 12 : x <= 600 + 12) << x;
+        EXPECT_EQ(line[1].mLeft, x > 300); // (it hears who faces it)
         EXPECT_EQ(Keys(line), (std::vector<u32>{Btn::eSpeak1, Btn::eSpeak2, Btn::eSpeak4}));
     }
 }
