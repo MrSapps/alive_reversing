@@ -132,6 +132,22 @@ TEST(BotCoreVault, ADoorOfTwoLocksWantsBothAndNoWheelsAreWorkedForIt)
     EXPECT_TRUE(Has(offers.All()[0]->ExpectedResult(), BotCore::Changed(BotCore::NumberOfGuid(door.mGuid))));
 }
 
+// The game loads the next level's path where the last one was: the same address, and all the things of the world are of the path that is gone (Necrum's path 3, come to from the Mudomo trial:
+// no way on, with the trial's Fleeches and lever in it)
+TEST(BotCoreVault, APathThatLiesWhereTheLastOneWasIsAnotherPath)
+{
+    const s32 here = 0;
+    World world;
+    EXPECT_FALSE(world.IsOf(&here, 13, 13));
+    world.mPath = &here;
+    world.mLevelOfPath = 13;
+    world.mNumberOfPath = 13;
+    EXPECT_TRUE(world.IsOf(&here, 13, 13));
+    EXPECT_FALSE(world.IsOf(&here, 2, 13));
+    EXPECT_FALSE(world.IsOf(&here, 13, 3));
+    EXPECT_FALSE(world.IsOf(&world, 13, 13));
+}
+
 // All a door waits for is done, it opens in a while and a Fleech is awake on his screen: up to the ledge, down and up again, as often as it takes, and to the door. Not with nobody about
 // (he waits before the door), nor once it is open
 TEST(BotCoreVault, UntilTheDoorOpensHeGoesToAndFroBetweenTheFloors)

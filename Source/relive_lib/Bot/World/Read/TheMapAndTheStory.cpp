@@ -11,9 +11,11 @@ void GameView::MakeTheEntitiesOfANewPath(Reading& reading)
     BaseMap& map = reading.mMap;
     BinaryPath* pPath = reading.mPath;
 
-    if (world.mPath != pPath)
+    if (!world.IsOf(pPath, static_cast<s32>(map.mCurrentLevel), static_cast<s32>(map.mCurrentPath)))
     {
         BuildEntities(*pPath, world);
+        world.mLevelOfPath = static_cast<s32>(map.mCurrentLevel);
+        world.mNumberOfPath = static_cast<s32>(map.mCurrentPath);
         bool slogs = false;
         for (const Entity& e : world.mEntities)
         {

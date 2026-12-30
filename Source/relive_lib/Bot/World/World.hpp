@@ -995,8 +995,11 @@ struct World final
     std::vector<Entity> mEntities;
     // The TLV of each entity, for the reader of the game only
     std::vector<const void*> mTlvs;
-    // The path they are from
+    // The path they are from; the game may put the next one it loads where the last one was, so by its level and number too
     const void* mPath = nullptr;
+    s32 mLevelOfPath = -1;
+    s32 mNumberOfPath = -1;
+    bool IsOf(const void* path, s32 level, s32 number) const { return mPath == path && mLevelOfPath == level && mNumberOfPath == number; }
     s8 mSwitches[256] = {};
     s32 mRescued = 0;
     s32 mKilled = 0;
