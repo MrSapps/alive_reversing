@@ -7,7 +7,7 @@
 namespace BotCore {
 
 static const std::size_t kFloors = 3; // search: the nearest floors of his screen, his own first
-static const s32 kTimesAtMost = 8;    // search: floors he goes to before the door
+static const s32 kTimesAtMost = 6;    // search: floors he goes to before the door
 static const s32 kTimesAWalk = 3;     // search: dearer than to wait before the door, where he can
 
 Facts KeepAway::Preconditions() const
@@ -66,14 +66,9 @@ std::vector<Cell> KeepAway::Floors(const WorldView& view)
     return cells;
 }
 
-// To one floor, to the other and back, so many times in all, and to the door (none: the map has no way of one of these)
-Line KeepAway::ToAndFro(const WorldView& view, Cell first, Cell second, s32 times) const
+// From floor to floor, and to the door (none: the map has no way of one of these)
+Line KeepAway::Round(const WorldView& view, std::vector<Cell> stops) const
 {
-    std::vector<Cell> stops;
-    for (s32 i = 0; i < times; i++)
-    {
-        stops.push_back(i % 2 == 0 ? first : second);
-    }
     stops.push_back(EndCell(view, 0));
     Line line;
     Cell from = view.CellOf(Who::Abe());
@@ -91,20 +86,30 @@ Line KeepAway::ToAndFro(const WorldView& view, Cell first, Cell second, s32 time
     return line;
 }
 
+// Every round of the floors, the shortest first: which of them is free next is a matter of who is after him, and he need not go back to the one he came from
 Lines KeepAway::InputToPerform(const WorldView& view) const
 {
     const std::vector<Cell> floors = EndCell(view, 0) < 0 ? std::vector<Cell>() : Floors(view);
+    std::vector<std::vector<Cell>> rounds = {{}};
     Lines lines;
     for (s32 times = 1; times <= kTimesAtMost; times++)
     {
-        for (const Cell first : floors)
+        std::vector<std::vector<Cell>> longer;
+        for (const std::vector<Cell>& round : rounds)
         {
-            for (const Cell second : floors)
+            for (const Cell next : floors)
             {
-                const Line line = first == second || first == view.CellOf(Who::Abe()) ? Line() : ToAndFro(view, first, second, times);
-                line.empty() ? void() : lines.push_back(line);
+                std::vector<Cell> stops = round;
+                stops.push_back(next);
+                const Line line = next == (round.empty() ? view.CellOf(Who::Abe()) : round.back()) ? Line() : Round(view, stops);
+                if (!line.empty())
+                {
+                    lines.push_back(line);
+                    longer.push_back(stops);
+                }
             }
         }
+        rounds = std::move(longer);
     }
     return lines;
 }
