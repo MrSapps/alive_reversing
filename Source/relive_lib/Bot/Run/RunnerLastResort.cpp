@@ -67,6 +67,13 @@ s32 Runner::OneWayEdge(const Action& action, const WorldView& view)
     return known != mOneWay.end() ? known->second : mOneWay[{here, end}] = WayBack::PassageOf(view, here, end);
 }
 
+// The line in hand ends beyond a well or a drop. What would be the end of him there is not left to be asked again from where he stands then: he can not look first, nor turn round
+bool Runner::IsPastAPassage(const WorldView& view) const
+{
+    bool blind = false;
+    return mChainWho == Who::Abe() && WayBack::PassageOf(view, view.CellOf(Who::Abe()), mChainCell, &blind) >= 0;
+}
+
 // Beyond such an edge every way on is the end of him: another way there comes first, without that edge, then every other action that is of use. With nothing else left it is played all the
 // same (BeginStep): the look asks few starts, so it may be wrong
 bool Runner::GoesAnotherWayFirst(const Action& action, const Bot::Answer& then, const WorldView& view)
