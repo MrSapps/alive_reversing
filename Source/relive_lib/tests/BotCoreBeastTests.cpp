@@ -678,6 +678,7 @@ TEST(BotCoreBeast, AScrabThatHasKilledIsShutInAgainByTheLeverOfItsPen)
         EXPECT_TRUE(has(shuts.ExpectedResult(), BotCore::SwitchIs(167, 0))) << open;
         EXPECT_TRUE(has(shuts.ExpectedResult(), BotCore::Dead(8)));
         EXPECT_TRUE(has(shuts.ExpectedResult(), BotCore::Changed(BotCore::NumberOfGuid(scrab.mGuid))));
+        EXPECT_FALSE(has(leaves.ExpectedResult(), BotCore::Changed(BotCore::NumberOfGuid(scrab.mGuid)))); // (it has no other of its kind: brought back to where it stood)
         const BotCore::Lines lines = shuts.InputToPerform(view);
         ASSERT_FALSE(lines.empty()) << open;
         for (const BotCore::Line& line : lines)

@@ -33,8 +33,8 @@ Facts SetItOn::ExpectedResult() const
     {
         const Facts shut = PullLever(Who::Abe(), *mShuts).ExpectedResult();
         changes.insert(changes.end(), shut.begin(), shut.end());
-        changes.push_back(Changed(mBeastsNumber));
     }
+    changes.insert(changes.end(), mBeastsNumber != 0 ? 1 : 0, Changed(mBeastsNumber));
     return changes;
 }
 
@@ -210,7 +210,7 @@ static void OfferThemAll(const Hunter& beast, s32 from, s32 home, std::vector<Gr
         then.push_back({groups[i].mPrey, groups[i].mAt.back(), groups[i].mAt.back() < groups[i - 1].mAt.back()});
         gates.insert(gates.end(), groups[i].mGates.begin(), groups[i].mGates.end());
     }
-    offers.Add<SetItOn>(beast, groups[0].mPrey, groups[0].mAt, gates, groups[0].mLeft, home, then);
+    offers.Add<SetItOn>(beast, groups[0].mPrey, groups[0].mAt, gates, groups[0].mLeft, home, home != from ? NumberOfGuid(beast.mGuid) : 0, then);
 }
 
 // The lever that turns the first gate between it and them, its own, which is the last of these it goes through on its way back; as that lever stands when the gate is open (it may be
@@ -276,7 +276,7 @@ void SetItOn::Find(const WorldView& view, PossibleActions& offers)
             if (GatesBetween(view.Map(), its, x(prey[0]), group.mGates))
             {
                 const std::optional<Lever> pen = LeverOfItsPen(view, its, group.mLeft);
-                SetItOn kill(beast, prey, group.mAt, group.mGates, group.mLeft, home);
+                SetItOn kill(beast, prey, group.mAt, group.mGates, group.mLeft, home, home != its.mX ? NumberOfGuid(beast.mGuid) : 0);
                 // (only from where he is: a way to the lever of a far pen is no reason for another plan)
                 const auto isHere = [here = view.CellOf(Who::Abe())](const Lever::Stand& stand) { return stand.mCell == here; };
                 if (pen && !group.mGates.empty() && std::any_of(pen->mStands.begin(), pen->mStands.end(), isHere))

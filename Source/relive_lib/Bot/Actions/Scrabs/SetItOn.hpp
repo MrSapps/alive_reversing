@@ -23,8 +23,9 @@ struct MorePrey final
 class SetItOn final : public Action
 {
 public:
-    // prey: those of one screen on the beast's floor, the farthest from it first; gates: what has to be so for it to come to them
-    SetItOn(const Hunter& beast, const std::vector<Hunter>& prey, const std::vector<s32>& at, const Facts& gates, bool left, s32 home = -1, const std::vector<MorePrey>& then = {}) : mBeast(beast.mId), mHowls(!beast.mEatsMeat), mComesDownBy(beast.mComesDownBy), mPrey(prey), mAt(at), mGates(gates), mLeft(left), mHome(home), mThen(then) {}
+    // prey: those of one screen on the beast's floor, the farthest from it first; gates: what has to be so for it to come to them;
+    // moved: its number when it is let go beside the other of its kind (where it stood in his way it is gone too)
+    SetItOn(const Hunter& beast, const std::vector<Hunter>& prey, const std::vector<s32>& at, const Facts& gates, bool left, s32 home = -1, u32 moved = 0, const std::vector<MorePrey>& then = {}) : mBeast(beast.mId), mHowls(!beast.mEatsMeat), mComesDownBy(beast.mComesDownBy), mPrey(prey), mAt(at), mGates(gates), mLeft(left), mHome(home), mBeastsNumber(moved), mThen(then) {}
     // The same, begun at the lever of its own gate, as that one stands once the gate is open: it is walked back in to the end of its pen, and he shuts it in as soon as he is himself
     void ShutItInBy(const Lever& lever, u32 beast) { mShuts = lever; mBeastsNumber = beast; }
     // It can be shut in by a lever, and this is the one that leaves it loose
@@ -56,7 +57,7 @@ private:
     Line WalkedBackAndShutIn(Line line, const Line& pull) const;
     Lines Kills(const WorldView& view, bool home) const;
     std::optional<Lever> mShuts;
-    u32 mBeastsNumber = 0; // (of its guid)
+    u32 mBeastsNumber; // (of its guid; 0: it is where it was afterwards, and as much in his way)
     bool mLoose = false;
     std::vector<MorePrey> mThen; // all it can come to in one go: those of the other screens, the nearest first
 };
