@@ -187,6 +187,7 @@ void Runner::SayNever(const Action& action, const Bot::Answer& answer, bool earl
     Never never = MakeNever(action, answer);
     // (a line of it passed and was not played because the next step failed from its end: when nothing else is left it is done all the same, from the first width on)
     never.mEarly = early || mLineRefused;
+    never.mEarly || std::none_of(mStoppers.begin(), mStoppers.end(), [](const Never::Stopper& stopper) { return stopper.mType == ReliveTypes::eSlig; }) ? void() : void(mMattersWhen.insert(action.Text()));
     never.mFailedBothWays = FailedTheOtherWay(never, true);
     never.mAtStage = mLineRefused ? 0 : mStage;
     never.mSaidIn = mAtCell;

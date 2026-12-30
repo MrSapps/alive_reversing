@@ -11,6 +11,15 @@ static bool IsACreature(ReliveTypes type)
     return type == ReliveTypes::eScrab || type == ReliveTypes::eSlog || type == ReliveTypes::eParamite || type == ReliveTypes::eFleech || type == ReliveTypes::eFlyingSlig || type == ReliveTypes::eSlig;
 }
 
+// He goes to where the next step is done, and a Slig stopped that one at every start from there: how long it looks away was over before he came, or began too late. When he comes is what
+// there is to choose (Barracks, path 7: the button of a machine in the light, and a Slig on the ledge that turns round)
+bool Runner::ComesInTime(const Action& action, const Action& next) const
+{
+    Place place;
+    const Facts needs = next.Preconditions();
+    return action.WhoDoes() == Who::Abe() && next.WhoDoes() == Who::Abe() && mMattersWhen.count(next.Text()) != 0 && action.Destination(place) && std::find(needs.begin(), needs.end(), In(Who::Abe(), place)) != needs.end();
+}
+
 // The next step of the plan, when a creature stopped it that this one has elsewhere, and nothing else of this one is wanted (null: it is done for more than that, or it ends the
 // creature, or nothing else is left to do and it is done unproven)
 const Action* Runner::WhatItIsDoneFor(const Action& action) const
@@ -20,6 +29,10 @@ const Action* Runner::WhatItIsDoneFor(const Action& action) const
         return nullptr;
     }
     const Action& next = *mOffers.All()[static_cast<std::size_t>(mPlan.mSteps[mAt + 1])];
+    if (ComesInTime(action, next) && !Observable(next.ExpectedResult()).empty())
+    {
+        return &next;
+    }
     const Facts changes = action.ExpectedResult();
     const auto movesIt = [&changes](const Never::Stopper& stopper) {
         return stopper.mSwitch < 0 && IsACreature(stopper.mType) && std::find(changes.begin(), changes.end(), Changed(NumberOfGuid(stopper.mTlv))) != changes.end();

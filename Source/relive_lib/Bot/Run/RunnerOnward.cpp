@@ -240,7 +240,7 @@ void Runner::ChainFailed(const Bot::Answer& then, const WorldView& view, s32 sta
 {
     if (mDoneFor)
     {
-        DoesNotHelp(*mOffers.All()[static_cast<std::size_t>(mPlan.mSteps[mAt])], then, view);
+        mLater = mMattersWhen.count(mDoneFor->Text()) != 0 ? NextMoment(start) : 0; mLater > 0 ? void() : DoesNotHelp(*mOffers.All()[static_cast<std::size_t>(mPlan.mSteps[mAt])], then, view);
         return;
     }
     if (mWayOn)

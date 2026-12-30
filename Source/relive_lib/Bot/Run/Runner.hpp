@@ -184,7 +184,7 @@ private:
     void LogKindTraces(const Bot::Answer& answer, bool firstIsShown);
     Facts KeepsOf(const WorldView& view, const Action& action) const;
     Facts WishesOf(const WorldView& view, const Action& action) const;
-    bool GiveUpTheWishes(const Action& action, const WorldView& view, bool calm); static bool SeenWhereHeStands(const Bot::Answer& answer); // a keep was broken in the first turn of every try
+    bool GiveUpTheWishes(const Action& action, const WorldView& view, bool calm); bool ComesInTime(const Action& action, const Action& next) const; static bool SeenWhereHeStands(const Bot::Answer& answer); // a keep was broken in the first turn of every try
     bool AnotherScaresTheDoves(const Action& action) const;
     void NoteApart(const Action& action, const Facts& wishes);
     bool NoTimeToWait() const; // every start of this width comes after what kills him where he stands
@@ -235,8 +235,7 @@ private:
     std::map<u32, s32> mTurnedAway; // a creature (Action::TurnsAway) -> how often it was fed or drawn off on this path
     PossibleActions::Gates mGates;
     std::set<std::size_t> mBadVariants; // the variants of this step of the plan that failed by themselves, whatever the start
-    bool mVaryingShown = false; // the facts that made a search give up are in the log once
-    bool mFault = false; // an action that can not work whatever the starts: the run stops with the sentence in mWhy
+    bool mVaryingShown = false; bool mFault = false; // (the facts that made a search give up are in the log once) // an action that can not work whatever the starts: the run stops with the sentence in mWhy
     std::set<std::string> mTracesShown; // the traces of this step of the plan that are in the log: of its first failed try, and of the first of each kind of stop
     s32 mStepTries = 0;   // the tries and the microseconds of asking this step of the plan has cost (the budget)
     u64 mStepFrames = 0; // the frames the game played for the tries of this step of the plan (the budget: never the clock)
@@ -293,6 +292,7 @@ private:
     s32 mStandsFor = 0; // frames he stands and nothing is asked: what was asked about ends by itself then
     Cell mAtCell = -1;
     Fact mFirstWait; // of the line asked last: the first fact it waits for that did not hold then (key 0: none)
+    std::set<std::string> mMattersWhen; // what a Slig stopped at every start from where he stood: it is asked together with the way there from then on (ComesInTime)
     std::map<std::string, std::pair<Place, std::vector<Cell>>> mNoWayTo; std::multimap<std::string, Cell> mNoLine; // action text -> the cell he stood in when it had no line (the last), or where it began and ended to no use (each)
 };
 
