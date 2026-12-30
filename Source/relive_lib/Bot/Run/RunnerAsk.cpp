@@ -243,6 +243,10 @@ void Runner::NoLine(const Action& action, const WorldView& view)
     {
         return;
     }
+    if (DropStop(action, 0))
+    {
+        return; // (he has got past it by another plan: what it was for is asked from where he is now, not owed it for ever. Bonewerkz: the cell before the drills, from beyond them)
+    }
     mNoLine.erase(action.Text());
     mNoLine.insert({action.Text(), mAtCell});
     mNoWayTo.erase(action.Text());

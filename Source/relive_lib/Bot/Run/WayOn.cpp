@@ -187,6 +187,7 @@ std::shared_ptr<Bot::Ask> WayOn::Next(const Bot::Answer* answer)
         NoteWhoEndedHim(*answer);
         mLastEnd = std::max(mLastEnd, LastFrameOf(*answer));
         mHarmed = mHarmed || std::any_of(answer->mStops.begin(), answer->mStops.end(), [](const Bot::Answer::Stop& stop) { return stop.Harms(); });
+        mByASlig = mByASlig || std::any_of(answer->mStops.begin(), answer->mStops.end(), [](const Bot::Answer::Stop& stop) { return stop.Harms() && stop.mBy == ReliveTypes::eSlig; });
         mPort->Say("[core] looked from f=" + std::to_string(mPort->WorldOf()) + ": " + EndsText(*answer));
         mLooked += (mLooked.empty() ? "" : "; ") + mSaid + ": " + std::to_string(answer->mTried.size()) + " tried" + (answer->mStops.empty() ? "" : ", first stop " + std::string(ReliveTypeName(answer->mStops[0].mBy)));
     }

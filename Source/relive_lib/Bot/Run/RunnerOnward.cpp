@@ -187,7 +187,7 @@ void Runner::WayOnFailed(const Bot::Answer& then, const WorldView& view, s32 sta
         return;
     }
     // (who ends him begins with him, whenever that is: another moment is the same. Not one on its own round: that has not begun with him)
-    const bool alike = !then.mStops.empty() && SameEnds(then.mStops, mWayOnEnds) && !ByOneOnItsOwnRound(view, then);
+    const bool alike = !then.mStops.empty() && SameEnds(then.mStops, mWayOnEnds) && !mWayOn->ByASlig() && !ByOneOnItsOwnRound(view, then);
     mWayOnEnds = then.mStops;
     if (const s32 next = harmed && !alike ? NextMoment(start) : 0)
     {

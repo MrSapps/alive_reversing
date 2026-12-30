@@ -25,6 +25,8 @@ public:
     void SetOnly(const std::string& action) { mOnly = action; }
     // He or the body he drives came to harm in a try: he is in danger there, not only without a plan
     bool Harmed() const { return mHarmed; }
+    // A Slig ended him on one of the ways on: where it stands and looks is another matter a moment later, whoever ended him on the last of them
+    bool ByASlig() const { return mByASlig; }
     // The frame, from the world it looks from, that no try of any way came past (-1: nothing was asked)
     s32 LastEnd() const { return mLastEnd; }
     // How the ways on ended: the last answer of the ones he was to stay after, where others were asked after them
@@ -67,7 +69,7 @@ private:
     std::unique_ptr<WayOn> mBeyond;  // the look from the end of the one under way
     std::unique_ptr<Bot::Answer> mEnded;
     std::map<std::string, Bot::Answer> mEndsOfHim; // the ways on at whose end he died at every start: what the game answered
-    bool mHarmed = false;
+    bool mHarmed = false, mByASlig = false;
     s32 mLastEnd = -1;
     JumpedThings mJumped;
     std::vector<Bot::LineStep> mLine; // of the last question
