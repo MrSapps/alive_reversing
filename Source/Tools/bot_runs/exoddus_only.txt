@@ -9,6 +9,8 @@ Bot/Actions/Glukkons/GlukkonErrand.cpp
 Bot/Actions/Glukkons/GlukkonErrand.hpp
 Bot/Actions/Glukkons/OrderFire.cpp
 Bot/Actions/Glukkons/OrderFire.hpp
+Bot/Actions/Glukkons/OrderAlong.cpp
+Bot/Actions/Glukkons/OrderAlong.hpp
 Bot/Actions/Glukkons/OrderLift.cpp
 Bot/Actions/Glukkons/OrderLift.hpp
 Bot/Actions/Glukkons/OrderPull.cpp
@@ -91,6 +93,7 @@ Bot/Ask/TrackSurvey.hpp
 Bot/Moves/FlyerPilot.cpp
 Bot/Moves/FlyerPilot.hpp
 Bot/Moves/GlukkonPilot.cpp
+Bot/Moves/GlukkonWords.cpp
 Bot/Moves/GlukkonPilot.hpp
 Bot/Moves/GlukkonWays.cpp
 Bot/Moves/GlukkonWays.hpp

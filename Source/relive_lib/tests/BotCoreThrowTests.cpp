@@ -216,6 +216,32 @@ TEST(BotCoreThrow, EveryLineHoldsTheKeyUntilHeLetsGoAndEndsWhenNothingIsInTheAir
     EXPECT_EQ(BotCore::Throw(bomb, true).InputToPerform(view).size(), 5u);
 }
 
+// A floor of two cells is asked from both: of every other cell alone the second was never asked, and the floor was a no (Bonewerkz' path 4: under the ledge of a mine the
+// throw that hits it goes up from the cell beside the one he had come down on)
+TEST(BotCoreThrow, AFloorIsAskedToItsLastCell)
+{
+    Bot::NavInput in = Floor();
+    in.mLines[0] = Line(250, 100, 300, 100, 0);
+    Bot::NavGraph map;
+    map.Build(in);
+    BotCore::WorldView view(map);
+    BotCore::Target bomb = Bomb(4001);
+    bomb.mX = 600;
+    bomb.mY = 60;
+    view.Add(bomb);
+    const BotCore::Cell here = map.NodeAt(262, 100, false);
+    ASSERT_GE(here, 0);
+    view.SetTrue(BotCore::At(BotCore::Who::Abe(), here));
+    view.Refresh();
+    ASSERT_EQ(BotCore::Throw::CellsOfHisFloor(view, 7).size(), 2u);
+    std::set<BotCore::Cell> cells;
+    for (const BotCore::Line& line : BotCore::Throw(bomb, true).InputToPerform(view))
+    {
+        std::for_each(line.begin(), line.end(), [&cells](const BotCore::Step& step) { step.mKind == BotCore::Step::Kind::eMoveTo ? void(cells.insert(step.mCell)) : void(); });
+    }
+    EXPECT_EQ(cells.size(), 1u); // (the other one: his own needs no walk)
+}
+
 // What the world has: a mine there is a target and not dead, one blown up is dead and no target; nothing is offered where nothing gives a grenade
 TEST(BotCoreThrow, TheViewListsTheBombsAndTheMachine)
 {
@@ -1207,4 +1233,21 @@ TEST(BotCoreThrowing, OnlyThePieceThatIsEatenIsAMeal)
     EXPECT_EQ(BotCore::ThrowFacts::ToPickUp({out[0], out[1]}, {eaten})->mX, 4539);
     EXPECT_EQ(BotCore::ThrowFacts::ToPickUp({out[0]}, {eaten}), nullptr);
     EXPECT_EQ(BotCore::ThrowFacts::ToPickUp({out[0]}, {Guid{}})->mX, 465); // (one that does not eat has none: whoever is there first has it)
+}
+
+// Paramonia's temple: its hub gives meat, path 7 rocks, and what he carries stays what it was. With meat in his hand he went from floor to floor to throw it at the Sligs and at a bomb, and was
+// stuck. A throw at who does not eat needs that it is no meat; where rocks are given he throws the meat away first, for he can take none while he has it
+TEST(BotCoreThrow, MeatIsThrownAtWhoEatsItAloneAndThrownAwayWhereRocksAreGiven)
+{
+    const auto has = [](const BotCore::Facts& facts, const BotCore::Fact& fact) { return std::find(facts.begin(), facts.end(), fact) != facts.end(); };
+    const BotCore::Fact noMeat = BotCore::Thrown(BotCore::Throwing::eMeat, false);
+    BotCore::Target slig;
+    slig.mId = 5;
+    slig.mSlig = true;
+    BotCore::Target paramite;
+    paramite.mId = 6;
+    paramite.mEats = true;
+    EXPECT_TRUE(has(BotCore::Throw(slig, true).Preconditions(), noMeat));
+    EXPECT_FALSE(has(BotCore::Throw(paramite, true).Preconditions(), noMeat));
+    EXPECT_TRUE(has(BotCore::ThrowAway(1, 8).ExpectedResult(), noMeat));
 }

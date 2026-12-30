@@ -503,6 +503,67 @@ TEST_F(BotCoreWays, AWayRoundAMineComesBeforeTheOneThroughItAndIsStraightOnceThe
     EXPECT_TRUE(std::all_of(way.begin(), way.end(), [&map](s32 e) { return map.Edges()[static_cast<std::size_t>(e)].mKind == EdgeKind::eWalk; }));
 }
 
+// A stretch of floor that Slogs walk is theirs while one is after him on that floor. One that is after him on another floor at the same height does not come there
+// (Bonewerkz 4: the Slogs of the third and fourth boilers hunted, and the room of the fifth, at their height and two screens on, was shut to him for good)
+TEST_F(BotCoreWays, ASlogAfterHimOnAnotherFloorAtThatHeightIsNotOnThisOne)
+{
+    World world;
+    World::SlogFloor stretch;
+    stretch.mSwitch = World::SlogFloorSwitch(1240, 6);
+    stretch.mX1 = 2250;
+    stretch.mX2 = 2624;
+    stretch.mFloorX1 = 2175;
+    stretch.mFloorX2 = 3000;
+    stretch.mFloorY = 1240;
+    world.mSlogFloors.push_back(stretch);
+    SlogAt slog;
+    slog.mX = 1843;
+    slog.mY = 1239;
+    slog.mChasing = true;
+    world.mSlogs.push_back(slog);
+    EXPECT_EQ(world.Switch(stretch.mSwitch), 1);
+    world.mSlogs[0].mX = 2900; // (on that floor, a screen on from the stretch: it comes along it)
+    EXPECT_EQ(world.Switch(stretch.mSwitch), 0);
+}
+
+// A door that its switch keeps shut lets him out where a mine lies: the mine and the door both bar the way, and both are named (Bonewerkz 4: the door of the fifth
+// boiler opens on a floor where Slogs come, and only that floor was named, so the wheels that open the door were never asked for)
+TEST_F(BotCoreWays, AShutDoorIsNamedWithWhatStandsWhereItLetsHimOut)
+{
+    NavInput in;
+    in.mLines.push_back(Line(0, 100, 800, 100, 0));
+    in.mLines.push_back(Line(0, 300, 800, 300, 0));
+    NavFeature door = Feature(FeatureKind::eDoor, 400, 80, 424, 100);
+    door.mA = 1;
+    door.mB = 2;
+    door.mDestCamera = 0;
+    door.mSwitch = 152;
+    door.mStartClosed = true;
+    door.mGuid = Guid::NewGuid();
+    NavFeature out = Feature(FeatureKind::eDoor, 400, 280, 424, 300);
+    out.mA = 2;
+    out.mB = 1;
+    out.mDestCamera = 0;
+    NavFeature mine = Feature(FeatureKind::eHazard, 402, 280, 422, 302);
+    mine.mSwitch = 88;
+    in.mFeatures = {door, out, mine};
+    NavGraph map;
+    map.Build(in);
+    const BotCore::Cell from = map.NodeAt(300, 100, false);
+    const BotCore::Cell to = map.NodeAt(550, 300, false);
+    ASSERT_GE(from, 0);
+    ASSERT_GE(to, 0);
+    const auto through = std::find_if(map.Edges().begin(), map.Edges().end(), [](const NavEdge& e) { return e.mKind == EdgeKind::eDoor && e.mFeature == 0; });
+    ASSERT_NE(through, map.Edges().end());
+    ASSERT_EQ(through->mClear, 2);
+    BotCore::WorldView view(map);
+    std::vector<s32> things = view.ThingsBefore(from, {to});
+    std::sort(things.begin(), things.end());
+    EXPECT_EQ(things, (std::vector<s32>{0, 2}));
+    view.SetTrue(BotCore::SwitchIs(152, 1));
+    EXPECT_EQ(view.ThingsBefore(from, {to}), std::vector<s32>{2});
+}
+
 // A door of the path that a switch keeps shut is no way while it is: the map names it as what bars the way, and what hangs on the switch two levers set
 // between them (a syncer of their two switches) hangs on each of them (Exoddus' Mines, Tunnel 3)
 TEST_F(BotCoreWays, AShutDoorOfThePathBarsTheWayAndHangsOnTheLeversThatOpenItTogether)
@@ -548,6 +609,57 @@ TEST_F(BotCoreWays, AShutDoorOfThePathBarsTheWayAndHangsOnTheLeversThatOpenItTog
     world.mSwitches[152] = 1;
     const BotCore::WorldView open(world, abe, map);
     EXPECT_FALSE(open.WayEdges(from, to).empty());
+}
+
+// The gate on the short way to a lever is the one that lever opens: that is no way. The way round it, over the ledge, has another gate, with its lever on his side: that
+// gate is what bars him. Where nothing known turns the first gate it stays the thing before him
+TEST_F(BotCoreWays, AGateThatOnlyTheLeverBehindItOpensIsNoWayToThatLever)
+{
+    NavInput in;
+    in.mCamW = 1024;
+    in.mCamH = 480;
+    in.mLines.push_back(Line(250, 260, 610, 260, 0));
+    in.mLines.push_back(Line(300, 160, 560, 160, 0));
+    NavFeature up = Feature(FeatureKind::eHoist, 300, 160, 324, 260);
+    up.mDir = 2;
+    NavFeature down = Feature(FeatureKind::eHoist, 536, 160, 560, 260);
+    down.mDir = 2;
+    NavFeature below = Feature(FeatureKind::eBarrier, 450, 200, 474, 260);
+    below.mSwitch = 9;
+    NavFeature above = Feature(FeatureKind::eBarrier, 450, 100, 474, 160);
+    above.mSwitch = 8;
+    for (NavFeature* gate : {&below, &above})
+    {
+        gate->mStartClosed = true;
+        gate->mSolid = true;
+        gate->mGuid = Guid::NewGuid();
+    }
+    in.mFeatures = {up, down, below, above};
+    NavGraph map;
+    map.Build(in);
+    AbeState abe;
+    abe.mValid = true;
+    abe.mOnGround = true;
+    abe.mX = 340;
+    abe.mY = 260;
+    for (const bool known : {true, false})
+    {
+        World world;
+        Entity far = MakeEntity(EntityKind::eLever, 1, 560, 240, 614, 260);
+        far.mSwitch = known ? 9 : 7;
+        Entity near = MakeEntity(EntityKind::eLever, 2, 250, 240, 299, 260);
+        near.mSwitch = 8;
+        world.mEntities = {far, near};
+        const BotCore::WorldView view(world, abe, map);
+        ASSERT_EQ(view.Levers().size(), 2u);
+        std::vector<BotCore::Cell> to;
+        for (const BotCore::Lever::Stand& stand : view.Levers()[0].mStands)
+        {
+            to.push_back(stand.mCell);
+        }
+        ASSERT_FALSE(to.empty());
+        EXPECT_EQ(view.ThingsBefore(view.CellOf(BotCore::Who::Abe()), to), std::vector<s32>{known ? 3 : 2});
+    }
 }
 
 // A mine in the cell of a door that stands open: the mine is what bars the way, and once it is gone nothing does (FeeCo's Terminal 1)
@@ -2908,6 +3020,14 @@ TEST_F(BotCoreWays, HeRunsToALeverAndPullsItInOneLine)
     ASSERT_GE(lines[0].size(), 2u);
     EXPECT_EQ(lines[0].front().mKind, BotCore::Step::Kind::eMoveTo);
     EXPECT_EQ(lines[0].back().mFact, BotCore::SwitchIs(70, 1));
+    // (and each line once more with the run back to where he began: where what falls on the lever's place lets nobody stay)
+    ASSERT_EQ(lines.size() % 2, 0u);
+    const BotCore::Line& out = lines[lines.size() / 2];
+    ASSERT_GT(out.size(), lines[0].size());
+    EXPECT_EQ(out[lines[0].size() - 1].mFact, BotCore::SwitchIs(70, 1));
+    EXPECT_EQ(out.back().mKind, BotCore::Step::Kind::eMoveTo);
+    EXPECT_NE(offers.All()[0]->EndCell(view, 0), view.CellOf(BotCore::Who::Abe()));
+    EXPECT_EQ(offers.All()[0]->EndCell(view, lines.size() / 2), view.CellOf(BotCore::Who::Abe()));
     BotCore::FindAll(view, offers);
     const Goap::Plan plan = BotCore::Plan().Make(view, {BotCore::SwitchIs(70, 1)}, offers, {});
     ASSERT_EQ(plan.mSteps.size(), 2u);
@@ -2997,6 +3117,44 @@ TEST_F(BotCoreWays, APassageWithNoWayBackIsFoundAndCanBeShut)
     map.OpenAgain();   // (he left the path and comes in anew)
     const BotCore::WorldView anew(map);
     EXPECT_FALSE(anew.WayEdges(from, to).empty());
+}
+
+// Beyond a passage with no way back he goes to and fro over a drop he can climb back up from: that drop is one passage however often he takes it, and the one he is shut in
+// behind is still the one he is put back before (Bonewerkz' path 4: 38 times down a step between two lots of mines, and the hop that took him in between them was kept no more)
+TEST_F(BotCoreWays, ToAndFroOverADropHeCanClimbKeepsThePassageHeIsShutInBehind)
+{
+    NavInput in = WithAbesPortal();
+    in.mLines.push_back(Line(1450, 160, 1550, 160, 0)); // (a ledge beyond the portal: off its right end he falls, at its left end he climbs it)
+    NavFeature hoist = Feature(FeatureKind::eHoist, 1450, 160, 1474, 260);
+    hoist.mDir = 2;
+    in.mFeatures.push_back(hoist);
+    NavGraph map;
+    map.Build(in);
+    const BotCore::Cell near = map.NodeAt(400, 260, false);
+    const BotCore::Cell to = map.NodeAt(1424, 260, false);
+    const BotCore::Cell up = map.NodeAt(1525, 160, false);
+    const BotCore::Cell down = map.NodeAt(1575, 260, false);
+    const BotCore::WorldView view(map);
+    bool blind = false;
+    ASSERT_GE(BotCore::WayBack::PassageOf(view, up, down, &blind, true), 0);
+    ASSERT_TRUE(blind); // (a fall, and the ledge takes him up again)
+    BotCore::WayBack back;
+    u32 frame = 0;
+    const auto world = [&frame]() {
+        Bot::Checkpoint kept;
+        kept.mFrame = ++frame;
+        return kept;
+    };
+    back.Note(view, near, to, "Go through", world);
+    for (s32 time = 0; time < 20; time++)
+    {
+        back.Note(view, down, up, "Go up", world);
+        back.Note(view, up, down, "Go down", world);
+    }
+    std::string what;
+    ASSERT_TRUE(back.Choose(map, {}, what));
+    EXPECT_NE(what.find("which is shut now"), std::string::npos) << what;
+    EXPECT_EQ(back.BackTo(), 1u);
 }
 
 // He has been put back before a portal for who stopped him beyond it, as often as that is done, and then the portal is shut. The worlds from before are others now, without that way: each

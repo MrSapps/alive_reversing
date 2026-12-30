@@ -25,6 +25,7 @@ public:
     }
     bool MountStands(s32& x, s32& y) const override;
     void StandAbeIdle() const override;
+    void CrouchAbe() const override;
     const char* DeathWithoutObject(s16 motion) const override;
     bool SligKnowsOfAbe(BaseAliveGameObject& slig) const override;
     bool GameEnds() const override;
@@ -64,6 +65,7 @@ public:
     Talk TalkOf(const Guid& tlvGuid) const override; // (Ae/AeTalk.cpp)
     static Talk HowFar(::SecurityDoorStates state);
     s32 Carried() const override;
+    bool CarriesMeat() const override;
     bool LetsGoOfAThrow() const override;
     bool HasShrykull() const override;
     s32 CellsAFollowerStopsFromHim() const override;

@@ -7,6 +7,7 @@
 #include "Bot/Moves/GlukkonPilot.hpp"
 #include "Bot/Moves/GlukkonWays.hpp"
 #include "Bot/Actions/Glukkons/OrderFire.hpp"
+#include "Bot/Actions/Glukkons/OrderAlong.hpp"
 #include "Bot/Actions/Glukkons/OrderLift.hpp"
 #include "Bot/Actions/Glukkons/OrderPull.hpp"
 #include "Bot/Actions/Glukkons/StepOnMine.hpp"
@@ -107,7 +108,7 @@ static std::vector<u32> Keys(const BotCore::Line& line)
     std::vector<u32> keys;
     for (const BotCore::Step& step : line)
     {
-        if (step.mKind == BotCore::Step::Kind::ePress)
+        if (step.mKind == BotCore::Step::Kind::ePress || step.mKind == BotCore::Step::Kind::eByItsPilot)
         {
             keys.push_back(step.mBits);
         }
@@ -332,10 +333,97 @@ TEST(BotCoreGlukkon, ItCallsASligFromBeyondTheLever)
     for (const BotCore::Line& line : lines)
     {
         ASSERT_EQ(line[0].mKind, BotCore::Step::Kind::eMoveTo);
-        EXPECT_GT(map.Nodes()[static_cast<std::size_t>(line[0].mCell)].mX, 600);
-        EXPECT_TRUE(line[1].mLeft); // (it hears who faces it)
+        // (before the lever itself, or beyond: the Slig stops a cell short of it. From the side it is on first, then for one that is on its way to the other)
+        const s32 x = map.Nodes()[static_cast<std::size_t>(line[0].mCell)].mX;
+        EXPECT_TRUE(&line - lines.data() < 3 ? x >= 600 - 12 : x <= 600 + 12) << x;
+        EXPECT_EQ(line[1].mLeft, x > 300); // (it hears who faces it)
         EXPECT_EQ(Keys(line), (std::vector<u32>{Btn::eSpeak1, Btn::eSpeak2, Btn::eSpeak4}));
     }
+}
+
+// A floor with the lever on it below the end of another, where the Glukkon and the Slig are: it takes the Slig along over the end first (Bonewerkz' ender, path 9). The Slig is
+// on the lower floor for the pull, and the Glukkon too
+TEST(BotCoreGlukkon, ItTakesASligAlongOverTheEndToTheLeverBelow)
+{
+    const InExoddus game;
+    NavInput in = OneScreen();
+    in.mLines.push_back(Line(250, 160, 500, 160, 0));
+    in.mLines.push_back(Line(250, 260, 900, 260, 0));
+    NavGraph map;
+    map.Build(in);
+    World world;
+    AddIt(world, 400, 160);
+    HeHoldsIt(world);
+    AddSlig(world, 5, 300, 160);
+    world.mEntities.push_back(Thing(EntityKind::eLever, 1, 665, 735, 260, 30));
+    const BotCore::WorldView view(world, AbeState(), map);
+    BotCore::PossibleActions offers;
+    BotCore::OrderAlong::Find(view, offers);
+    ASSERT_FALSE(offers.All().empty());
+    const BotCore::Facts brought = offers.All()[0]->ExpectedResult();
+    ASSERT_EQ(brought.size(), 2u);
+    EXPECT_TRUE(Has(brought, BotCore::GlukkonOn(kIt, view.Glukkons().FloorOf(map.NodeAt(700, 260, false)))));
+    EXPECT_FALSE(view.AreTrue(brought));
+    const BotCore::Lines lines = offers.All()[0]->InputToPerform(view);
+    ASSERT_FALSE(lines.empty());
+    EXPECT_EQ(Keys(lines[0]), (std::vector<u32>{Btn::eSpeak1, Btn::eSpeak2}));
+    BotCore::PossibleActions pulls;
+    BotCore::OrderPull::Find(view, pulls);
+    ASSERT_EQ(pulls.All().size(), 1u);
+    for (const BotCore::Fact& fact : brought)
+    {
+        EXPECT_TRUE(Has(pulls.All()[0]->Preconditions(), fact));
+    }
+}
+
+// Under a drill that hangs over its head it stands: it is still until its switch is turned, and the game says when it is not. Under a ceiling it does not
+TEST(BotCoreGlukkon, UnderADrillItStandsAndUnderACeilingItDoesNot)
+{
+    const InExoddus game;
+    for (const bool drill : {true, false})
+    {
+        NavInput in = OneFloor();
+        if (drill)
+        {
+            NavFeature sweep;
+            sweep.mKind = FeatureKind::eSweep;
+            sweep.mX1 = 500;
+            sweep.mX2 = 650;
+            sweep.mY1 = 200;
+            sweep.mY2 = 220;
+            in.mFeatures.push_back(sweep);
+        }
+        else
+        {
+            in.mLines.push_back(Line(650, 220, 500, 220, 3));
+        }
+        NavGraph map;
+        map.Build(in);
+        World world;
+        AddIt(world, 400, 260);
+        HeHoldsIt(world);
+        const BotCore::WorldView view(world, AbeState(), map);
+        const BotCore::Cell under = map.NodeAt(575, 260, false);
+        ASSERT_TRUE(map.Nodes()[static_cast<std::size_t>(under)].mLow);
+        EXPECT_EQ(map.Nodes()[static_cast<std::size_t>(under)].StandsUp(), drill);
+        const BotCore::GlukkonWays ways(view, kIt, map.NodeAt(400, 260, false));
+        EXPECT_EQ(ways.To({map.NodeAt(800, 260, false)}).mEnd >= 0, drill);
+    }
+}
+
+// A Slig its spawner lets out in the air comes down on the first floor below
+TEST(BotCoreGlukkon, ASligLetOutInTheAirIsHadOnTheFloorBelow)
+{
+    const InExoddus game;
+    NavGraph map;
+    map.Build(OneFloor());
+    World world;
+    AddIt(world, 400, 260);
+    world.mEntities.push_back(MakeEntity(EntityKind::eSlig, 5, 588, 60, 612, 84));
+    world.mEntities.back().mGuid = Guid::NewGuid();
+    const BotCore::WorldView view(world, AbeState(), map);
+    ASSERT_EQ(view.Sligs().size(), 1u);
+    EXPECT_EQ(view.Sligs()[0].mFloorCell, map.NodeAt(600, 260, false));
 }
 
 // One that waits for its switch is called, taken over and made to answer: the plan finds that by the needs alone. Once it is there it needs no call

@@ -140,6 +140,21 @@ bool NavGraph::FindPath(s32 from, s32 to, const EdgeCost& cost, std::vector<s32>
                     { return node == to; }, cost, path, totalCost);
 }
 
+// What a hop, a fall or a running jump hangs on, for whoever counts the reckoned ones: its side, its take-off, and the things of the path at either end
+std::string NavGraph::WhyOf(const NavEdge& e) const
+{
+    if (e.mKind != EdgeKind::eHop && e.mKind != EdgeKind::eFall && e.mKind != EdgeKind::eRunJump)
+    {
+        return "";
+    }
+    const NavNode& a = mNodes[static_cast<std::size_t>(e.mFrom)];
+    const NavNode& b = mNodes[static_cast<std::size_t>(e.mTo)];
+    const FeatureKind by = e.mFeature >= 0 ? mInput.mFeatures[static_cast<std::size_t>(e.mFeature)].mKind : FeatureKind::eHoist;
+    return std::string(e.mLeft ? " left" : " right") + (e.mKind == EdgeKind::eRunJump ? " off " + std::to_string(e.mX) : "") + (e.mX2 != 0 ? " joined" : "") + (e.mCrouched ? " crouched" : "") + (e.mWell >= 0 ? " well" : "") +
+           (e.mOnTrap >= 0 ? " ontrap" : "") + (e.mShaft >= 0 ? " shaft" : "") + (a.mLiftStop >= 0 || b.mLiftStop >= 0 ? " lift" : "") + (a.mTrapDoor >= 0 || b.mTrapDoor >= 0 ? " trap" : "") + (a.mRide || b.mRide ? " ride" : "") +
+           (a.mLow ? " low" : "") + (a.mHalf ? " half" : "") + (by == FeatureKind::eTrapDoor ? " bytrap" : by == FeatureKind::eLiftStop ? " bylift" : "") + (e.mLetsGo ? " letsgo" : "") + (e.mOnlyWalked ? " onlywalked" : "");
+}
+
 std::string NavGraph::Text() const
 {
     std::string out;
@@ -179,7 +194,7 @@ std::string NavGraph::Text() const
         }
         const NavNode& a = mNodes[mLineFirst[i]];
         const NavNode& b = mNodes[mLineFirst[i] + mLineCount[i] - 1];
-        out += "floor" + std::to_string(i) + (a.mHalf ? " bg" : " fg") + " x " + std::to_string(a.mX) + ".." + std::to_string(b.mX) + " y " + std::to_string(a.mY) + (a.mY != b.mY ? ".." + std::to_string(b.mY) : "") + " cells " + std::to_string(mLineCount[i]);
+        out += "floor" + std::to_string(i) + (a.mHalf ? " bg" : " fg") + " x " + std::to_string(a.mX) + ".." + std::to_string(b.mX) + " y " + std::to_string(a.mY) + (a.mY != b.mY ? ".." + std::to_string(b.mY) : "") + " cells " + std::to_string(mLineCount[i]) + (a.mTrapDoor >= 0 ? " trapdoor" : a.mLiftStop >= 0 ? " liftfloor" : "");
         // (and the cells of it in shadow)
         std::string hidden;
         for (s32 k = 0; k < mLineCount[i]; k++)
@@ -202,7 +217,7 @@ std::string NavGraph::Text() const
         {
             continue;
         }
-        out += EdgeName(e) + " " + std::to_string(a.mX) + "," + std::to_string(a.mY) + " -> " + std::to_string(b.mX) + "," + std::to_string(b.mY) + (e.mFeature >= 0 ? " f" + std::to_string(e.mFeature) : "") + (e.mHung ? " hung" : "") + " cost " + std::to_string(e.mCost) + (e.mMeasured ? " measured" : "") + "\n";
+        out += EdgeName(e) + " " + std::to_string(a.mX) + "," + std::to_string(a.mY) + " -> " + std::to_string(b.mX) + "," + std::to_string(b.mY) + (e.mFeature >= 0 ? " f" + std::to_string(e.mFeature) : "") + (e.mHung ? " hung" : "") + " cost " + std::to_string(e.mCost) + (e.mMeasured ? " measured" : "") + WhyOf(e) + "\n";
     }
     for (const NavExit& x : mExits)
     {

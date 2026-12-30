@@ -6,6 +6,7 @@
 namespace BotCore {
 
 static const std::size_t kGoalsLookedAt = 3; // search: what is wanted next is looked at this far
+static const s32 kWidthsOfTheOnlyOne = 2;     // search: the one action that is looked for is asked at the first two widths
 static const std::size_t kLookedShown = 400;  // packing: enough of what was asked for the log
 static const std::size_t kGoneOnFrom = 4;    // search: so many of the lines he can not stay at the end of are asked with what comes after them
 static const s32 kTurnsForAnAsk = 200;       // search: a bound against a Runner that thinks for ever without a question
@@ -95,14 +96,17 @@ bool WayOn::Begin(const WorldView& now)
     }
     // (the ones before stay: what they asked may be asked once more, and reads them)
     mOffers.push_back(std::make_unique<PossibleActions>());
-    mRunners.push_back(std::make_unique<Runner>(*mPort, *mOffers.back(), [find = mWanted[mAt].mFind](const WorldView& view, PossibleActions& offers) {
+    mRunners.push_back(std::make_unique<Runner>(*mPort, *mOffers.back(), [this, find = mWanted[mAt].mFind](const WorldView& view, PossibleActions& offers) {
         find(view, offers);
         offers.DropWhatOnlyMakesRoom(); // (one step is all that is looked at: what it makes room for is not)
+        // (nor is the same lever pulled back once more, whatever else is done with it)
+        offers.DropIf([this](const Action& offer) { return (!mOnly.empty() && offer.Text() != mOnly) || std::any_of(mDone.begin(), mDone.end(), [&offer](const Never& done) { return !done.mAction.empty() && done.mAction == offer.DoesAlso(); }); });
     }));
     mRunner = mRunners.back().get();
     mRunner->Begin(now, {mWanted[mAt].mFact});
     mRunner->TakeLearnedFrom(mLearned);
     mRunner->Owe(mDone);
+    mRunner->ForgetNeversOf(mOnly); // (it was refused before what is done for it now)
     mRunner->SetMindsMudokons(mLearned.MindsMudokons());
     return true;
 }
@@ -128,6 +132,34 @@ static std::string EndsText(const Bot::Answer& answer)
            " at " + std::to_string(first.mX) + "," + std::to_string(first.mY) + ", the last at frame " + std::to_string(LastFrameOf(answer));
 }
 
+// A line got him where he was to go and he died there after it, at every start: the game names who did it
+void WayOn::NoteWhoEndedHim(const Bot::Answer& answer)
+{
+    const auto diedThere = [](const Bot::Answer::Stop& stop) { return stop.mKind == Bot::StopKind::eAbeDead && stop.mInTail; };
+    if (answer.mVerdict == Bot::Verdict::eCantStay && !answer.mStops.empty() && std::all_of(answer.mStops.begin(), answer.mStops.end(), diedThere))
+    {
+        mEndsOfHim.insert({mLast.mAction, answer});
+    }
+}
+
+// Where one gait of a way on ended he died at every start, by hunters that another action on offer there kills: its other gaits and later starts are not tried, he
+// does not go there while they live. The answer is the one the game gave, so they are the stoppers of that way on and the look goes on to the kill
+bool WayOn::AnsweredAsItEndedThere(const WorldView& now)
+{
+    const auto ended = mEndsOfHim.find(mRunner->InHand());
+    const auto& offers = mOffers.back()->All();
+    const auto killed = [&](const Bot::Answer::Stop& stop) {
+        const auto hunter = std::find_if(now.Hunters().begin(), now.Hunters().end(), [&stop](const Hunter& one) { return one.mGuid == stop.mByTlv; });
+        return hunter != now.Hunters().end() && std::any_of(offers.begin(), offers.end(), [&](const std::unique_ptr<Action>& offer) {
+            const Facts changes = offer->ExpectedResult();
+            return offer->Text() != mRunner->InHand() && std::find(changes.begin(), changes.end(), Dead(hunter->mId)) != changes.end();
+        });
+    };
+    const bool there = ended != mEndsOfHim.end() && std::all_of(ended->second.mStops.begin(), ended->second.mStops.end(), killed);
+    there ? mPort->Answered(ended->second) : void();
+    return there;
+}
+
 std::shared_ptr<Bot::Ask> WayOn::Next(const Bot::Answer* answer)
 {
     const std::unique_ptr<WorldView> now = mPort->Look();
@@ -151,6 +183,7 @@ std::shared_ptr<Bot::Ask> WayOn::Next(const Bot::Answer* answer)
         {
             mCantStay.push_back(mLast);
         }
+        NoteWhoEndedHim(*answer);
         mLastEnd = std::max(mLastEnd, LastFrameOf(*answer));
         mHarmed = mHarmed || std::any_of(answer->mStops.begin(), answer->mStops.end(), [](const Bot::Answer::Stop& stop) { return stop.Harms(); });
         mPort->Say("[core] looked from f=" + std::to_string(mPort->WorldOf()) + ": " + EndsText(*answer));
@@ -160,7 +193,7 @@ std::shared_ptr<Bot::Ask> WayOn::Next(const Bot::Answer* answer)
     {
         for (s32 i = 0; i < kTurnsForAnAsk && mRunner->Step(*now) == Turn::eAsking; i++)
         {
-            if (std::shared_ptr<Bot::Ask> ask = mPort->Taken())
+            if (std::shared_ptr<Bot::Ask> ask = mPort->Taken(); ask && !AnsweredAsItEndedThere(*now))
             {
                 // (the last one said before the line is played is the one that passed)
                 const std::string by = FactText(mWanted[mAt].mFact) + " by " + mRunner->InHand();
@@ -174,8 +207,8 @@ std::shared_ptr<Bot::Ask> WayOn::Next(const Bot::Answer* answer)
                     ask->mLine[0].mPrim.mKeen = true;
                 }
                 mLine = ask->mLine;
-                mLast = {ask, mRunner->InHand()};
-                return ask;
+                mLast = {ask, mRunner->InHand(), mRunner->WayInHand()};
+                return mOnly.empty() || ask->mStarts.mFirst <= Widen::StartsOf(kWidthsOfTheOnlyOne - 1).mLast ? ask : nullptr;
             }
         }
         const JumpedThings jumped = mRunner->WhatHeJumped();

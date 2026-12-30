@@ -24,6 +24,13 @@ void AeSide::StandAbeIdle() const
     ::gAbe->mLandSoftly = false; // (as Oddysee's)
 }
 
+void AeSide::CrouchAbe() const
+{
+    StandAbeIdle();
+    ::gAbe->mCurrentMotion = ::eAbeMotions::Motion_17_CrouchIdle_456BC0;
+    ::gAbe->mbMotionChanged = true; // (his animation too)
+}
+
 const char* AeSide::DeathWithoutObject(s16 motion) const
 {
     using M = ::eAbeMotions;

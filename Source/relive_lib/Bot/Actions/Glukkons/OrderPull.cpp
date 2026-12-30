@@ -3,6 +3,36 @@
 namespace BotCore {
 
 static const std::size_t kCells = 3; // search: cells it speaks from
+static const s32 kToComeOn = 600;    // search: turns until it has come from the other end of the screen
+static const s32 kForTheFirst = 200; // search: turns until the first Slog is there
+static const s32 kForASlog = 40;     // search: turns a Slog takes to come and fall, at most
+
+// What the lever lets loose is after both. The Slig pulls it from the side away from the kennel, so that it looks that way, and fires until none comes any more. The Glukkon stands in the
+// very cell (the bullets go past one that is so near: Bullet::ShootObject) and has it come on, past the lever it stops before, until it is there too
+Lines OrderPull::AgainstTheKennel(const WorldView& view, const Kennel& kennel) const
+{
+    const Bot::NavNode& floor = view.Map().Nodes()[static_cast<std::size_t>(mLever.mStands[0].mCell)];
+    const s32 step = Bot::NavGraph::GridStep(floor.mHalf);
+    const bool left = XOf(view, kennel.mCell) < mLever.mX;
+    const Cell behind = view.Map().NodeAt(mLever.mX + (left ? step : -step), floor.mY, floor.mHalf);
+    const GlukkonWays::Way way = GlukkonWays(view, mGlukkon.mId, view.CellOf(WhoDoes())).To({behind});
+    if (way.mEnd < 0 || !view.AreTrue(way.mNeeds))
+    {
+        return {};
+    }
+    const Fact there = At(Who::Slig(mSlig.mId), behind);
+    Line line = CallIt(view, way, SligHears(mSlig.mId), false);
+    line.insert(line.end(), {GlukkonPilot::SayUntil(GlukkonWord::eComeHere, there, kToComeOn), Step::Until(SligHears(mSlig.mId)), GlukkonPilot::Say(GlukkonWord::eDoIt)});
+    WaitFor(view, mLever, mFall, line);
+    line.push_back(GlukkonPilot::SayUntil(GlukkonWord::eKillEm, Dead(kennel.mId), kForTheFirst + kForASlog * kennel.mMore));
+    for (const Hunter& hunter : view.Hunters())
+    {
+        // (one that slept there is woken by them)
+        hunter.mId != kennel.mId && hunter.mCell >= 0 && view.Glukkons().FloorOf(hunter.mCell) == view.Glukkons().FloorOf(kennel.mCell) ? line.push_back(GlukkonPilot::SayUntil(GlukkonWord::eKillEm, Dead(hunter.mId), kForTheFirst)) : void();
+    }
+    line.push_back(Step::Until(SligHears(mSlig.mId))); // (its last shot is over)
+    return {line};
+}
 
 Lines OrderPull::InputToPerform(const WorldView& view) const
 {
@@ -11,49 +41,70 @@ Lines OrderPull::InputToPerform(const WorldView& view) const
     {
         return {}; // (it is in the air)
     }
-    const bool by = IsBy(view, mLever.mX, slig);
-    const Fact stands = SligComesBy(mSlig.mId, mLever.mId);
-    Lines lines;
-    for (const GlukkonWays::Way& way : GlukkonWays(view, mGlukkon.mId, view.CellOf(WhoDoes())).Nearest(SpeaksFrom(view, mLever.mX, slig), kCells))
+    if (const Kennel* kennel = LetsLoose(view, mLever))
     {
-        for (const bool comes : {false, true})
+        return AgainstTheKennel(view, *kennel);
+    }
+    const Fact stands = SligComesBy(mSlig.mId, mLever.mId);
+    const bool isLeft = XOf(view, slig) < mLever.mX;
+    const GlukkonWays from(view, mGlukkon.mId, view.CellOf(WhoDoes()));
+    struct Way final
+    {
+        GlukkonWays::Way mTo;
+        bool mComes;
+    };
+    std::vector<Way> ways;
+    const auto add = [&](const std::vector<Cell>& cells, bool comes) {
+        for (const GlukkonWays::Way& to : from.Nearest(cells, kCells))
         {
-            // (one that stands by the lever is only told to pull it)
-            if (!view.AreTrue(way.mNeeds) || (!comes && !by))
-            {
-                continue;
-            }
-            Line line = CallIt(view, way, stands, comes);
-            if (mFall.mOn >= 0)
-            {
-                StepOnTo(view, mGlukkon, way.mEnd, mFall, line);
-                line.push_back(Step::Face(mLever.mX < XOf(view, mFall.mOn))); // (it hears who faces it)
-            }
-            line.push_back(GlukkonPilot::Say(GlukkonWord::eDoIt));
-            WaitFor(view, mLever, mFall, line);
-            lines.push_back(line);
+            view.AreTrue(to.mNeeds) ? ways.push_back({to, comes}) : void();
         }
+    };
+    // (one that stands by the lever is only told to pull it. One that comes stops before it from either side, and it may be on its way to the other)
+    add(IsBy(view, mLever.mX, slig) ? SpeaksFrom(view, mLever.mX, slig) : std::vector<Cell>(), false);
+    add(Beyond(view, mLever.mX, slig, isLeft), true);
+    add(Beyond(view, mLever.mX, slig, !isLeft), true);
+    Lines lines;
+    for (const Way& way : ways)
+    {
+        const Line leads = way.mComes ? LeadIt(view, way.mTo, stands) : Line();
+        Line line = leads.empty() ? CallIt(view, way.mTo, stands, way.mComes) : leads;
+        if (mFall.mOn >= 0)
+        {
+            StepOnTo(view, mGlukkon, way.mTo.mEnd, mFall, line);
+            line.push_back(Step::Face(mLever.mX < XOf(view, mFall.mOn))); // (it hears who faces it)
+        }
+        line.push_back(GlukkonPilot::Say(GlukkonWord::eDoIt));
+        WaitFor(view, mLever, mFall, line);
+        lines.push_back(line);
     }
     return lines;
+}
+
+const Kennel* OrderPull::LetsLoose(const WorldView& view, const Lever& lever)
+{
+    const auto it = std::find_if(view.Kennels().begin(), view.Kennels().end(), [&](const Kennel& kennel) { return kennel.mSwitch > 1 && kennel.mSwitch == lever.mSwitch && !lever.mStands.empty() && view.Glukkons().FloorOf(kennel.mCell) == view.Glukkons().FloorOf(lever.mStands[0].mCell); });
+    return it == view.Kennels().end() ? nullptr : &*it;
 }
 
 // It gets to the lever on foot: told to come it walks, and goes over no gap but into it
 bool OrderPull::Reaches(const WorldView& view, const Sligger& slig, const Lever& lever)
 {
-    return Hears(slig) && !lever.mStands.empty() && view.Glukkons().FloorOf(CellOf(slig)) == view.Glukkons().FloorOf(lever.mStands[0].mCell) && view.ByWalksAlone(CellOf(slig), lever.mStands[0].mCell);
+    return Hears(slig) && !lever.mStands.empty() && view.Glukkons().FloorOf(CellOf(slig)) == view.Glukkons().FloorOf(lever.mStands[0].mCell);
 }
 
 void OrderPull::Find(const WorldView& view, PossibleActions& offers)
 {
+    const std::vector<Stand> stands = StandsOf(view);
     for (const Glukkon& glukkon : view.Glukkons().mAll)
     {
         const GlukkonWays ways(view, glukkon.mId, glukkon.mCell);
         for (const Lever& lever : view.Levers())
         {
             const bool isSet = lever.mSwitch < 2 || view.IsTrue(SwitchIs(lever.mSwitch, lever.mValueAfterPull));
-            for (const Sligger& slig : lever.mKind == Lever::Kind::eLever && !isSet ? view.Sligs() : std::vector<Sligger>())
+            for (const Stand& slig : lever.mKind == Lever::Kind::eLever && !isSet ? stands : std::vector<Stand>())
             {
-                const GlukkonWays::Way way = Reaches(view, slig, lever) ? ways.To(SpeaksFrom(view, lever.mX, CellOf(slig))) : GlukkonWays::Way();
+                const GlukkonWays::Way way = Reaches(view, slig.mSlig, lever) ? WayFrom(view, glukkon, slig, SpeaksFrom(view, lever.mX, CellOf(slig.mSlig))) : GlukkonWays::Way();
                 if (way.mEnd >= 0)
                 {
                     offers.Add<OrderPull>(glukkon, slig, lever, way, FallBy(view, glukkon, ways, lever.mSwitch));

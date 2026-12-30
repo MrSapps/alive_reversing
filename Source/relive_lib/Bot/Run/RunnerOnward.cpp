@@ -114,6 +114,15 @@ void Runner::Put(const WorldView& view, const Action& action)
     ask.mThen = need || mEndsBeforeTheWait || (forGood && (mNoWayOnAsked || !TurnsASwitch(action))) ? nullptr : NextOfThePlan(view, action); // (a switch whose way on was seen is turned as it was seen; what a body is taken for is looked for at large)
     mWayOn.reset();
     mFromStop = {};
+    mDoneFor = ask.mThen || need || mEndsBeforeTheWait ? nullptr : WhatItIsDoneFor(action); // (a next action with one way is asked as it is)
+    if (mDoneFor)
+    {
+        ask.mThenAtGoal = ask.mOnlyWithThen = true;
+        ask.mMakeThen = WhetherItHelps(action, *mDoneFor);
+        mTicket = mAsk.Put(ask);
+        mCount.mAsks++;
+        return;
+    }
     if (!ask.mThen && !mNoWayOnAsked && !mEndsBeforeTheWait)
     {
         ask.mMakeThen = OnFromTheStop(WaitedFor(need), need ? need->mCellsLeft : -1);
@@ -192,7 +201,7 @@ void Runner::WayOnFailed(const Bot::Answer& then, const WorldView& view, s32 sta
         return;
     }
     const Cell here = view.CellOf(Who::Abe());
-    if (harmed && mChainAction && mChainWho == Who::Abe() && (view.WalkFrames(mChainCell, here) >= 0 || !view.ThingsBefore(mChainCell, {here}).empty()))
+    if (harmed && mChainAction && mChainWho == Who::Abe() && !IsPastAWell(view) && (view.WalkFrames(mChainCell, here) >= 0 || !view.ThingsBefore(mChainCell, {here}).empty()))
     {
         // (its clock may begin only as he comes there: he goes, no harm came to him where that line ends and he can come back, if only by the lift that brought
         // him, and every moment is asked from there)
@@ -229,6 +238,11 @@ void Runner::WayOnFailed(const Bot::Answer& then, const WorldView& view, s32 sta
 // else the cell at the end of the line is barred for the next action's place and the plan goes to another cell
 void Runner::ChainFailed(const Bot::Answer& then, const WorldView& view, s32 start)
 {
+    if (mDoneFor)
+    {
+        DoesNotHelp(*mOffers.All()[static_cast<std::size_t>(mPlan.mSteps[mAt])], then, view);
+        return;
+    }
     if (mWayOn)
     {
         mJumped[mChainAction ? mChainAction->Text() : InHand()].insert(mWayOn->Jumped().begin(), mWayOn->Jumped().end());
@@ -241,7 +255,7 @@ void Runner::ChainFailed(const Bot::Answer& then, const WorldView& view, s32 sta
         return;
     }
     const Action& next = *mChainAction;
-    if (next.WhoDoes() == mChainWho && DiedInTheLastWait(next, then, mChainLine))
+    if (next.WhoDoes() == mChainWho && !IsPastAWell(view) && DiedInTheLastWait(next, then, mChainLine))
     {
         // (it is asked in hand from there, where it can be asked without that wait; but first the other action that turns it, if there is one)
         AnotherTurnsItFirst(next, then, view) ? void() : void(mSafeEnds.insert({next.Text(), mChainCell}));

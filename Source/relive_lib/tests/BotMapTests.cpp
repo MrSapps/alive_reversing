@@ -2,6 +2,7 @@
 #include "Bot/World/MoveProbe.hpp"
 #include "Bot/World/MovesTable.hpp"
 #include "Bot/World/WorldView.hpp"
+#include "Bot/Moves/Line.hpp"
 #include "Bot/Planner/Prices.hpp"
 #include "../AliveLibAE/FootSwitch.hpp"
 #include "Collisions.hpp"
@@ -87,6 +88,95 @@ TEST(BotMap, AGateBehindAPlateOpensByItself)
         s32 switchId = 0;
         s32 value = 0;
         EXPECT_EQ(map.Condition(*through, &switchId, &value), floorOfThePlate != 260);
+    }
+}
+
+// A plate that turns the gate's switch the other way each time he steps on it (Bonewerkz, the plate before the Slogs' door): to who comes over the plate the gate is
+// open while it is shut, for he opens it, and shut while it is open, for he shuts it in his own face. Who stands on the plate, or between it and the gate, steps
+// on it no more: to him the gate is as its switch says
+TEST(BotMap, AGateBehindAPlateThatTurnsItsSwitchIsOpenToWhoComesWhileItIsShut)
+{
+    NavInput in = AFloorWithATeleporter(0, 0);
+    NavFeature gate = Feature(FeatureKind::eBarrier, 495, 200, 505, 260);
+    gate.mSwitch = 9;
+    gate.mStartClosed = true;
+    gate.mSolid = true;
+    NavFeature plate = Feature(FeatureKind::ePlate, 425, 250, 449, 260);
+    plate.mSwitch = 9;
+    plate.mA = 2;
+    in.mFeatures = {gate, plate};
+    NavGraph map;
+    map.Build(in);
+    const auto through = std::find_if(map.Edges().begin(), map.Edges().end(), [&map](const NavEdge& e) {
+        return e.mKind == EdgeKind::eWalk && map.Nodes()[static_cast<std::size_t>(e.mFrom)].mX < 500 && map.Nodes()[static_cast<std::size_t>(e.mTo)].mX >= 500;
+    });
+    ASSERT_NE(through, map.Edges().end());
+    s32 switchId = 0;
+    s32 value = -1;
+    ASSERT_TRUE(map.Condition(*through, &switchId, &value));
+    EXPECT_EQ(switchId, 9);
+    EXPECT_EQ(value, 0);
+    EXPECT_EQ(map.TurnsBefore(*through, nullptr), 1);
+    const BotCore::Cell before = map.NodeAt(300, 260, false);
+    const BotCore::Cell on = map.NodeAt(437, 260, false);
+    const BotCore::Cell between = map.NodeAt(470, 260, false);
+    const BotCore::Cell beyond = map.NodeAt(590, 260, false);
+    ASSERT_TRUE(before >= 0 && on >= 0 && between >= 0 && beyond >= 0);
+    for (const s32 open : {0, 1})
+    {
+        BotCore::WorldView view(map);
+        view.SetTrue(BotCore::SwitchIs(9, open));
+        view.PretendAt(BotCore::Who::Abe(), before);
+        EXPECT_EQ(view.GateIsShut(*through), open == 1);
+        EXPECT_EQ(view.WayEdges(before, beyond, true).empty(), open == 1);
+        for (const BotCore::Cell past : {on, between})
+        {
+            view.PretendAt(BotCore::Who::Abe(), past);
+            EXPECT_EQ(view.GateIsShut(*through), open == 0);
+            EXPECT_EQ(view.WayEdges(past, beyond, true).empty(), open == 0);
+        }
+    }
+}
+
+// Two such plates before the gate, one on each side of a lock (Mudomo, vault 2): who runs over both finds it as it was, who stands on the first or between them has one before him
+TEST(BotMap, AGateBehindTwoPlatesThatTurnItsSwitchIsAsItWas)
+{
+    NavInput in = AFloorWithATeleporter(0, 0);
+    NavFeature gate = Feature(FeatureKind::eBarrier, 495, 200, 505, 260);
+    gate.mSwitch = 9;
+    gate.mStartClosed = true;
+    gate.mSolid = true;
+    NavFeature near = Feature(FeatureKind::ePlate, 450, 250, 474, 260);
+    near.mSwitch = 9;
+    near.mA = 2;
+    NavFeature far = Feature(FeatureKind::ePlate, 400, 250, 424, 260);
+    far.mSwitch = 9;
+    far.mA = 2;
+    in.mFeatures = {gate, near, far};
+    NavGraph map;
+    map.Build(in);
+    const auto through = std::find_if(map.Edges().begin(), map.Edges().end(), [&map](const NavEdge& e) {
+        return e.mKind == EdgeKind::eWalk && map.Nodes()[static_cast<std::size_t>(e.mFrom)].mX < 500 && map.Nodes()[static_cast<std::size_t>(e.mTo)].mX >= 500;
+    });
+    ASSERT_NE(through, map.Edges().end());
+    EXPECT_EQ(map.TurnsBefore(*through, nullptr), 2);
+    s32 switchId = 0;
+    s32 value = -1;
+    ASSERT_TRUE(map.Condition(*through, &switchId, &value));
+    EXPECT_EQ(value, 1);
+    // (where he stands, and whether the gate is then shut to him while its switch is on)
+    const std::pair<s32, bool> places[] = {{300, false}, {412, true}, {437, true}, {462, false}};
+    for (const auto& place : places)
+    {
+        const BotCore::Cell at = map.NodeAt(place.first, 260, false);
+        ASSERT_GE(at, 0);
+        for (const s32 on : {0, 1})
+        {
+            BotCore::WorldView view(map);
+            view.SetTrue(BotCore::SwitchIs(9, on));
+            view.PretendAt(BotCore::Who::Abe(), at);
+            EXPECT_EQ(view.GateIsShut(*through), (on == 1) == place.second) << place.first << " switch " << on;
+        }
     }
 }
 
@@ -349,6 +439,39 @@ TEST(BotMap, AShortRunUpIsAWayOnlyWhereAFullRunEndsTheSame)
         const auto shorts = std::count_if(map.Edges().begin(), map.Edges().end(), [&](const NavEdge& e) { return e.mKind == EdgeKind::eRunJump && map.Nodes()[static_cast<std::size_t>(e.mFrom)].mX == shorter.mX; });
         EXPECT_EQ(shorts, off == 0 ? 1 : 0);
         EXPECT_GE(jumps, 1);
+    }
+}
+
+// The probe had him run up from behind a shut gate: he stayed where he was. That is no run to that take-off, and the jump from this side of the gate is the way it was made (the ender of
+// Mudanchee's vaults, path 10: the only way off a ledge the Fleeches wake at was thrown out for it)
+TEST(BotMap, ARunThatNeverSetOffSaysNothingOfTheJump)
+{
+    for (const bool stayed : {true, false})
+    {
+        NavInput in = AFloorOverAnother();
+        in.mLines.push_back(Line(1300, 40, 1600, 40, 0));
+        NavGraph plain;
+        plain.Build(in);
+        const auto x = [&plain](s32 at, s32 y) { return plain.Nodes()[static_cast<std::size_t>(plain.NodeAt(at, y, false))].mX; };
+        MadeMove jump;
+        jump.mKind = MadeMove::Kind::eRunJump;
+        jump.mTakeOff = x(490, 260);
+        jump.mX = jump.mTakeOff - 25;
+        jump.mY = 260;
+        jump.mToX = x(1400, 40);
+        jump.mToY = 40;
+        jump.mTurns = 50;
+        MadeMove behind = jump;
+        behind.mX = jump.mTakeOff - 75;
+        behind.mToX = stayed ? behind.mX : behind.mX + 25;
+        behind.mToY = 260;
+        behind.mTurns = 223;
+        in.mMeasured = true;
+        in.mMade = {jump, behind};
+        NavGraph map;
+        map.Build(in);
+        const auto isIt = [&](const NavEdge& e) { return e.mKind == EdgeKind::eRunJump && map.Nodes()[static_cast<std::size_t>(e.mFrom)].mX == jump.mX && map.Nodes()[static_cast<std::size_t>(e.mTo)].mX == jump.mToX; };
+        EXPECT_EQ(std::any_of(map.Edges().begin(), map.Edges().end(), isIt), stayed);
     }
 }
 
@@ -822,4 +945,188 @@ TEST(BotMap, EveryMineOnTheRunUpCounts)
     EXPECT_EQ(made->MinesBeside({}), 1);
     EXPECT_EQ(made->MinesBeside({0}), 1);
     EXPECT_EQ(made->MinesBeside({1}), 0);
+}
+
+// ---- the rest of the real map: rolls and runs off a floor's end, hops let go of, floors the level has twice ----
+
+static NavInput AFloorOverALedgeOverAnother()
+{
+    NavInput in = AFloorOverAnother();
+    in.mLines.push_back(Line(450, 220, 610, 220, 0)); // (a ledge out to the right, between the two)
+    return in;
+}
+
+// The step off the right end of the upper floor to the floor below (the cell the map reckons), and what the game made of a roll or a run off that end
+static std::vector<MadeMove> OffTheEnd(const NavGraph& reckoned, MadeMove::Kind other, s32 otherToX, s32 otherToY)
+{
+    const NavEdge fall = FallsOff(reckoned)[0];
+    const NavNode& from = reckoned.Nodes()[static_cast<std::size_t>(fall.mFrom)];
+    const NavNode& to = reckoned.Nodes()[static_cast<std::size_t>(fall.mTo)];
+    MadeMove inTheCell = Made(other, false, from.mX, from.mY, otherToX, otherToY, 30);
+    MadeMove rolledIn = Made(other, false, from.mX - NavGraph::GridStep(false), from.mY, otherToX, otherToY, 34);
+    rolledIn.mTakeOff = from.mX;
+    return {Made(MadeMove::Kind::eStepOff, false, from.mX, from.mY, to.mX, to.mY, 40), inTheCell, rolledIn};
+}
+
+TEST(BotMap, TheTableHasRollsRunsAndHopsLetGo)
+{
+    std::vector<MadeMove> moves;
+    std::string error;
+    ASSERT_TRUE(MovesTable::Parse("crf 160 25 s 100 60 f 30 : 375\nxlf 160 -75 o : 475\nlrf 160 0 s 100 100 f 50 : 400\nolf 160 0 n : 250\n", moves, error)) << error;
+    ASSERT_EQ(moves.size(), 4u);
+    EXPECT_EQ(moves[0].mKind, MadeMove::Kind::eRollOff);
+    EXPECT_EQ(moves[0].StartX(), 400); // (rolled in from the cell before: the map's edge begins in the end cell)
+    EXPECT_EQ(moves[0].mToX, 475);
+    EXPECT_EQ(moves[1].mKind, MadeMove::Kind::eRunOff);
+    EXPECT_EQ(moves[1].mEnd, MadeMove::End::eOffTheScreens);
+    EXPECT_TRUE(moves[1].IsSaid());
+    EXPECT_EQ(moves[2].mKind, MadeMove::Kind::eHopLetGo);
+    EXPECT_EQ(moves[3].mEnd, MadeMove::End::eNotBegun);
+    EXPECT_TRUE(moves[0].Crosses() && moves[1].Crosses() && moves[2].Crosses());
+}
+
+// A move that took him off the path's screens, or that the game does not let begin, is an answer: what the map reckoned of it goes
+TEST(BotMap, OffTheScreensAndNotBegunAreAnswers)
+{
+    NavGraph reckoned;
+    reckoned.Build(AFloorOverAnother());
+    for (const MadeMove::End end : {MadeMove::End::eOffTheScreens, MadeMove::End::eNotBegun})
+    {
+        NavInput in = AFloorOverAnother();
+        in.mMeasured = true;
+        in.mMade = {OffTheEnd(reckoned, MadeMove::Kind::eRollOff, 0, 0)[0]};
+        in.mMade[0].mEnd = end;
+        NavGraph map;
+        map.Build(in);
+        EXPECT_TRUE(FallsOff(map).empty());
+    }
+}
+
+// A roll off the end of a floor that ends on another floor than a step off it is a way of its own, played by a roll; the step's edge is then only walked
+TEST(BotMap, ARollOffThatEndsOnAnotherFloorIsAWayOfItsOwn)
+{
+    NavGraph reckoned;
+    reckoned.Build(AFloorOverALedgeOverAnother());
+    ASSERT_EQ(FallsOff(reckoned).size(), 1u);
+    const s32 below = reckoned.Nodes()[static_cast<std::size_t>(FallsOff(reckoned)[0].mTo)].mY;
+    const s32 ledge = reckoned.NodeAt(475, 220, false);
+    ASSERT_GE(ledge, 0);
+    ASSERT_EQ(below, 260);
+    for (const bool onTheLedge : {true, false})
+    {
+        NavInput in = AFloorOverALedgeOverAnother();
+        in.mMeasured = true;
+        in.mMade = OffTheEnd(reckoned, MadeMove::Kind::eRollOff, reckoned.Nodes()[static_cast<std::size_t>(ledge)].mX, onTheLedge ? 220 : 260);
+        NavGraph map;
+        map.Build(in);
+        const std::vector<NavEdge> falls = FallsOff(map);
+        ASSERT_EQ(falls.size(), onTheLedge ? 2u : 1u);
+        const auto rolled = std::find_if(falls.begin(), falls.end(), [](const NavEdge& e) { return e.mCrouched; });
+        const auto walked = std::find_if(falls.begin(), falls.end(), [](const NavEdge& e) { return !e.mCrouched; });
+        ASSERT_NE(walked, falls.end());
+        EXPECT_EQ(walked->mOnlyWalked, onTheLedge);
+        EXPECT_EQ(map.Nodes()[static_cast<std::size_t>(walked->mTo)].mY, 260);
+        ASSERT_EQ(rolled != falls.end(), onTheLedge);
+        if (onTheLedge)
+        {
+            EXPECT_EQ(rolled->mTo, map.NodeAt(475, 220, false));
+            EXPECT_TRUE(rolled->mMeasured);
+            // (from a stand: down, then the way held until he is on that floor)
+            const auto at = std::find_if(map.Edges().begin(), map.Edges().end(), [&](const NavEdge& e) { return e.mKind == EdgeKind::eFall && e.mCrouched && e.mFrom == rolled->mFrom; });
+            const BotCore::Line line = BotCore::WayLine(map, {static_cast<s32>(at - map.Edges().begin())}, Gait::eWalk);
+            ASSERT_GE(line.size(), 2u);
+            EXPECT_EQ(line[0].mKind, BotCore::Step::Kind::ePress);
+            EXPECT_EQ(line[0].mBits, static_cast<u32>(Btn::eDown));
+            EXPECT_EQ(line[1].mKind, BotCore::Step::Kind::eHoldUntil);
+        }
+    }
+}
+
+// Rolled in from the cell before and from a crouch in the end cell he came down on different floors: no line can say which it plays, so the roll is no way, and the step is only walked
+TEST(BotMap, ARollOffThatHangsOnHowHeRollsInIsNoWay)
+{
+    NavGraph reckoned;
+    reckoned.Build(AFloorOverALedgeOverAnother());
+    NavInput in = AFloorOverALedgeOverAnother();
+    in.mMeasured = true;
+    in.mMade = OffTheEnd(reckoned, MadeMove::Kind::eRollOff, 475, 220);
+    in.mMade[2].mToX = in.mMade[0].mToX;
+    in.mMade[2].mToY = 260;
+    NavGraph map;
+    map.Build(in);
+    const std::vector<NavEdge> falls = FallsOff(map);
+    ASSERT_EQ(falls.size(), 1u);
+    EXPECT_FALSE(falls[0].mCrouched);
+    EXPECT_TRUE(falls[0].mOnlyWalked);
+}
+
+// From a stand in the end cell down did not crouch him (it climbs down there), or the roll ended with a pull up: a line that comes to that cell on his feet has no
+// such roll, whatever a roll from the cell before did
+TEST(BotMap, ARollOffTheGameDidNotMakeFromAStandIsNoWayFromAStand)
+{
+    NavGraph reckoned;
+    reckoned.Build(AFloorOverALedgeOverAnother());
+    for (const bool pullsUp : {true, false})
+    {
+        NavInput in = AFloorOverALedgeOverAnother();
+        in.mMeasured = true;
+        in.mMade = OffTheEnd(reckoned, MadeMove::Kind::eRollOff, 475, 220);
+        if (pullsUp)
+        {
+            in.mMade[1].mEnd = MadeMove::End::ePullsUp;
+            in.mMade[2].mEnd = MadeMove::End::ePullsUp;
+        }
+        else
+        {
+            in.mMade[1].mEnd = MadeMove::End::eNotBegun;
+        }
+        NavGraph map;
+        map.Build(in);
+        for (const NavEdge& fall : FallsOff(map))
+        {
+            EXPECT_FALSE(fall.mCrouched);
+        }
+    }
+}
+
+// Off the end at a run he came down on another floor than by a step: the step's edge is not run through (nor rolled into)
+TEST(BotMap, AFallARunEndsElsewhereIsOnlyWalked)
+{
+    NavGraph reckoned;
+    reckoned.Build(AFloorOverALedgeOverAnother());
+    for (const bool elsewhere : {true, false})
+    {
+        NavInput in = AFloorOverALedgeOverAnother();
+        in.mMeasured = true;
+        in.mMade = OffTheEnd(reckoned, MadeMove::Kind::eRunOff, 475, elsewhere ? 220 : 260);
+        NavGraph map;
+        map.Build(in);
+        const std::vector<NavEdge> falls = FallsOff(map);
+        ASSERT_EQ(falls.size(), 1u); // (a run off makes no edge)
+        EXPECT_EQ(falls[0].mOnlyWalked, elsewhere);
+    }
+}
+
+// The level has the same floor twice: the game's move from the place is the move from both floors' cells there, and neither keeps what was reckoned
+TEST(BotMap, AFloorTheLevelHasTwiceTakesTheGamesMovesOnBoth)
+{
+    NavInput twice = AFloorOverAnother();
+    twice.mLines.push_back(twice.mLines[0]);
+    NavGraph reckoned;
+    reckoned.Build(twice);
+    ASSERT_EQ(FallsOff(reckoned).size(), 2u);
+    const NavNode from = reckoned.Nodes()[static_cast<std::size_t>(FallsOff(reckoned)[0].mFrom)];
+    const s32 farther = reckoned.Nodes()[static_cast<std::size_t>(FallsOff(reckoned)[0].mTo)].mX + 2 * NavGraph::GridStep(false);
+    twice.mMeasured = true;
+    twice.mMade = {Made(MadeMove::Kind::eStepOff, false, from.mX, from.mY, farther, 260, 47)};
+    NavGraph map;
+    map.Build(twice);
+    const std::vector<NavEdge> falls = FallsOff(map);
+    ASSERT_EQ(falls.size(), 2u);
+    EXPECT_NE(falls[0].mFrom, falls[1].mFrom);
+    for (const NavEdge& fall : falls)
+    {
+        EXPECT_TRUE(fall.mMeasured);
+        EXPECT_EQ(map.Nodes()[static_cast<std::size_t>(fall.mTo)].mX, farther);
+    }
 }

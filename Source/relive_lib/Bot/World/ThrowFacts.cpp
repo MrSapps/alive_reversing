@@ -91,7 +91,7 @@ s32 ThrowFacts::Carried()
 
 std::vector<Throwing> ThrowFacts::Asked()
 {
-    std::vector<Throwing> asked = {Throwing::eCarries, Throwing::eGiven, Throwing::eLies, Throwing::eBusy, Throwing::eShrykull};
+    std::vector<Throwing> asked = {Throwing::eCarries, Throwing::eGiven, Throwing::eLies, Throwing::eBusy, Throwing::eShrykull, Throwing::eMeat};
     for (s32 number = 1; number <= kMostGiven; number++)
     {
         asked.push_back(static_cast<Throwing>(static_cast<s32>(Throwing::eSoMany) + number));
@@ -119,6 +119,8 @@ bool ThrowFacts::Now(Throwing what)
             return AnyObject(Busy);
         case Throwing::eShrykull:
             return Bot::GameSide::Now().HasShrykull();
+        case Throwing::eMeat:
+            return Bot::GameSide::Now().CarriesMeat();
         case Throwing::eSoMany:
             break;
     }

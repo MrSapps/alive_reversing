@@ -40,6 +40,7 @@ struct Never final
     s32 mLastTried = -1;
     s32 mTries = 0;
     s32 mAtStage = 0;    // the width it was said at
+    Cell mSaidIn = -1;   // where he stood then: the width was reached there
     std::vector<Bot::Answer::Stop> mHits; // (said early) where the tries that had begun ended: a stop on the way is short of that
     s32 mSetOut = 0;     // (a need) when the try that got farthest began: the stop on that way is tried around then
     s32 mCellsLeft = -1; // (a need) how many cells of the way were left where the farthest try ended (-1: not known)
@@ -47,6 +48,7 @@ struct Never final
     s32 mNearer = -1; // not a never at all but a need: to stand in the place eNearer of this number first (Runner::ComeNearer)
     Cell mWayFrom = -1; // a never of a way of his: where he stood when it was said. From another screen it is another way (-1: it holds from everywhere)
     Fact mWaited; // nothing stopped the tries but a wait that ran out: the fact it waited for. The never is over once that holds (key 0: none)
+    std::vector<Fact> mOpensTheKill; // the kill of a stopper waits for this very action and for these too, not so when it was said: the never is over once one of them is
     bool mFailedBothWays = false; // over when a switch was turned, failed that way too, and turned back: to turn it once more is no help. What else changes a stopper is
     bool mEarly = false; // said before every width was tried, because an action can change a stopper (the lever of a saw): widening is for when that fails
 };

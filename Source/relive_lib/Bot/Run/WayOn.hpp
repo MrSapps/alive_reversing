@@ -21,6 +21,8 @@ public:
     std::shared_ptr<Bot::Ask> Next(const Bot::Answer* answer);
     static bool AHunterIsWithHim(const WorldView& now);
     void SetKeen(bool keen) { mKeen = keen; } // he has just come down: a run is begun as he lands (Bot::Prim::mKeen)
+    // Only that action is looked for, at the first widths: whether what is done for it is of use
+    void SetOnly(const std::string& action) { mOnly = action; }
     // He or the body he drives came to harm in a try: he is in danger there, not only without a plan
     bool Harmed() const { return mHarmed; }
     // The frame, from the world it looks from, that no try of any way came past (-1: nothing was asked)
@@ -29,16 +31,22 @@ public:
     const Bot::Answer& Ended(const Bot::Answer& last) const { return mEnded ? *mEnded : last; }
     const JumpedThings& Jumped() const { return mJumped; } // under the jumps of the ways on that failed
     const std::vector<Bot::LineStep>& LastLine() const { return mLine; }
+    // The first step of the way on that was asked last, and by which way and gait: the one that passed, when it did (none where that look went on past a step he can not stay at)
+    std::string ItsAction() const { return mGoesOn > 0 ? std::string() : mLast.mAction; }
+    std::size_t ItsWay() const { return mLast.mWay; }
 
 private:
     class Port; // the asks of its Runner, kept for the look-ahead that is under way
     bool Begin(const WorldView& now);
     std::shared_ptr<Bot::Ask> NextWithoutTheStay(const Bot::Answer* answer);
+    void NoteWhoEndedHim(const Bot::Answer& answer);
+    bool AnsweredAsItEndedThere(const WorldView& now);
     // A question that was put, and the action it is of
     struct Asked final
     {
         std::shared_ptr<Bot::Ask> mAsk;
         std::string mAction;
+        std::size_t mWay = 0;
     };
     std::unique_ptr<Port> mPort;
     std::vector<Runner::Wanted> mWanted;
@@ -51,12 +59,14 @@ private:
     Runner* mRunner = nullptr;                     // the last of them, while it asks
     bool mPlayedOn;
     bool mKeen = false;
+    std::string mOnly;
     s32 mLink;
     Asked mLast;
     std::vector<Asked> mCantStay;    // got him where he was to go, and he could not stay there
     std::size_t mGoesOn = 0;         // so many of them were asked again, with what comes after
     std::unique_ptr<WayOn> mBeyond;  // the look from the end of the one under way
     std::unique_ptr<Bot::Answer> mEnded;
+    std::map<std::string, Bot::Answer> mEndsOfHim; // the ways on at whose end he died at every start: what the game answered
     bool mHarmed = false;
     s32 mLastEnd = -1;
     JumpedThings mJumped;

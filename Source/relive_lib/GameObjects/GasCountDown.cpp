@@ -56,7 +56,11 @@ GasCountDown::GasCountDown(relive::Path_GasCountDown* pTlv, const Guid& tlvInfo,
                 mGasTimeLeftSecs = 0;
             }
 
-            relive_new Alarm(mGasCountdownTimer, 0, 0, Layer::eLayer_Above_FG1_39, mResMan, mMap);
+            // (a restore has the alarm of the world it was saved in: a second one here took both away)
+            if (!mMap.IsRestoring())
+            {
+                relive_new Alarm(mGasCountdownTimer, 0, 0, Layer::eLayer_Above_FG1_39, mResMan, mMap);
+            }
         }
         else
         {

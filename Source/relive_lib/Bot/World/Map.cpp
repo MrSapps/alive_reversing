@@ -336,6 +336,33 @@ bool NavGraph::OnPlate(const NavFeature& plate, s32 x, const NavNode& floor) con
     return plate.mHalf == floor.mHalf && ::FootSwitch::IsOn({plate.mX1, plate.mY1, plate.mX2, plate.mY2}, x, {x, head, x, floor.mY});
 }
 
+// (within five cells of the gate, and beyond the cell the walk begins on)
+bool NavGraph::IsPlateBefore(const NavFeature& plate, const NavEdge& edge) const
+{
+    const NavNode& from = mNodes[edge.mFrom];
+    const NavNode& to = mNodes[edge.mTo];
+    const NavFeature* gate = edge.mFeature < 0 ? nullptr : &mInput.mFeatures[edge.mFeature];
+    if (plate.mKind != FeatureKind::ePlate || !gate || gate->mKind != FeatureKind::eBarrier || !gate->mSolid || plate.mSwitch != gate->mSwitch || from.mHalf != to.mHalf || edge.mKind != EdgeKind::eWalk)
+    {
+        return false;
+    }
+    const s32 px = (plate.mX1 + plate.mX2) / 2;
+    const s32 far = std::abs(px - (gate->mX1 + gate->mX2) / 2);
+    const s32 cell = GridStep(from.mHalf);
+    return OnPlate(plate, px, from) && (px < from.mX) == (to.mX > from.mX) && px != from.mX && far <= 5 * cell && far >= cell;
+}
+
+// (NavFeature::mA of a plate, OpOf: 0 sets its switch, 1 clears it, 2 turns it the other way)
+s32 NavGraph::TurnsBefore(const NavEdge& edge, const NavNode* who) const
+{
+    const s32 gx = mNodes[edge.mFrom].mX;
+    return static_cast<s32>(std::count_if(mInput.mFeatures.begin(), mInput.mFeatures.end(), [&](const NavFeature& plate) {
+        const s32 px = (plate.mX1 + plate.mX2) / 2;
+        const bool past = who && plate.mKind == FeatureKind::ePlate && (OnPlate(plate, who->mX, *who) || (std::min(px, gx) <= who->mX && who->mX <= std::max(px, gx)));
+        return !past && plate.mA == 2 && IsPlateBefore(plate, edge);
+    }));
+}
+
 bool NavGraph::Condition(const NavEdge& edge, s32* switchId, s32* openValue, bool ofItsMineToo) const
 {
     if (edge.mWhen >= 0 && edge.mWell >= 0)
@@ -418,22 +445,13 @@ bool NavGraph::Condition(const NavEdge& edge, s32* switchId, s32* openValue, boo
         // A plate on the floor just before it, on the side he comes from, that opens it as he steps on it: no
         // condition from that side (the Mudanchee trial: "as you run over the pressure plates, you'll open then
         // close the gate behind you")
-        const NavNode& from = mNodes[edge.mFrom];
-        const NavNode& to = mNodes[edge.mTo];
-        const s32 gx = (f.mX1 + f.mX2) / 2;
-        const s32 cell = GridStep(from.mHalf);
-        if (f.mSolid && from.mHalf == to.mHalf && edge.mKind == EdgeKind::eWalk)
+        if (std::any_of(mInput.mFeatures.begin(), mInput.mFeatures.end(), [&](const NavFeature& plate) { return plate.mA == (value == 1 ? 0 : 1) && IsPlateBefore(plate, edge); }))
         {
-            for (const NavFeature& plate : mInput.mFeatures)
-            {
-                const s32 px = (plate.mX1 + plate.mX2) / 2;
-                if (plate.mKind == FeatureKind::ePlate && plate.mSwitch == f.mSwitch && plate.mA == (value == 1 ? 0 : 1) && OnPlate(plate, px, from) &&
-                    (px < from.mX) == (to.mX > from.mX) && px != from.mX && std::abs(px - gx) <= 5 * cell && std::abs(px - gx) >= cell)
-                {
-                    return false;
-                }
-            }
+            return false;
         }
+        // Plates that turn its switch the other way each time: after one (Bonewerkz, before the Slogs' door) it is open to who comes while it is shut, and shut in his
+        // face while it is open; after two (Mudomo, one on each side of the lock) it is as it was
+        value = TurnsBefore(edge, nullptr) % 2 == 1 ? 1 - value : value;
     }
     else if (f.mKind == FeatureKind::eDoor && edge.mKind == EdgeKind::eDoor && f.mSwitch > 1)
     {

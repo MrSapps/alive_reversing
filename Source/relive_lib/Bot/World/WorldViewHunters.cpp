@@ -223,10 +223,9 @@ void WorldView::NoteHunters(const Bot::World& world)
         hunter.mId = e.mId;
         hunter.mGuid = e.mGuid;
         hunter.mCell = scrab ? CellNear(mMap, scrab->mX, scrab->mY, scrab->mHalf) : e.mLive && e.mLiveY != 0 ? CellNear(mMap, e.mLiveX, e.mLiveY, e.mHalf) : CellNear(mMap, (e.mX1 + e.mX2) / 2, e.mY2, e.mHalf);
-        if (const Bot::ParamiteAt* paramite = eatsMeat ? ParamiteNow(world, e.mId) : nullptr)
-        {
-            hunter.mCell = CellNear(mMap, paramite->mX, paramite->mY, paramite->mHalf);
-        }
+        const Bot::ParamiteAt* paramite = eatsMeat ? ParamiteNow(world, e.mId) : nullptr;
+        hunter.mCell = paramite ? CellNear(mMap, paramite->mX, paramite->mY, paramite->mHalf) : hunter.mCell;
+        eatsMeat && world.mBeastsAreTaken ? NoteItsWeb(mMap, e, paramite, hunter) : void();
         hunter.mEatsMeat = eatsMeat;
         hunter.mEatsBones = e.mKind == Bot::EntityKind::eSlog && world.mGivesBones && !e.mAsleep;
         hunter.mCanBeTaken = world.mBeastsAreTaken && (eatsMeat || e.mKind == Bot::EntityKind::eScrab);

@@ -213,6 +213,11 @@ Talk AoSide::TalkOf(const Guid& tlvGuid) const
     return Talk::eGone;
 }
 
+bool AoSide::CarriesMeat() const
+{
+    return AO::gAbe && AO::gAbe->field_19C_throwable_count > 0 && AO::gAbe->mThrowableCarry.mType == PathThrowable::eMeat;
+}
+
 s32 AoSide::Carried() const
 {
     return AO::gAbe ? AO::gAbe->field_19C_throwable_count : 0;

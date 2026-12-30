@@ -29,6 +29,7 @@ public:
         return AO::gElum && sControlledCharacter == AO::gElum ? AO::gElum : nullptr;
     }
     void StandAbeIdle() const override;
+    void CrouchAbe() const override;
     const char* DeathWithoutObject(s16 motion) const override;
     bool SligKnowsOfAbe(BaseAliveGameObject& slig) const override;
     bool GameEnds() const override;
@@ -69,6 +70,7 @@ public:
     u32 SligGetHimKey() const override { return Btn::eSpeak3; } // (AO's Input.cpp makes the pad's third speak key its GameSpeak4)
     Talk TalkOf(const Guid& tlvGuid) const override;
     s32 Carried() const override;
+    bool CarriesMeat() const override;
     bool LetsGoOfAThrow() const override;
     bool HasShrykull() const override;
     s32 FollowAtOnce() const override

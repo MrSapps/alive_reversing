@@ -470,6 +470,47 @@ TEST(BotCoreBeast, HeDoesNotChantForABeastLyingInATunnel)
     EXPECT_TRUE(std::any_of(map.Nodes().begin(), map.Nodes().end(), [](const NavNode& node) { return node.mLow; }));
 }
 
+// A Paramite hangs in its web high over the floor of a Fleech, and a switch brings it down: the kill is on offer at once, it needs that switch on, and its line waits
+// until the game shows the Paramite on a floor before the chant. One that stands on the floor needs neither
+TEST(BotCoreBeast, AParamiteUpItsWebIsPlannedWithOnceItsSwitchBringsItDown)
+{
+    NavGraph map;
+    map.Build(AFloorWithAWeb());
+    for (const bool hangs : {true, false})
+    {
+        World world;
+        world.mBeastsAreTaken = true;
+        Entity paramite = MakeEntity(EntityKind::eParamite, 7, 540, hangs ? 20 : 220, 560, hangs ? 60 : 260);
+        paramite.mInputs[0] = 1;
+        paramite.mInputs[1] = 107;
+        Entity fleech = MakeEntity(EntityKind::eFleech, 8, 440, 240, 460, 260);
+        paramite.mGuid = Guid::NewGuid();
+        fleech.mGuid = Guid::NewGuid();
+        world.mEntities = {paramite, fleech};
+        AbeState abe;
+        abe.mValid = true;
+        abe.mOnGround = true;
+        abe.mMove = Move::eIdle;
+        abe.mPath = 1;
+        abe.mX = 465;
+        abe.mY = 260;
+        const BotCore::WorldView view(world, abe, map);
+        BotCore::PossibleActions offers;
+        BotCore::SetItOn::Find(view, offers);
+        ASSERT_EQ(offers.All().size(), 1u) << hangs;
+        const BotCore::Action& kill = *offers.All()[0];
+        EXPECT_EQ(kill.Text(), "Have hunter#7 kill #8");
+        const BotCore::Facts needs = kill.Preconditions();
+        EXPECT_EQ(std::find(needs.begin(), needs.end(), BotCore::SwitchIs(107, 1)) != needs.end(), hangs);
+        const BotCore::Lines lines = kill.InputToPerform(view);
+        ASSERT_FALSE(lines.empty());
+        for (const BotCore::Line& line : lines)
+        {
+            EXPECT_EQ(line[0].mKind == BotCore::Step::Kind::eUntil && line[0].mFact == BotCore::BeastIsDown(7), hangs);
+        }
+    }
+}
+
 // Two Fleeches on a Scrab's floor behind a gate (Mudanchee's vault, path 4): he takes it over, has it howl and go through them in a spin, or run or walk in to the one or the other and
 // stamp until both are dead. The gate has to be open. One at half size at the back is not reached, nor is one on another floor; and no offer where no beast is taken over
 TEST(BotCoreBeast, AScrabIsSetOnTheFleechesOfItsFloor)
@@ -524,8 +565,21 @@ TEST(BotCoreBeast, AScrabIsSetOnTheFleechesOfItsFloor)
     }
     EXPECT_FALSE(has(kill.ExpectedResult(), BotCore::Dead(10)));
     EXPECT_TRUE(has(kill.ExpectedResult(), BotCore::Fact{BotCore::CanVanish().mKey, 0}));
-    const BotCore::Lines lines = kill.InputToPerform(view);
-    ASSERT_EQ(lines.size(), 6u); // (two spins, then to each of the two by a run and by a walk)
+    const BotCore::Lines all = kill.InputToPerform(view);
+    ASSERT_EQ(all.size(), 12u); // (two spins, then to each of the two by a run and by a walk: first all of them with the way back to where it stood, then as they were)
+    const BotCore::Lines lines(all.begin() + 6, all.end());
+    for (std::size_t i = 0; i < 6; i++)
+    {
+        // (after the last of them is dead it runs back the other way, to where it stood, and is let go there)
+        const BotCore::Line& back = all[i];
+        ASSERT_EQ(back.size(), lines[i].size() + 3) << i;
+        const s32 home = map.Nodes()[static_cast<std::size_t>(view.Hunters()[0].mCell)].mX; // (no other of its kind is there: where it stood)
+        EXPECT_EQ(back[back.size() - 5].mBits, Btn::eLeft | Btn::eRun) << i;
+        EXPECT_EQ(back[back.size() - 5].mFact, BotCore::BeastReaches(home, true)) << i;
+        EXPECT_EQ(back[back.size() - 4].mBits, Btn::eRight | Btn::eRun) << i;
+        EXPECT_EQ(back[back.size() - 4].mFact, BotCore::BeastReaches(home, false)) << i;
+        EXPECT_EQ(back[back.size() - 3].mFact, BotCore::HoldsBeast(7)) << i;
+    }
     for (std::size_t i = 0; i < lines.size(); i++)
     {
         const bool spins = i < 2;
@@ -572,6 +626,77 @@ TEST(BotCoreBeast, AScrabIsSetOnTheFleechesOfItsFloor)
     BotCore::PossibleActions none;
     BotCore::SetItOn::Find(BotCore::WorldView(world, abe, map), none);
     EXPECT_TRUE(none.All().empty());
+}
+
+// Mudanchee's vault, path 4: the Scrab that has killed the Fleeches was let go behind its open gate, and stood in his way from then on. Where a lever turns the gate of its pen, by itself or
+// by a timer after it, the kill is on offer from that lever with an end of its own: it is walked back in and shut in. That is cheaper than to leave it loose, whether the gate is open yet or not
+TEST(BotCoreBeast, AScrabThatHasKilledIsShutInAgainByTheLeverOfItsPen)
+{
+    NavInput in = AFloorWithAWeb();
+    NavFeature gate = Feature(FeatureKind::eBarrier, 400, 230, 424, 260);
+    gate.mSwitch = 167;
+    gate.mSolid = true;
+    gate.mStartClosed = true;
+    in.mFeatures.push_back(gate);
+    NavGraph map;
+    map.Build(in);
+    World world;
+    world.mBeastsAreTaken = true;
+    Entity scrab = MakeEntity(EntityKind::eScrab, 7, 540, 220, 560, 260);
+    Entity fleech = MakeEntity(EntityKind::eFleech, 8, 290, 240, 310, 260);
+    scrab.mGuid = Guid::NewGuid();
+    fleech.mGuid = Guid::NewGuid();
+    world.mEntities = {scrab, fleech};
+    AbeState abe;
+    abe.mValid = true;
+    abe.mOnGround = true;
+    abe.mMove = Move::eIdle;
+    abe.mPath = 1;
+    abe.mX = 465;
+    abe.mY = 260;
+    const auto has = [](const BotCore::Facts& facts, const BotCore::Fact& fact) { return std::find(facts.begin(), facts.end(), fact) != facts.end(); };
+    for (const bool open : {true, false})
+    {
+        BotCore::WorldView view(world, abe, map);
+        BotCore::Lever lever;
+        lever.mId = 3003;
+        lever.mSwitch = 166;
+        lever.mValueAfterPull = open ? 0 : 1;
+        lever.mFollow = {BotCore::SwitchIs(167, open ? 0 : 1)};
+        lever.mStands = {{view.CellOf(BotCore::Who::Abe()), true}};
+        view.Add(lever);
+        BotCore::PossibleActions offers;
+        BotCore::SetItOn::Find(view, offers);
+        ASSERT_EQ(offers.All().size(), 2u) << open;
+        const BotCore::Action& shuts = *offers.All()[0];
+        const BotCore::Action& leaves = *offers.All()[1];
+        EXPECT_EQ(shuts.Text(), "Have hunter#7 kill #8 and shut it in by lever#3003");
+        EXPECT_EQ(leaves.Text(), "Have hunter#7 kill #8");
+        EXPECT_LT(shuts.Cost(map), leaves.Cost(map));
+        EXPECT_TRUE(has(shuts.Preconditions(), BotCore::In(BotCore::Who::Abe(), {BotCore::PlaceKind::eLeverStand, 3003})));
+        EXPECT_TRUE(has(shuts.Preconditions(), BotCore::SwitchIs(167, 1)));
+        EXPECT_TRUE(has(shuts.ExpectedResult(), BotCore::SwitchIs(167, 0))) << open;
+        EXPECT_TRUE(has(shuts.ExpectedResult(), BotCore::Dead(8)));
+        EXPECT_TRUE(has(shuts.ExpectedResult(), BotCore::Changed(BotCore::NumberOfGuid(scrab.mGuid))));
+        const BotCore::Lines lines = shuts.InputToPerform(view);
+        ASSERT_FALSE(lines.empty()) << open;
+        for (const BotCore::Line& line : lines)
+        {
+            const auto at = [&line](const BotCore::Fact& fact) { return std::find_if(line.begin(), line.end(), [&fact](const BotCore::Step& step) { return step.mFact == fact; }) - line.begin(); };
+            EXPECT_LT(at(BotCore::Dead(8)), at(BotCore::HoldsBeast(0)));
+            EXPECT_LT(at(BotCore::HoldsBeast(0)), at(BotCore::SwitchIs(166, 0)));
+            EXPECT_LT(at(BotCore::SwitchIs(166, 0)), static_cast<std::ptrdiff_t>(line.size()));
+        }
+        // (he is not at that lever: the kill alone, as cheap as where no lever turns the gate. In Mudomo's vault, path 11, he went for a far one and lost his way)
+        BotCore::WorldView away(world, abe, map);
+        lever.mStands[0].mCell++;
+        away.Add(lever);
+        BotCore::PossibleActions alone;
+        BotCore::SetItOn::Find(away, alone);
+        ASSERT_EQ(alone.All().size(), 1u);
+        EXPECT_EQ(alone.All()[0]->Text(), "Have hunter#7 kill #8");
+        EXPECT_LE(alone.All()[0]->Cost(map), shuts.Cost(map));
+    }
 }
 
 // Two floors, a Scrab on the upper one, he on the lower: he hangs from the ledge at its end until it is below

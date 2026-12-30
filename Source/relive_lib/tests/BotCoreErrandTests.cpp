@@ -266,6 +266,48 @@ TEST(BotCoreErrands, WhileOneOfThemEatsHeRunsThroughTheTrapDoorOrOut)
     EXPECT_LT(through, back);
 }
 
+// The Slogs are shut in on his own floor behind a gate that the plate on his way opens (Bonewerkz): he is on their floor and not among them, so the bone is thrown over to them from
+// there and he runs on to the way out beyond them. With the gate open he is among them, and that is no dash
+TEST(BotCoreErrands, ShutInBehindAGateOnHisFloorTheyAreFedFromIt)
+{
+    NavInput in = LedgeOverAFloor();
+    NavFeature gate = Feature(FeatureKind::eBarrier, 450, 200, 474, 260);
+    gate.mSwitch = 110;
+    gate.mStartClosed = true;
+    gate.mSolid = true;
+    in.mFeatures.push_back(gate);
+    NavFeature plate = Feature(FeatureKind::ePlate, 400, 250, 424, 260); // (it turns the gate's switch the other way: the way over it is open while the gate is shut)
+    plate.mSwitch = 110;
+    plate.mA = 2;
+    in.mFeatures.push_back(plate);
+    NavFeature out = Feature(FeatureKind::eDoor, 580, 236, 604, 260);
+    out.mDestLevel = 2;
+    out.mDestPath = 5;
+    in.mFeatures.push_back(out);
+    NavGraph map;
+    map.Build(in);
+    ASSERT_EQ(map.Exits().size(), 1u);
+    for (const s32 open : {0, 1})
+    {
+        BotCore::WorldView view(map);
+        SlogAtALever(map, view, 1);
+        view.SetTrue(BotCore::SwitchIs(110, open));
+        view.SetTrue(BotCore::At(BotCore::Who::Abe(), map.NodeAt(300, 260, false)));
+        view.PretendAt(BotCore::Who::Abe(), map.NodeAt(300, 260, false));
+        ASSERT_EQ(view.FloorOf(view.CellOf(BotCore::Who::Abe())), view.FloorOf(map.NodeAt(550, 260, false)));
+        BotCore::PossibleActions offers;
+        BotCore::FedDash::Find(view, offers);
+        const bool offered = std::any_of(offers.All().begin(), offers.All().end(), [](const std::unique_ptr<BotCore::Action>& offer) { return offer->Text() == "Feed Slog#8000 and run to place 3#0"; });
+        EXPECT_EQ(offered, open == 0);
+        // And he goes to throw to the cell nearest the gate that is before the plate: from farther off the bone does not come down by them
+        view.PretendAt(BotCore::Who::Abe(), map.NodeAt(275, 260, false));
+        const BotCore::Cell first = BotCore::Go(BotCore::Who::Abe(), {BotCore::PlaceKind::eThrowFrom, 8000}).EndCell(view, 0);
+        ASSERT_GE(first, 0);
+        const Bot::NavNode& from = map.Nodes()[static_cast<std::size_t>(first)];
+        EXPECT_EQ(from.mY == 260 && from.mX > 350 && from.mX < 412, open == 0) << from.mX << "," << from.mY;
+    }
+}
+
 // With no way up again there is no line that comes back; with no bone there is none at all, and the plan fetches bones first
 TEST(BotCoreErrands, WithNoWayBackTheLeverIsNoDash)
 {

@@ -1,6 +1,7 @@
 #include "../Moves/PortalWay.hpp"
 #include "WorldViewPlaces.hpp"
 #include <algorithm>
+#include <iterator>
 
 // Where a way out of the path is taken from, and the doors, gates and wells inside it that their switches keep shut
 namespace BotCore {
@@ -116,6 +117,24 @@ bool WorldView::LosesThrowables(Place place) const
 
 // A solid barrier (a slam door) that its switch keeps shut: like the door it kills nobody, he only walks into it, so no try names it; the map does
 // (trapDoors: a trap door that is not as the way needs it, open or shut, too)
+// (a gate that went as it opened is none.) What the map says of a gate behind plates that turn its switch the other way each time is for who comes over all of them.
+// Those he stands on already, or that lie behind him, he steps on no more
+bool WorldView::BarrierOf(const Bot::NavEdge& edge, s32& switchId, s32& value) const
+{
+    const bool gone = edge.mFeature >= 0 && mMap.Input().mFeatures[static_cast<std::size_t>(edge.mFeature)].mSolid && IsGone(edge.mFeature);
+    if (gone || !mMap.Condition(edge, &switchId, &value, false))
+    {
+        return false;
+    }
+    const Cell here = mMap.TurnsBefore(edge, nullptr) > 0 ? CellOf(Who::Abe()) : -1;
+    if (here >= 0 && FloorOf(here) == FloorOf(edge.mFrom))
+    {
+        const s32 trodden = mMap.TurnsBefore(edge, nullptr) - mMap.TurnsBefore(edge, &mMap.Nodes()[static_cast<std::size_t>(here)]);
+        value = trodden % 2 == 1 ? 1 - value : value;
+    }
+    return true;
+}
+
 bool WorldView::GateIsShut(const Bot::NavEdge& edge, bool trapDoors) const
 {
     s32 switchId = 0;
@@ -124,6 +143,98 @@ bool WorldView::GateIsShut(const Bot::NavEdge& edge, bool trapDoors) const
     const Bot::NavFeature* thing = gate >= 0 ? &mMap.Input().mFeatures[static_cast<std::size_t>(gate)] : nullptr;
     const bool solid = thing && (thing->mSolid || (trapDoors && thing->mKind == Bot::FeatureKind::eTrapDoor));
     return solid && BarrierOf(edge, switchId, value) && switchId > 1 && !IsTrue(SwitchIs(switchId, value));
+}
+
+// Who is at the one cell is on the others' floor and not among them: the gate keeps them apart, and stays shut while he stands there (on a plate of its switch, or between that and the gate, he has stepped on the plate)
+bool WorldView::ShutOffFrom(Cell here, Cell theirs) const
+{
+    const std::vector<Bot::NavFeature>& features = mMap.Input().mFeatures;
+    const Bot::NavNode& his = mMap.Nodes()[static_cast<std::size_t>(here)];
+    const Bot::NavNode& them = mMap.Nodes()[static_cast<std::size_t>(theirs)];
+    const std::vector<s32> gates = his.mLine == them.mLine ? mMap.BarriersBetween(his.mX, them.mX, them.mY, them.mHalf) : std::vector<s32>();
+    return std::any_of(gates.begin(), gates.end(), [&](s32 at) {
+        const Bot::NavFeature& gate = features[static_cast<std::size_t>(at)];
+        const s32 gx = (gate.mX1 + gate.mX2) / 2;
+        const bool stepped = std::any_of(features.begin(), features.end(), [&](const Bot::NavFeature& plate) {
+            const s32 px = (plate.mX1 + plate.mX2) / 2;
+            return plate.mKind == Bot::FeatureKind::ePlate && plate.mSwitch == gate.mSwitch && mMap.OnPlate(plate, px, his) && (mMap.OnPlate(plate, his.mX, his) || (std::min(px, gx) <= his.mX && his.mX <= std::max(px, gx)));
+        });
+        return gate.mSolid && gate.mSwitch > 1 && !stepped && !IsTrue(SwitchIs(gate.mSwitch, gate.mStartClosed ? 1 : 0));
+    });
+}
+
+// The cells from which each lever or plate that turns a gate is used (its things: Lever::mHangs)
+static std::vector<std::vector<Cell>> StandsThatTurn(const WorldView& view, const Bot::NavFeature& gate)
+{
+    std::vector<std::vector<Cell>> all;
+    const u32 number = NumberOfGuid(gate.mGuid);
+    for (const std::vector<Lever>* some : {&view.Levers(), &view.Steps()})
+    {
+        for (const Lever& lever : *some)
+        {
+            if (std::find(lever.mHangs.begin(), lever.mHangs.end(), number) != lever.mHangs.end())
+            {
+                all.emplace_back();
+                std::transform(lever.mStands.begin(), lever.mStands.end(), std::back_inserter(all.back()), [](const Lever::Stand& stand) { return stand.mCell; });
+            }
+        }
+    }
+    return all;
+}
+
+// The things that bar the map's cheapest way from a cell to the nearest of others. A shut gate on it is no way where what opens it is the very place he goes to, or is
+// reached only through that gate: the cheapest way round the gates of its switch is looked at then, and that way's things are the ones (no way round: the first way's)
+std::vector<s32> WorldView::ThingsBefore(Cell from, const std::vector<Cell>& to, bool trapDoors) const
+{
+    const std::vector<Bot::NavFeature>& features = mMap.Input().mFeatures;
+    std::vector<s32> first;
+    std::vector<s32> round;
+    const auto among = [](const std::vector<Cell>& cells) { return [&cells](s32 node) { return std::find(cells.begin(), cells.end(), node) != cells.end(); }; };
+    const auto cost = [&, over = LineCost(false, true)](const Bot::NavEdge& edge) {
+        const bool gate = edge.mFeature >= 0 && features[static_cast<std::size_t>(edge.mFeature)].mKind == Bot::FeatureKind::eBarrier;
+        return gate && std::count(round.begin(), round.end(), features[static_cast<std::size_t>(edge.mFeature)].mSwitch) != 0 ? -1 : over(edge);
+    };
+    const auto noWay = [&](s32 thing) {
+        const Bot::NavFeature& gate = features[static_cast<std::size_t>(thing)];
+        const std::vector<std::vector<Cell>> turn = gate.mKind == Bot::FeatureKind::eBarrier && gate.mSwitch > 1 ? StandsThatTurn(*this, gate) : std::vector<std::vector<Cell>>();
+        round.push_back(gate.mSwitch);
+        const bool fromHere = std::any_of(turn.begin(), turn.end(), [&](const std::vector<Cell>& stands) {
+            std::vector<s32> edges;
+            s32 total = 0;
+            return std::none_of(stands.begin(), stands.end(), among(to)) && FindWay(from, among(stands), cost, edges, total);
+        });
+        round.pop_back();
+        return !turn.empty() && !fromHere;
+    };
+    for (std::size_t ways = 0; ways <= round.size(); ways++)
+    {
+        std::vector<s32> edges;
+        std::vector<s32> things;
+        s32 total = 0;
+        if (!FindWay(from, among(to), cost, edges, total))
+        {
+            return first;
+        }
+        for (const s32 at : edges)
+        {
+            const Bot::NavEdge& edge = mMap.Edges()[static_cast<std::size_t>(at)];
+            const s32 thing = PortalIsNotThere(edge) ? edge.mFeature : edge.mKind == Bot::EdgeKind::ePortal ? PortalWay::ThingBefore(mMap, edge, mGoneFeatures) : GoesElsewhereNow(edge) ? edge.mWell : edge.mKind == Bot::EdgeKind::eDoor && edge.mClear >= 0 && !IsGone(edge.mClear) ? edge.mClear : GateIsShut(edge, trapDoors) ? (trapDoors ? edge.GateOn() : edge.mFeature) : DoorIsShut(edge) ? edge.mFeature : LiftIsAway(edge) ? (edge.mShaft >= 0 ? edge.mShaft : LiftStopOf(edge)) : -1;
+            things.insert(things.end(), thing >= 0 ? 1 : 0, thing);
+            // (a door that its switch keeps shut behind what stands where it lets him out: both bar the way, and who opens the door is asked for only if it is named)
+            s32 switchId = 0;
+            s32 value = 0;
+            const bool doorToo = thing >= 0 && thing == edge.mClear && edge.mKind == Bot::EdgeKind::eDoor && edge.mFeature >= 0 && edge.mFeature != thing && BarrierOf(edge, switchId, value) && !IsTrue(SwitchIs(switchId, value));
+            things.insert(things.end(), doorToo ? 1 : 0, edge.mFeature);
+        }
+        first = ways == 0 ? things : first;
+        const auto gate = std::find_if(things.begin(), things.end(), noWay);
+        if (gate == things.end())
+        {
+            return things;
+        }
+        round.push_back(features[static_cast<std::size_t>(*gate)].mSwitch);
+    }
+    return first;
 }
 
 } // namespace BotCore

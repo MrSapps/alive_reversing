@@ -52,7 +52,7 @@ static void KeepToItsFloor(const WorldView& view, u32 mudId, std::vector<std::pa
 
 // To throw at a thing: from another floor than its own, where the blast is, before that one, and from its own screen before the ones beside it; a floor behind
 // a mine after every one that is free. For what eats its own screen is not first: meat draws it to where it lies, and the nearest cell by the way is the
-// farthest from it
+// farthest from it. But where a shut gate on its floor keeps it from him, he throws over the gate from as near as he can stand: what he throws has to come down by it
 static void OrderToThrow(const WorldView& view, u32 targetId, std::vector<std::pair<s32, Cell>>& ways)
 {
     const auto target = std::find_if(view.Targets().begin(), view.Targets().end(), [targetId](const Target& t) { return t.mId == targetId; });
@@ -62,10 +62,11 @@ static void OrderToThrow(const WorldView& view, u32 targetId, std::vector<std::p
     }
     const Bot::NavGraph& map = view.Map();
     const Cell its = map.NodeAt(target->mX, target->mY, target->mHalf);
-    const auto key = [&map, target, its](const std::pair<s32, Cell>& way) {
+    const auto key = [&view, &map, target, its](const std::pair<s32, Cell>& way) {
         const Bot::NavNode& node = map.Nodes()[static_cast<std::size_t>(way.second)];
         const bool itsFloor = its >= 0 && node.mLine == map.Nodes()[static_cast<std::size_t>(its)].mLine;
-        return std::make_tuple(WorldView::GoesThroughAThing(way.first), itsFloor, !target->mEats && map.CameraOf(node.mX, node.mY) != map.CameraOf(target->mX, target->mY));
+        const bool over = target->mEats && itsFloor && view.ShutOffFrom(way.second, its);
+        return std::make_tuple(WorldView::GoesThroughAThing(way.first), !over, over ? std::abs(node.mX - target->mX) : 0, itsFloor, !target->mEats && map.CameraOf(node.mX, node.mY) != map.CameraOf(target->mX, target->mY));
     };
     std::stable_sort(ways.begin(), ways.end(), [&key](const std::pair<s32, Cell>& a, const std::pair<s32, Cell>& b) { return key(a) < key(b); });
 }

@@ -287,6 +287,10 @@ struct NavEdge final
     s32 GateOn() const { return mFence >= 0 ? mFence : mFeature; } // the thing that shuts it, where one does (the hoist a jump ends at is another feature)
     // A fall that ends hung from a ledge under where he went off, not stood on the floor it is the end of
     bool mHung = false;
+    // A hop to a ledge his hands catch and let go of: he comes down on the floor under it (reckoned so, or made so by the game)
+    bool mLetsGo = false;
+    // A fall the game made by a step off the floor's end, where a roll or a run off that end ends on another floor: only a step takes it
+    bool mOnlyWalked = false;
     // A fall or a hoist down that lands on a trap door (its feature): only while that is shut, open he goes on down
     // through it (Zulag 9's second executive office: off the platform at 1237,1400 onto the door of 192, open)
     s32 mOnTrap = -1;
@@ -317,6 +321,9 @@ struct NavNode final
     s32 mSweepHigh = -1;
     // A ceiling too low to stand under
     bool mLow = false;
+    // Low only for that drill: who knows when it is away, or still, stands here
+    bool mLowByADrill = false;
+    bool StandsUp() const { return !mLow || mLowByADrill; }
     // On a lift's platform when it is at this stop (the stop's feature), or -1
     s32 mLiftStop = -1;
     // On a trap door (its feature), or -1: floor only while it is shut
@@ -397,6 +404,13 @@ public:
     // AO, full scale: a let go from a hang onto a floor drop under the ledge kills him (forgive: NavInput::mFallForgive)
     static bool AoHangDropDeadly(s32 drop, s32 forgive);
 
+    // To the next cell of the floor on his feet: under a drill too, for who knows when it is still
+    bool IsAStep(const NavEdge& edge) const
+    {
+        const NavNode& from = mNodes[static_cast<std::size_t>(edge.mFrom)];
+        const NavNode& to = mNodes[static_cast<std::size_t>(edge.mTo)];
+        return edge.mKind == EdgeKind::eWalk || (edge.mKind == EdgeKind::eRoll && (from.mLowByADrill || to.mLowByADrill) && from.StandsUp() && to.StandsUp());
+    }
     const std::vector<NavNode>& Nodes() const
     {
         return mNodes;
@@ -528,6 +542,10 @@ public:
     // that starts shut): which switch, and the value that lets Abe through. A mine that has to be gone first is asked for before what stands behind it (ofItsMineToo)
     bool Condition(const NavEdge& edge, s32* switchId, s32* openValue, bool ofItsMineToo = true) const;
     bool OnPlate(const NavFeature& plate, s32 x, const NavNode& floor) const;
+    // A plate of the barrier's switch on the floor just before the solid barrier of a walk, on the side the walk comes from
+    bool IsPlateBefore(const NavFeature& plate, const NavEdge& edge) const;
+    // How many of these turn the switch the other way before he is at the barrier: all of them, or (who: he stands on that floor) those he has not stepped on yet
+    s32 TurnsBefore(const NavEdge& edge, const NavNode* who) const;
 
 
     // The floor a point over it would land on: line index or -1, with the y there
@@ -552,6 +570,9 @@ public:
     bool ZCovered(s32 x, s32 y, s32 lo, s32 hi, s32 tall) const;
 
     std::string Text() const;
+    std::string WhyOf(const NavEdge& e) const;
+    // A fall he goes into by a roll: crouched first, or from under a low ceiling
+    bool IsRolledOff(const NavEdge& edge) const;
     // A hop off the end of a floor: how far down he is when `out` out from where he hopped (kHopDrop, measured)
     static s32 HopDropAt(s32 out, s32 scale);
     // AO: whether a hop off the end of the floor at x,y the way dir says keeps his feet over the top of a sweep's stroke all the way
@@ -794,6 +815,7 @@ private:
     s32 ShaftHeCrosses(const NavNode& from, s32 downX) const;
     void DropWhatTheGameHasTried(std::vector<NavEdge>& edges) const;
     bool EdgeOfAMove(const MadeMove& move, const std::map<s32, std::vector<s32>>& walks, NavEdge& edge) const;
+    void FromTheSameFloorTwice(std::vector<NavEdge>& edges, std::size_t from) const;
     bool EndsWhereHeComesDown(const std::map<s32, std::vector<s32>>& walks, NavEdge& edge) const;
     void PriceTheClimbs(std::vector<NavEdge>& edges) const;
     void EndTheWellsWhereTheGameDid(std::vector<NavEdge>& edges) const;

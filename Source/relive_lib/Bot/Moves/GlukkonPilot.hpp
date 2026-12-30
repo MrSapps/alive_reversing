@@ -35,7 +35,13 @@ public:
     // One key, until what it starts has played out
     static std::shared_ptr<Bot::BodyStep> Press(u32 bits);
 
-    static Step Say(GlukkonWord word);
+    static bool Lost(const Bot::AbeState& body);
+    static bool Stands(const Bot::AbeState& body);
+    static Step Say(GlukkonWord word); // (the words: GlukkonWords.cpp)
+    // Not said when the fact is true by then
+    static Step SayUnless(GlukkonWord word, const Fact& fact);
+    // The same word over and over until the fact is true
+    static Step SayUntil(GlukkonWord word, const Fact& fact, s32 maxFrames);
     // A line of a Glukkon's as the Ask's steps: walks to a cell, jumps (Step::Kind::eRunJump: from that cell), drops (an edge of the map), words and waits.
     // Empty when it holds a step no Glukkon can do
     static std::vector<Bot::LineStep> Steps(const Line& line, const Bot::NavGraph& map, const LiveFact& live);

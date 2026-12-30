@@ -100,6 +100,8 @@ static void WhatLapsesLast(const WorldView& view, const Facts& goal, const Possi
     }
 }
 
+static const s32 kStatesFurther = 60000; // search: a bound on the second search, where the first gave up
+
 Bot::Goap::Plan Plan::Make(const WorldView& view, const Facts& goal, const PossibleActions& offers, const std::vector<Never>& nevers) const
 {
     std::vector<Bot::Goap::Action> actions = offers.ForSearch(view, nevers, true);
@@ -109,6 +111,11 @@ Bot::Goap::Plan Plan::Make(const WorldView& view, const Facts& goal, const Possi
         // (not all of them can be done away with: he may get over those that are left)
         actions = offers.ForSearch(view, nevers, false);
         plan = Bot::Goap::Planner::Find(view.Now(), goal, actions);
+    }
+    // (the search stopped at its bound, it did not come to an end: that is no "there is none". Further before anything he has learned is let go for it)
+    if (!plan.mFound && plan.mGaveUp)
+    {
+        plan = Bot::Goap::Planner::Find(view.Now(), goal, actions, kStatesFurther);
     }
     ByTheWayFirst(view, goal, offers, actions, plan.mSteps);
     WhatLapsesLast(view, goal, offers, actions, plan.mSteps);

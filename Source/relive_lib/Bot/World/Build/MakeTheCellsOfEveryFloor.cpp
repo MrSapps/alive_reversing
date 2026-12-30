@@ -62,6 +62,7 @@ void NavGraph::MakeTheCellsOfEveryFloor(Making& making)
                     if (f.mX2 - f.mX1 > f.mY2 - f.mY1 && f.mY2 <= n.mY - tall / 2)
                     {
                         n.mSweepHigh = static_cast<s32>(&f - mInput.mFeatures.data());
+                        n.mLowByADrill = !n.mLow || n.mLowByADrill;
                         n.mLow = true;
                     }
                     else

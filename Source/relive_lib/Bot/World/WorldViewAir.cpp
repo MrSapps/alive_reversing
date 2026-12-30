@@ -1,10 +1,32 @@
 #include "WorldView.hpp"
 #include "WorldViewPlaces.hpp"
 #include "World.hpp"
+#include "../../ObjectInit/SligInit.hpp"
 #include <algorithm>
 
 // What the WorldView says of brews and of what flies, read from the world.
 namespace BotCore {
+
+static Cell FirstFloorUnder(const Bot::NavGraph& map, s32 x, s32 y, bool half)
+{
+    Cell below = -1;
+    for (std::size_t i = 0; i < map.Nodes().size(); i++)
+    {
+        const Bot::NavNode& node = map.Nodes()[i];
+        const bool under = !node.mRide && node.mHalf == half && node.mY > y && std::abs(node.mX - x) <= Bot::NavGraph::GridStep(half) / 2;
+        below = under && (below < 0 || node.mY < map.Nodes()[static_cast<std::size_t>(below)].mY) ? static_cast<Cell>(i) : below;
+    }
+    return below;
+}
+
+// The cell a Slig that is not made yet will stand in: the game's own rule, a ray down from the top left of its rectangle
+Cell StartsOn(const Bot::NavGraph& map, const Bot::Entity& slig)
+{
+    const s32 half = SligInit::Rule().mRayLength / 2;
+    const Cell cell = map.NodeAt(slig.mX1, slig.mY1 + half, slig.mHalf, half);
+    const Cell near = CellNear(map, slig.mX1, slig.mY2, slig.mHalf); // (a spawner beyond the last cell of its floor: it comes on to it)
+    return cell >= 0 ? cell : near >= 0 ? near : FirstFloorUnder(map, slig.CentreX(), slig.mY1, slig.mHalf);
+}
 
 // He drinks where the game finds the machine under him (Abe::Motion_0_Idle asks for the TLV at his place), on the scale a machine is drawn in
 static std::vector<Cell> StandsOf(const Bot::NavGraph& map, const Bot::Entity& machine)
@@ -62,6 +84,10 @@ void WorldView::NoteAir(const Bot::World& world, const Bot::AbeState& abe)
         if (IsOrb(e) ? !OrbGone(world, abe, e) : CanBeBlownUp(e) && !e.mGone)
         {
             mAir.mTargets.push_back({e.mId, e.mGuid, e.CentreX(), e.mY2, e.mHalf, !IsOrb(e), false});
+            for (Flier& flier : mAir.mFliers)
+            {
+                flier.mOrbs.insert(flier.mOrbs.end(), IsOrb(e) && mMap.CameraOf(e.CentreX(), e.mY2) == flier.mCamera ? 1 : 0, e.mId);
+            }
         }
         else if (e.mKind == Bot::EntityKind::eFlier && e.mLive)
         {

@@ -185,10 +185,14 @@ void Runner::SayNever(const Action& action, const Bot::Answer& answer, bool earl
         return;
     }
     Never never = MakeNever(action, answer);
-    never.mEarly = early;
+    // (a line of it passed and was not played because the next step failed from its end: when nothing else is left it is done all the same, from the first width on)
+    never.mEarly = early || mLineRefused;
     never.mFailedBothWays = FailedTheOtherWay(never, true);
-    never.mAtStage = mStage;
-    never.mHits = early ? mHits : never.mHits;
+    never.mAtStage = mLineRefused ? 0 : mStage;
+    never.mSaidIn = mAtCell;
+    never.mOpensTheKill = WhatElseTheKillNeeds(action, never);
+    never.mHits = early && !mLineRefused ? mHits : never.mHits;
+    mLineRefused = false;
     std::for_each(never.mStoppers.begin(), never.mStoppers.end(), [this](Never::Stopper& stopper) { stopper.mSaid = mAsk.Frame(); });
     // (a wait for a fact, and no creature in it: the never hangs on that fact, not on a stopper nobody named)
     never.mWaited = mStoppers.empty() && std::all_of(mKinds.begin(), mKinds.end(), [](const auto& kind) { return kind.second == 0 || kind.first == Bot::StopKind::eFactNotTrue; }) ? mFirstWait : Fact();

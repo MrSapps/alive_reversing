@@ -414,6 +414,38 @@ TEST_F(BotCoreFlight, AFlyingSligPullsTheLeverHeHasNoWayTo)
     EXPECT_FALSE(Has(called->ExpectedResult(), BotCore::Dead(2001)));
 }
 
+// An orb ends every chant on its screen, from whatever cell of it: a flying Slig over that screen is taken only once the orb is gone. An orb of another screen is nothing to it
+// (FeeCo's last path: he asked it cell by cell, through a door and back, from 59 cells of one screen)
+TEST_F(BotCoreFlight, NoFlyingSligIsTakenFromAScreenWhoseOrbIsStillThere)
+{
+    NavGraph map;
+    map.Build(OneFloor());
+    World world;
+    Entity flier = MakeEntity(EntityKind::eFlier, 2001, 300, 170, 324, 190);
+    flier.mGuid = Guid::NewGuid();
+    flier.mLive = true;
+    flier.mLiveX = 312;
+    flier.mLiveY = 180;
+    Entity orb = MakeEntity(EntityKind::eSecurityOrb, 8, 400, 180, 420, 200);
+    orb.mGuid = Guid::NewGuid();
+    orb.mCamera = 5; // (no word of its screen: it is there, or will be)
+    world.mEntities = {flier, orb};
+    const auto needsItGone = [&]() {
+        BotCore::PossibleActions offers;
+        BotCore::Fly::Find(BotCore::WorldView(world, StandingAt(map, map.NodeAt(300, 260, false)), map), offers);
+        const BotCore::Action* letGo = OfferOf(offers, "Flier#2001 is let go");
+        return letGo && Has(letGo->Preconditions(), BotCore::Dead(8));
+    };
+    ASSERT_EQ(map.CameraOf(312, 180), map.CameraOf(410, 200));
+    EXPECT_TRUE(needsItGone());
+    world.mEntities[1].mGone = true;
+    EXPECT_FALSE(needsItGone());
+    world.mEntities[1].mGone = false;
+    world.mEntities[1].mX1 += 4096; // (some screens further on)
+    world.mEntities[1].mX2 += 4096;
+    EXPECT_FALSE(needsItGone());
+}
+
 TEST_F(BotCoreFlight, WhatHeFliesIsReadAndTheChantIsOverWithIt)
 {
     NavGraph map;

@@ -85,7 +85,7 @@ void NavGraph::MakeTheWaysFromEveryCell(Making& making)
         // and a hoist up from there is taken then, GoToTask. Bonewerkz' path 4, the boilers' shaft: "cross over
         // at the bottom ... climbing up the right side of the drills", the hoist at 662,1239 by the drill of
         // 500..651.)
-        const bool sweptLow = n.mLow && n.mSweepHigh >= 0 && !CeilingOver(n.mX, n.mY, n.mHalf);
+        const bool sweptLow = n.mLowByADrill;
         if (n.mLow && !sweptLow)
         {
             // (the way out of a path can be a crawl: Mines path 6)
@@ -102,8 +102,9 @@ void NavGraph::MakeTheWaysFromEveryCell(Making& making)
         if (sweptLow)
         {
             // (a teleporter there all the same: a drill that goes by over it is waited for as for a walk. Zulag
-            // 10's at 2787,720, the way down for the Slig that turns off the last electric wall.)
+            // 10's at 2787,720, the way down for the Slig that turns off the last electric wall. And a lift.)
             AddTeleportEdges(edges, from);
+            AddTheRidesOfALift(making);
             continue;
         }
         AddAHoistDown(making);

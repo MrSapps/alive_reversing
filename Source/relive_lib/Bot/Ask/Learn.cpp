@@ -1,5 +1,6 @@
 #include <algorithm>
 #include "../Run/Runner.hpp"
+#include "../Run/WayOn.hpp"
 #include "../Run/Widen.hpp"
 
 // What the Runner learns from the answers and from a step that was played.
@@ -40,6 +41,17 @@ void Runner::GiveWhatIsLearned(const WorldView& view) const
     view.SetDearEdges(DearEdges());
 }
 
+// The next action that was seen to pass from the end of the line that is played. One found by the look at large counts after a switch alone: a plan made anew may turn that
+// back. After a walk there may be a better one from where he is then
+void Runner::NoteWhatWasProven(const Bot::Answer& answer)
+{
+    const bool atLarge = !mFromStop.mAction && !mChainAction && mWayOn && (mDoneFor || TurnsASwitch(*mOffers.All()[static_cast<std::size_t>(mPlan.mSteps[mAt])]));
+    mProven = !answer.mThenAnswer ? "" : mFromStop.mAction ? mFromStop.mAction->Text() : mChainAction ? mChainAction->Text() : atLarge ? mWayOn->ItsAction() : "";
+    mDoneFor = answer.mThenAnswer ? mDoneFor : nullptr;
+    mProvenWay = mFromStop.mAction ? mFromStop.mVariant : atLarge ? mWayOn->ItsWay() : 0;
+    mProvenAt = answer.mThenAnswer ? answer.mThenAnswer->mStart : 0;
+}
+
 static const s32 kFramesOff = 16; // search: he is a few frames later there than the look-ahead was
 
 // The line passed: its Changes are true in the game, then the next step of the plan begins; false (and the turn's result) when they are not
@@ -64,7 +76,7 @@ bool Runner::VerifyPassedLine(const WorldView& view, Turn& turn)
         mAsk.Log("[core] " + done.Text() + ": turned away " + std::to_string(times) + " times on this path" + (times >= kTurnedAwayMost ? ", and no more: only what ends it is planned now" : ""));
     }
     mReplans = 0; // (he gets on: the plans are counted from the last step that was played, the steps by themselves)
-    NoteOfNoUse(done, view);
+    mDoneFor ? void() : NoteOfNoUse(done, view); // (what it was done for was seen to pass after it)
     KeepWhatHeCameFor(mNevers, StillToCome(), view.CellOf(Who::Abe()));
     // (a guess about a way, made from the first widths on another screen, was about that moment: back there it is asked anew)
     const std::vector<Never> holding = HoldingFrom(view, mNevers);
@@ -72,6 +84,7 @@ bool Runner::VerifyPassedLine(const WorldView& view, Turn& turn)
                       return never.mEarly && std::none_of(holding.begin(), holding.end(), [&never](const Never& h) { return h.mAction == never.mAction && h.mWayFrom == never.mWayFrom; });
                   }), mNevers.end());
     mNothingToChange.clear();
+    mUnproven.clear();
     mLastResorts.clear();
     mBehindTheOthers.clear();
     mOneWay.clear();
@@ -91,7 +104,7 @@ bool Runner::VerifyPassedLine(const WorldView& view, Turn& turn)
         BeginStep();
         // (and asked again from here with all that comes after it: he is not there at the very frame the look-ahead was, and what is for good is never played unasked)
         mLater = std::max(0, mProvenAt - kFramesOff);
-        mVariant = mFromStop.mAction ? mFromStop.mVariant : 0; // (by the way and gait it was seen to pass by)
+        mVariant = mProvenWay; // (it was seen to pass by that one)
         mSeenAt = mProvenAt + (mFromStop.mAction ? Widen::Stay() : 0); // (from a stop it was asked after the turns he is to stay there, which are not played)
     }
     mProven.clear();

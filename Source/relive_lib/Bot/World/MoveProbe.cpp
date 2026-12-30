@@ -38,7 +38,7 @@ std::vector<MoveProbe::Move> MoveProbe::Moves() const
     for (std::size_t i = 0; i < mMap.Nodes().size(); i++)
     {
         const NavNode& n = mMap.Nodes()[i];
-        if (n.mRide || n.mLow)
+        if (n.mRide)
         {
             continue;
         }
@@ -47,6 +47,11 @@ std::vector<MoveProbe::Move> MoveProbe::Moves() const
         {
             const s32 beside = mMap.NodeAt(n.mX + (left ? -1 : 1) * NavGraph::GridStep(n.mHalf), n.mY, n.mHalf);
             const bool endOfFloor = beside < 0 || mMap.Nodes()[static_cast<std::size_t>(beside)].mLine != n.mLine;
+            endOfFloor ? AddRollsOff(moves, cell, left) : void();
+            if (n.mLow) // (where he can not stand a roll is all there is)
+            {
+                continue;
+            }
             moves.push_back({Kind::eHop, left, cell});
             // (up at a way out of the path is no climb: one well there leads to a screen that is none)
             const bool leadsOut = std::any_of(mMap.Exits().begin(), mMap.Exits().end(), [cell](const NavExit& exit) { return exit.mNode == cell; });
@@ -73,6 +78,28 @@ std::vector<MoveProbe::Move> MoveProbe::Moves() const
         return screen(a) < screen(b);
     });
     return moves;
+}
+
+// Off that end of a floor by a roll, both ways a line plays it
+// A roll off that begins where a roll has left him: in the cell before the floor's end, or where he can not stand
+bool MoveProbe::IsPutCrouched(const Move& move) const
+{
+    return move.mKind == Kind::eRollOff && (move.mTakeOff != 0 || mMap.Nodes()[static_cast<std::size_t>(move.mFrom)].mLow);
+}
+
+void MoveProbe::AddRollsOff(std::vector<Move>& moves, s32 cell, bool left) const
+{
+    moves.push_back({Kind::eRollOff, left, cell});
+    const s32 before = CellsBack(mMap, cell, left, 1);
+    if (before >= 0 && !mMap.Nodes()[static_cast<std::size_t>(before)].mRide)
+    {
+        moves.push_back({Kind::eRollOff, left, before, mMap.Nodes()[static_cast<std::size_t>(cell)].mX});
+    }
+    const s32 runUp = CellsBack(mMap, cell, left, kRunUp);
+    if (runUp >= 0 && !mMap.Nodes()[static_cast<std::size_t>(runUp)].mLow && !mMap.Nodes()[static_cast<std::size_t>(cell)].mLow)
+    {
+        moves.push_back({Kind::eRunOff, left, runUp, mMap.Nodes()[static_cast<std::size_t>(cell)].mX});
+    }
 }
 
 static bool Stays(ReliveTypes type)
@@ -113,7 +140,7 @@ void MoveProbe::EmptyThePath(BaseMap& map) const
     }
 }
 
-bool MoveProbe::PutHimThere(BaseMap& map, const NavNode& node) const
+bool MoveProbe::PutHimThere(BaseMap& map, const NavNode& node, bool crouched) const
 {
     BaseAliveGameObject& abe = *GameSide::Now().Abe();
     abe.SetSpriteScale(FP_FromDouble(node.mHalf ? 0.5 : 1.0));
@@ -135,7 +162,7 @@ bool MoveProbe::PutHimThere(BaseMap& map, const NavNode& node) const
     abe.mHealth = FP_FromInteger(1);
     abe.mCurrentLevel = map.mCurrentLevel;
     abe.mCurrentPath = map.mCurrentPath;
-    GameSide::Now().StandAbeIdle();
+    crouched ? GameSide::Now().CrouchAbe() : GameSide::Now().StandAbeIdle();
     return true;
 }
 
@@ -166,7 +193,13 @@ void MoveProbe::AddRunJumps(std::vector<Move>& moves) const
         {
             for (const bool left : {false, true})
             {
-                const s32 stand = CellsBack(mMap, static_cast<s32>(i), left, cells);
+                s32 stand = CellsBack(mMap, static_cast<s32>(i), left, cells);
+                // (under a low ceiling he can not stand, and yet he runs through there on his feet: the run is begun before it. The Mudomo vault's ender: the jump up to the ledge
+                // that every way through needs)
+                while (stand >= 0 && mMap.Nodes()[static_cast<std::size_t>(stand)].mLow)
+                {
+                    stand = CellsBack(mMap, stand, left, 1);
+                }
                 if (stand >= 0 && !mMap.Nodes()[static_cast<std::size_t>(stand)].mLow) // (where he can not stand he begins no run)
                 {
                     moves.push_back({Kind::eRunJump, left, stand, n.mX});
@@ -270,7 +303,11 @@ std::vector<LineStep> MoveProbe::LineOf(const Move& move) const
     switch (move.mKind)
     {
         case Kind::eHop:
+        case Kind::eHopLetGo:
             return {StepOf(Prim::Face(move.mLeft)), StepOf(Prim::Press(Btn::eHop))};
+        case Kind::eRollOff: // (their keys are RollsOff's)
+        case Kind::eRunOff:
+            return {StepOf(Prim::Face(move.mLeft))};
         case Kind::eStepOff:
             return {StepOf(Prim::Face(move.mLeft)), StepOf(Prim::WalkOff(move.mLeft))};
         case Kind::eRunJump:
@@ -293,7 +330,7 @@ std::vector<LineStep> MoveProbe::LineOf(const Move& move) const
 
 void MoveProbe::Note(const Move& move, const char* how, s32 x, s32 y, bool half)
 {
-    static const char* const kNames[] = {"hop", "off", "runjump", "up", "down", "turn", "run", "walk", "sneak", "well", "wellon"}; // (as Kind)
+    static const char* const kNames[] = {"hop", "off", "runjump", "up", "down", "turn", "run", "walk", "sneak", "well", "wellon", "rolloff", "hoplet", "runoff"}; // (as Kind)
     const NavNode& n = mMap.Nodes()[static_cast<std::size_t>(move.mFrom)];
     mText += std::string(kNames[static_cast<std::size_t>(move.mKind)]) + (move.mLeft ? " left " : " right ") + std::to_string(n.mX) + "," + std::to_string(n.mY) + (n.mHalf ? " half" : " full") + " -> " + how + " " +
              std::to_string(x) + "," + std::to_string(y) + (half ? " half" : " full") + " turns " + std::to_string(mTurns - std::max(0, mStill - 1)) + " takes off " + std::to_string(move.mTakeOff != 0 ? move.mTakeOff : n.mX) +
@@ -324,10 +361,10 @@ void MoveProbe::Stands(const AbeState& abe)
         mPhase = faced ? Phase::eStands : mPhase;
         return;
     }
-    mStill = abe.mMove == ::Bot::Move::eIdle && std::abs(abe.mX - n.mX) <= NavGraph::GridStep(n.mHalf) / 2 && std::abs(abe.mY - n.mY) <= kTurnsToStand ? mStill + 1 : 0;
+    mStill = abe.mMove == (IsPutCrouched(move) ? ::Bot::Move::eCrouch : ::Bot::Move::eIdle) && std::abs(abe.mX - n.mX) <= NavGraph::GridStep(n.mHalf) / 2 && std::abs(abe.mY - n.mY) <= kTurnsToStand ? mStill + 1 : 0;
     if (mTurns > kTurnsToStand)
     {
-        Note(move, "cannot stand there", abe.mX, abe.mY, abe.mHalfScale);
+        Note(move, n.mLow ? "cannot be put there" : "cannot stand there", abe.mX, abe.mY, abe.mHalfScale); // (under a low ceiling it is the probe that stands him up, not the game that refuses)
         Next(false);
     }
     else if (mStill >= kAtRest)
@@ -338,6 +375,8 @@ void MoveProbe::Stands(const AbeState& abe)
         mTurns = faces ? 0 : mTurns;
         mLineOver = false;
         mHung = false;
+        mIsDown = false;
+        mRefused = false;
         mInTheAir = false;
         mLandX = 0;
         mLandY = 0;
@@ -348,7 +387,7 @@ void MoveProbe::Stands(const AbeState& abe)
 // His hands are on a ledge: up is held until he comes up, as a line does it, and where that is is where the move leads. A climb down goes on down
 void MoveProbe::Hangs(const AbeState& abe, u32& bits)
 {
-    const bool down = mMoves[mAt].mKind == Kind::eDown;
+    const bool down = mMoves[mAt].mKind == Kind::eDown || mMoves[mAt].mKind == Kind::eHopLetGo;
     mHung = mHung || (abe.Hangs() && !down);
     bits = abe.Hangs() ? (down ? Btn::eDown : Btn::eUp) : bits;
 }
@@ -359,30 +398,68 @@ bool MoveProbe::IsShown(BinaryPath& path, const BinaryPath::CamEntry* camera) co
 }
 
 // He goes out of the path, or off its screens: the move is over before the game has the next path in (a door asks there for the one it leads to)
-bool MoveProbe::GoesOut(BaseMap& map, const AbeState& abe) const
+MoveProbe::Gone MoveProbe::GoesOut(BaseMap& map, const AbeState& abe) const
 {
     const bool anotherPath = abe.mLevel != mLevel || abe.mPath != mPath || map.mCurrentPath != mPath || static_cast<s32>(map.mCurrentLevel) != mLevel || map.mNextPath != mPath
                           || static_cast<s32>(map.mNextLevel) != mLevel;
     if (anotherPath || abe.mThrough == Through::eDoor)
     {
-        return true;
+        return Gone::eLeaves;
     }
     // (out of a well he flies over the top of the screen, where the path may have none, and comes down again)
     if (mMoves[mAt].mKind == Kind::eWell || mMoves[mAt].mKind == Kind::eWellOn)
     {
-        return false;
+        return Gone::eNo;
     }
     BinaryPath& path = *map.GetPathResourceBlockPtr(static_cast<u32>(mPath));
     const BinaryPath::CamEntry* camera = abe.mX < 0 || abe.mY < 0 ? nullptr : path.CameraAt(abe.mX / path.Geometry()->mGridWidth, abe.mY / path.Geometry()->mGridHeight);
-    return !IsShown(path, camera);
+    return IsShown(path, camera) ? Gone::eNo : Gone::eOffTheScreens;
+}
+
+// The keys of a roll off: from a stand down until he is crouched, then (and from the crouch he was put in) the way, until he is off the floor or his hands are on a
+// ledge; of a run off: the way and the run key until then. True: they are over
+bool MoveProbe::RollsOff(const AbeState& abe, u32& bits)
+{
+    const Move& move = mMoves[mAt];
+    const NavNode& from = mMap.Nodes()[static_cast<std::size_t>(move.mFrom)];
+    const s32 end = move.mTakeOff != 0 ? move.mTakeOff : from.mX;
+    const bool runs = move.mKind == Kind::eRunOff;
+    if (!mIsDown && !runs && !IsPutCrouched(move))
+    {
+        mIsDown = abe.mMove == ::Bot::Move::eCrouch;
+        mRefused = !mIsDown && mTurns > kTurnsToStand / 2; // (down has him crouched long before, where it crouches him at all)
+        bits = mIsDown ? 0 : Btn::eDown;
+        return mRefused;
+    }
+    const bool off = abe.mMove == ::Bot::Move::eAir || !abe.mOnGround || abe.Hangs() || mInTheAir;
+    // (still on the floor some cells past its end cell, or after turns enough for thrice the way: it is no way off that floor)
+    mRefused = !off && ((abe.mX - end) * (move.mLeft ? -1 : 1) > kRunUp * NavGraph::GridStep(from.mHalf) || mTurns > kTurnsToStand);
+    bits = off || mRefused ? 0 : (move.mLeft ? Btn::eLeft : Btn::eRight) | (runs ? Btn::eRun : 0);
+    return off || mRefused;
+}
+
+// The move is over: what came of it, and the same hop once more with his hands let go where they caught a ledge
+void MoveProbe::Ends(const AbeState& abe)
+{
+    const Move move = mMoves[mAt];
+    const bool dead = abe.mMove == ::Bot::Move::eDead;
+    // (still falling when the longest fall there is would be over: he is out of the world, where the path has nothing)
+    const char* how = dead ? "dies" : mRefused ? "does not begin" : mStill < kAtRest ? (abe.mMove == ::Bot::Move::eAir ? "off the screens" : "never rests") : abe.mMove == ::Bot::Move::eHang ? "hangs" : abe.mMove == ::Bot::Move::eIdle ? (mHung ? "pulls up" : "stands") : "is at";
+    Note(move, how, abe.mX, abe.mY, abe.mHalfScale);
+    if (move.mKind == Kind::eHop && mHung && !dead)
+    {
+        mMoves.insert(mMoves.begin() + static_cast<std::ptrdiff_t>(mAt) + 1, {Kind::eHopLetGo, move.mLeft, move.mFrom});
+    }
+    Next(mStill >= kAtRest && !mRefused);
 }
 
 void MoveProbe::Watch(BaseMap& map, const AbeState& abe)
 {
     const Move& move = mMoves[mAt];
-    if (GoesOut(map, abe))
+    const Gone gone = GoesOut(map, abe);
+    if (gone != Gone::eNo)
     {
-        Note(move, "leaves", abe.mX, abe.mY, abe.mHalfScale);
+        Note(move, gone == Gone::eLeaves ? "leaves" : "off the screens", abe.mX, abe.mY, abe.mHalfScale);
         Next(false);
         return;
     }
@@ -391,7 +468,7 @@ void MoveProbe::Watch(BaseMap& map, const AbeState& abe)
     if (!mLineOver)
     {
         // (what the pilot makes of it is no matter: he is watched until he comes to rest, wherever that is)
-        mLineOver = mPlayer.Turn(abe, bits) != PilotStatus::eRunning;
+        mLineOver = GoesOffByItsOwnKeys(move.mKind) ? RollsOff(abe, bits) : mPlayer.Turn(abe, bits) != PilotStatus::eRunning;
     }
     Hangs(abe, bits);
     Input().mAutomationInput = bits;
@@ -401,10 +478,9 @@ void MoveProbe::Watch(BaseMap& map, const AbeState& abe)
     mInTheAir = abe.mMove == ::Bot::Move::eAir || (mInTheAir && !lands);
     const bool rests = abe.mMove == ::Bot::Move::eIdle || abe.mMove == ::Bot::Move::eHang || abe.mMove == ::Bot::Move::eCrouch || abe.mMove == ::Bot::Move::eLiftIdle;
     mStill = mLineOver && rests ? mStill + 1 : 0;
-    if (abe.mMove == ::Bot::Move::eDead || mStill >= kAtRest || mTurns > kTurnsOfAMove)
+    if (abe.mMove == ::Bot::Move::eDead || mStill >= kAtRest || mTurns > kTurnsOfAMove || mRefused)
     {
-        Note(move, abe.mMove == ::Bot::Move::eDead ? "dies" : mStill < kAtRest ? "never rests" : abe.mMove == ::Bot::Move::eHang ? "hangs" : abe.mMove == ::Bot::Move::eIdle ? (mHung ? "pulls up" : "stands") : "is at", abe.mX, abe.mY, abe.mHalfScale);
-        Next(mStill >= kAtRest);
+        Ends(abe);
     }
 }
 
@@ -474,6 +550,7 @@ bool MoveProbe::Step(BaseMap& map, bool betweenFrames)
             // (nor one the data has no picture of: the game can not show it)
             if (!IsShown(path, camera))
             {
+                mLandX = 0; // (no move was made: where the move before it landed is not this one's)
                 Note(move, "no screen there", node.mX, node.mY, node.mHalf);
                 Next(true);
                 break;
@@ -498,7 +575,7 @@ bool MoveProbe::Step(BaseMap& map, bool betweenFrames)
                 break;
             }
             TurnTheWell(move);
-            if (PutHimThere(map, node))
+            if (PutHimThere(map, node, IsPutCrouched(move)))
             {
                 mPhase = Phase::eStands;
                 mTurns = 0;

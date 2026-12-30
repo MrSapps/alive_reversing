@@ -89,6 +89,7 @@ Facts Fly::Preconditions() const
     }
     needs.insert(needs.end(), mFlier.mMadeBy != 0 ? 1 : 0, SwitchIs(mFlier.mMadeBy, 1));
     needs.push_back(In(Who::Abe(), {PlaceKind::eSligScreen, mFlier.mId}));
+    std::transform(mFlier.mOrbs.begin(), mFlier.mOrbs.end(), std::back_inserter(needs), [](u32 orb) { return Dead(orb); }); // (no cell of that screen is better than another)
     return needs;
 }
 

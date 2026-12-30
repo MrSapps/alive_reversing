@@ -358,7 +358,7 @@ TEST(BotCoreCar, ATeleportersLeverTakesHimToAPlaceHisFeetDoNotReach)
             held.PretendAt(BotCore::Who::Slig(4000), slig.mFloorCell);
             const BotCore::Lines sent = (*up)->InputToPerform(held);
             ASSERT_FALSE(sent.empty());
-            const auto presses = std::count_if(sent[0].begin(), sent[0].end(), [](const BotCore::Step& step) { return step.mKind == BotCore::Step::Kind::ePress; });
+            const auto presses = std::count_if(sent[0].begin(), sent[0].end(), [](const BotCore::Step& step) { return step.mKind == BotCore::Step::Kind::eHold; });
             EXPECT_EQ(presses, 1);
         }
     }

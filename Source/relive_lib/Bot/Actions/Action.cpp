@@ -46,6 +46,7 @@
 #include "Use/NakedButton.hpp"
 #include "Glukkons/CallGlukkon.hpp"
 #include "Glukkons/OrderPull.hpp"
+#include "Glukkons/OrderAlong.hpp"
 #include "Glukkons/OrderLift.hpp"
 #include "Glukkons/OrderFire.hpp"
 #include "Glukkons/CallHelp.hpp"
@@ -130,7 +131,8 @@ std::vector<Bot::Goap::Action> PossibleActions::ForSearch(const WorldView& view,
             const auto isChanged = [&changes](const Never::Stopper& stopper) {
                 return std::any_of(changes.begin(), changes.end(), [&stopper](const Fact& fact) { return fact.mKey == Changed(NumberOfGuid(stopper.mTlv)).mKey; });
             };
-            if (!noHelp && std::any_of(never.mStoppers.begin(), never.mStoppers.end(), isChanged) && (!worn || endsSomething(never.mAction)))
+            const bool opens = std::any_of(never.mOpensTheKill.begin(), never.mOpensTheKill.end(), [&changes](const Fact& need) { return std::find(changes.begin(), changes.end(), need) != changes.end(); });
+            if (opens || (!noHelp && std::any_of(never.mStoppers.begin(), never.mStoppers.end(), isChanged) && (!worn || endsSomething(never.mAction))))
             {
                 a.mEffects.push_back(Changed(setOf(never)));
             }
@@ -170,6 +172,7 @@ static void FindInExoddus(const WorldView& view, PossibleActions& offers)
     NakedButton::Find(view, offers);
     CallGlukkon::Find(view, offers);
     OrderPull::Find(view, offers);
+    OrderAlong::Find(view, offers);
     OrderLift::Find(view, offers);
     OrderFire::Find(view, offers);
     CallHelp::Find(view, offers);

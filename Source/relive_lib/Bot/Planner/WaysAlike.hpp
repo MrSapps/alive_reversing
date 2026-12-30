@@ -11,6 +11,7 @@ class WaysAlike final
 public:
     static bool SameOrder(const Bot::NavGraph& map, const Bot::NavEdge& a, const Bot::NavEdge& b);
     static bool Covers(const Bot::NavGraph& map, const Bot::NavEdge& edge, s32 x, s32 y);
+    static bool CameDownOn(const Bot::NavGraph& map, const Bot::NavEdge& way, const Bot::NavEdge& off, s32 x, s32 y, bool half);
 };
 
 } // namespace BotCore
