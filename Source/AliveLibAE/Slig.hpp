@@ -539,6 +539,8 @@ public:
     // For the bot: it listens to a Glukkon, stands and waits for its next word; and what a "do it" would have it do then: the lever it would pull (its TLV's
     // id; none in reach: an empty one), or whether it would send the lift it stands on
     bool AwaitsAGlukkonsWord();
+    // It fires because a Glukkon told it to: it hears nothing until it has done (each word said meanwhile is lost)
+    bool FiresOnAGlukkonsWord();
     Guid LeverOnDoIt();
     bool SendsItsLiftOnDoIt();
     // For the bot: asleep, shooting forwards or from the background, by its own motion

@@ -195,7 +195,8 @@ std::shared_ptr<Bot::Ask> WayOn::Next(const Bot::Answer* answer)
         }
         NoteWhoEndedHim(*answer);
         mLastEnd = std::max(mLastEnd, LastFrameOf(*answer));
-        mHarmed = mHarmed || std::any_of(answer->mStops.begin(), answer->mStops.end(), [](const Bot::Answer::Stop& stop) { return stop.Harms(); });
+        // (the body he holds is in danger there when it dies before a line of it has begun, under a drill. One that walks into its end says nothing against where it stood)
+        mHarmed = mHarmed || std::any_of(answer->mStops.begin(), answer->mStops.end(), [](const Bot::Answer::Stop& stop) { return stop.Harms() && (stop.mKind != Bot::StopKind::eDrivenDead || stop.mPrim < 0); });
         mByASlig = mByASlig || std::any_of(answer->mStops.begin(), answer->mStops.end(), [](const Bot::Answer::Stop& stop) { return stop.Harms() && stop.mBy == ReliveTypes::eSlig; });
         mPort->Say("[core] looked from f=" + std::to_string(mPort->WorldOf()) + ": " + EndsText(*answer));
         mLooked += (mLooked.empty() ? "" : "; ") + mSaid + ": " + std::to_string(answer->mTried.size()) + " tried" + (answer->mStops.empty() ? "" : ", first stop " + std::string(ReliveTypeName(answer->mStops[0].mBy)));

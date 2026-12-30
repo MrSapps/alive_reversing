@@ -719,6 +719,27 @@ TEST(BotCoreGlukkon, WhatTheGameSaysOfItAndOfTheSligThatHearsIt)
     EXPECT_TRUE(live(BotCore::SligComesBy(5, 1)));
     EXPECT_FALSE(live(BotCore::SligOnItsLift(5)));
     EXPECT_FALSE(live(BotCore::WaitsForAWord(5))); // (that is a Mudokon's)
+    // (it fires by the Glukkon's word: whether another word is of any use hangs on what still comes along its floor)
+    EXPECT_FALSE(live(BotCore::FiresAtTheLast(5)));
+    world.mSligs[0].mAwaitsAWord = false;
+    world.mSligs[0].mFiresOnAWord = true;
+    SlogAt slog;
+    slog.mX = world.mSligs[0].mX + 100;
+    slog.mY = world.mSligs[0].mY;
+    world.mSlogs = {slog};
+    EXPECT_TRUE(live(BotCore::FiresAtTheLast(5)));
+    EXPECT_FALSE(live(BotCore::SligHears(5)));
+    world.mSlogs.push_back(slog);
+    EXPECT_FALSE(live(BotCore::FiresAtTheLast(5)));
+    world.mSlogs[1].mY += 200; // (another floor's)
+    EXPECT_TRUE(live(BotCore::FiresAtTheLast(5)));
+    world.mSlogSpawners.push_back({});
+    world.mSlogSpawners.back()[2] = 33;
+    world.mSlogSpawnersSpent.push_back(false);
+    world.mSwitches[33] = 1;
+    EXPECT_FALSE(live(BotCore::FiresAtTheLast(5)));
+    world.mSlogSpawnersSpent[0] = true;
+    EXPECT_TRUE(live(BotCore::FiresAtTheLast(5)));
 }
 
 static AbeState Body(s32 x, Move move, bool left = false)

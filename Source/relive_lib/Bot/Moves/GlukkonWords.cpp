@@ -50,7 +50,7 @@ private:
 class GlukkonRepeats final : public Bot::BodyStep
 {
 public:
-    GlukkonRepeats(u32 bits, std::function<bool()> done, s32 maxFrames) : mBits(bits), mDone(std::move(done)), mMaxFrames(maxFrames) {}
+    GlukkonRepeats(u32 bits, std::function<bool()> done, std::function<bool()> needless, s32 maxFrames) : mBits(bits), mDone(std::move(done)), mNeedless(std::move(needless)), mMaxFrames(maxFrames) {}
     void Start(const Bot::AbeState&) override
     {
         mFrames = 0;
@@ -67,13 +67,14 @@ public:
         {
             return Bot::PilotStatus::eDone;
         }
-        bits = !done && mFrames % 2 == 1 ? mBits : 0;
+        bits = !done && mFrames % 2 == 1 && !(mNeedless && mNeedless()) ? mBits : 0;
         return Bot::PilotStatus::eRunning;
     }
 
 private:
     u32 mBits;
     std::function<bool()> mDone;
+    std::function<bool()> mNeedless; // (null: never)
     s32 mMaxFrames;
     s32 mFrames = 0;
 };
@@ -105,11 +106,11 @@ Step GlukkonPilot::SayUnless(GlukkonWord word, const Fact& fact)
     return step;
 }
 
-Step GlukkonPilot::SayUntil(GlukkonWord word, const Fact& fact, s32 maxFrames)
+Step GlukkonPilot::SayUntil(GlukkonWord word, const Fact& fact, s32 maxFrames, const std::optional<Fact>& needless)
 {
-    Step step = Step::ByItsPilot([word, fact, maxFrames](const LiveFact& live) {
+    Step step = Step::ByItsPilot([word, fact, maxFrames, needless](const LiveFact& live) {
         Bot::LineStep says;
-        says.mDrive = std::make_shared<GlukkonRepeats>(KeyOf(word), live(fact), maxFrames);
+        says.mDrive = std::make_shared<GlukkonRepeats>(KeyOf(word), live(fact), needless ? live(*needless) : nullptr, maxFrames);
         return says;
     });
     step.mBits = KeyOf(word);

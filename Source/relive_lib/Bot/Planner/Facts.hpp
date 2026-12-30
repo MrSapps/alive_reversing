@@ -251,6 +251,7 @@ Fact StandsBy(u32 mudId, u32 portalId);  // the Mudokon stands at the portal's c
 // The same of a Slig that hears a Glukkon: a Mudokon's fact with the other body's bit (Live in WorldViewGlukkons.cpp)
 inline Fact OfTheSlig(const Fact& mudokons) { return {mudokons.mKey ^ At(Who::Slig(0), 0).mKey ^ At(Who::Abe(), 0).mKey, mudokons.mValue}; }
 inline Fact SligHears(u32 sligId) { return OfTheSlig(WaitsForAWord(sligId)); } // it listens to the Glukkon he holds and waits for its next word
+inline Fact FiresAtTheLast(u32 sligId) { return {SligHears(sligId).mKey, 2}; } // it fires, as the Glukkon told it, and of what the kennels let out no more than one is left on its floor
 inline Fact SligComesBy(u32 sligId, u32 leverId) { return OfTheSlig(ComesBy(sligId, leverId)); } // so it does, and "do it" would have it pull that lever
 inline Fact SligOnItsLift(u32 sligId) { return OfTheSlig(RidesWith(sligId)); } // so it does, and "do it" would have it send the lift it stands on
 inline Fact ItIsThere(u32 glukkonId, bool yes = true) { return {Dead(glukkonId).mKey, yes ? 0 : 1}; } // a Glukkon is in, or its switch has called it and it comes

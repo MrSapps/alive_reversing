@@ -84,10 +84,28 @@ bool GlukkonsHere::IsAbout(const Bot::World& world, const Fact& fact)
     }
 }
 
+// The Slig fires by a Glukkon's word, no kennel that is set going has another Slog to let out, and one at the most is left that comes along its floor
+static bool LiveLastShots(const Bot::World& world, const Bot::SligAt& slig)
+{
+    for (std::size_t i = 0; i < world.mSlogSpawners.size(); i++)
+    {
+        if (world.Switch(world.mSlogSpawners[i][2], true) != 0 && !world.mSlogSpawnersSpent[i])
+        {
+            return false;
+        }
+    }
+    const s32 step = Bot::NavGraph::GridStep(slig.mHalf);
+    return slig.mFiresOnAWord && std::count_if(world.mSlogs.begin(), world.mSlogs.end(), [&](const Bot::SlogAt& slog) { return !slog.mAsleep && slog.mHalf == slig.mHalf && std::abs(slog.mY - slig.mY) <= step; }) <= 1;
+}
+
 // Of a Slig that hears a Glukkon: it waits for its next word, and what "do it" would have it do then
 static bool LiveListener(const Bot::World& world, const Fact& fact)
 {
     const auto slig = std::find_if(world.mSligs.begin(), world.mSligs.end(), [&fact](const Bot::SligAt& s) { return s.mId == IdOf(fact); });
+    if (slig != world.mSligs.end() && fact == FiresAtTheLast(IdOf(fact)))
+    {
+        return LiveLastShots(world, *slig);
+    }
     if (slig == world.mSligs.end() || !slig->mAwaitsAWord)
     {
         return false;

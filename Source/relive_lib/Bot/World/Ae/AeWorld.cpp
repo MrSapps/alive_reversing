@@ -30,6 +30,7 @@ static void ReadOneSlig(::Slig& game, SligAt& slig)
     slig.mZLooks = slig.mZShoot && game.LooksToZShoot();
     game.ZShootTiming(slig.mZShootDelay, slig.mZShots);
     slig.mAwaitsAWord = game.AwaitsAGlukkonsWord();
+    slig.mFiresOnAWord = game.FiresOnAGlukkonsWord();
     slig.mLeverOnDoIt = slig.mAwaitsAWord ? game.LeverOnDoIt() : Guid{};
     slig.mSendsItsLift = slig.mAwaitsAWord && game.SendsItsLiftOnDoIt();
 }

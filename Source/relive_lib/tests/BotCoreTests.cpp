@@ -4387,6 +4387,38 @@ TEST(BotCoreWayOn, WhatStopsALookIsInTheLog)
     EXPECT_TRUE(Logged(port, expected)) << port.Said();
 }
 
+// The body he holds is in danger where it stands when it dies there before a line of it has begun (a drill over it). One that walks into its end says nothing against that place, nor against what
+// brought it there: a Slig that is called harms nobody. He himself is another matter: whoever ends him was there
+TEST(BotCoreWayOn, TheBodyHeHoldsIsInDangerOnlyWhereItDiesStandingStill)
+{
+    struct Death final
+    {
+        Bot::StopKind mKind;
+        s32 mPrim;
+        bool mHarmed;
+    };
+    for (const Death& death : {Death{Bot::StopKind::eDrivenDead, -1, true}, Death{Bot::StopKind::eDrivenDead, 2, false}, Death{Bot::StopKind::eAbeDead, 2, true}})
+    {
+        Bot::NavGraph map;
+        LookingPort port(map);
+        BotCore::PossibleActions offers;
+        const BotCore::Fact switched = BotCore::SwitchIs(5, 1);
+        const auto pull = [&](const BotCore::WorldView&, BotCore::PossibleActions& o) { o.Add<FakeAction>("Pull", BotCore::Facts{}, BotCore::Facts{switched}, 4u); };
+        const BotCore::Runner learned(port, offers, pull);
+        BotCore::WayOn wayOn(port, {{switched, pull}}, learned, {});
+        ASSERT_NE(wayOn.Next(nullptr), nullptr);
+        Bot::Answer answer;
+        answer.mVerdict = Bot::Verdict::eNoWay;
+        Bot::Answer::Stop died;
+        died.mKind = death.mKind;
+        died.mPrim = death.mPrim;
+        answer.mStops.push_back(died);
+        answer.mTried.push_back({0, false});
+        wayOn.Next(&answer);
+        EXPECT_EQ(wayOn.Harmed(), death.mHarmed) << static_cast<s32>(death.mKind) << " " << death.mPrim;
+    }
+}
+
 // It goes along one edge of the map
 class FakeWay final : public FakeAction
 {

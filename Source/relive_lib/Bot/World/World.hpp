@@ -396,6 +396,7 @@ struct SligAt final
     // AE: it hears a Glukkon and waits for its next word; and what "do it" would have it do from where it stands: pull that lever (none in reach: an empty id),
     // or send the lift it stands on (Slig::Brain_4_ListeningToGlukkon)
     bool mAwaitsAWord = false;
+    bool mFiresOnAWord = false; // ...or it fires, as the last one told it, and hears none
     Guid mLeverOnDoIt;
     bool mSendsItsLift = false;
 };

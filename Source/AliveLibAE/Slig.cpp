@@ -6600,6 +6600,11 @@ bool Slig::StandsToSendALift(const PlatformBase* pPlatformObj) const
     return fromTheMiddle < halfAGrid && (pLift->OnTopFloor() || pLift->OnBottomFloor());
 }
 
+bool Slig::FiresOnAGlukkonsWord()
+{
+    return BrainIs(&Slig::Brain_4_ListeningToGlukkon) && mBrainSubState == Brain_ListeningToGlukkon_States::Shooting_8;
+}
+
 bool Slig::AwaitsAGlukkonsWord()
 {
     return vUnderGlukkonCommand_4B1760() && mBrainSubState == Brain_ListeningToGlukkon_States::IdleListening_1 && mCurrentMotion == eSligMotions::Motion_0_StandIdle;

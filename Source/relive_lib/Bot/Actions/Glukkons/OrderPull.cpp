@@ -32,11 +32,11 @@ Lines OrderPull::AgainstTheKennel(const WorldView& view, const Kennel& kennel) c
     Line line = CallIt(view, way, SligHears(mSlig.mId), false);
     line.insert(line.end(), {GlukkonPilot::SayUntil(GlukkonWord::eComeHere, there, kToComeOn), Step::Until(SligHears(mSlig.mId)), GlukkonPilot::Say(GlukkonWord::eDoIt)});
     WaitFor(view, mLever, mFall, line);
-    line.push_back(GlukkonPilot::SayUntil(GlukkonWord::eKillEm, Dead(kennel.mId), kForTheFirst + kForASlog * kennel.mMore));
+    line.push_back(GlukkonPilot::SayUntil(GlukkonWord::eKillEm, Dead(kennel.mId), kForTheFirst + kForASlog * kennel.mMore, FiresAtTheLast(mSlig.mId)));
     for (const Hunter& hunter : view.Hunters())
     {
         // (one that slept there is woken by them)
-        hunter.mId != kennel.mId && hunter.mCell >= 0 && view.Glukkons().FloorOf(hunter.mCell) == view.Glukkons().FloorOf(kennel.mCell) ? line.push_back(GlukkonPilot::SayUntil(GlukkonWord::eKillEm, Dead(hunter.mId), kForTheFirst)) : void();
+        hunter.mId != kennel.mId && hunter.mCell >= 0 && view.Glukkons().FloorOf(hunter.mCell) == view.Glukkons().FloorOf(kennel.mCell) ? line.push_back(GlukkonPilot::SayUntil(GlukkonWord::eKillEm, Dead(hunter.mId), kForTheFirst, FiresAtTheLast(mSlig.mId))) : void();
     }
     Line rests = line;
     rests.push_back(Step::Until(SligHears(mSlig.mId))); // (its last shot is over)
