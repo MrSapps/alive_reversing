@@ -12,7 +12,6 @@
 namespace BotCore {
 
 // The starts a try may use: the span is the tail W (he stands unhurt, and no Mudokon dies, that long after the line)
-static const s32 kMaxReplans = 40; // search: replans from one spot before eStuck
 
 Runner::Runner(AskPort& ask, PossibleActions& offers, Finder find) : mAsk(ask), mOffers(offers), mFind(std::move(find)) {}
 
@@ -29,7 +28,8 @@ void Runner::Begin(const WorldView& view, const Facts& goal)
     mVerify = false;
     mCount = {};
     mWhy.clear();
-    mReplans = 0;
+    mReplans = mPlansMade = 0;
+    mFoundAtPlan = -1;
     mStandsFor = 0;
     mSkipped.clear();
     mNotDone.clear();
@@ -193,9 +193,8 @@ Turn Runner::Step(const WorldView& view)
     }
     if (!mHavePlan || mAt >= mPlan.mSteps.size())
     {
-        if (++mReplans > kMaxReplans)
+        if (GoesInACircle())
         {
-            mWhy = "replanned too often; the last plans: " + PlansText();
             return Turn::eStuck;
         }
         Replan(view);

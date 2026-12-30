@@ -5749,6 +5749,43 @@ public:
     }
 };
 
+// Sixty things could do it, and the game says no to each but the last: that is sixty plans, and no circle (FeeCo, path 5: a row of mines and a brew, a plan for each mine)
+TEST(BotCoreRunner, AsManyPlansAsThereAreThingsToTryAreNoCircle)
+{
+    const Bot::NavGraph map;
+    BotCore::WorldView view(map);
+    TablePort port;
+    BotCore::PossibleActions offers;
+    BotCore::Runner runner(port, offers, [](const BotCore::WorldView&, BotCore::PossibleActions& o) {
+        for (s32 thing = 0; thing < 60; thing++)
+        {
+            o.Add<FakeAction>("Try " + std::to_string(thing), BotCore::Facts{}, BotCore::Facts{BotCore::Rescued(7)}, 2u);
+        }
+    });
+    std::set<std::string> tried;
+    port.mRespond = [&](const Bot::Ask& ask, Bot::Answer& answer) {
+        tried.insert(runner.InHand());
+        answer = Bot::Answer();
+        answer.mVerdict = Bot::Verdict::eNoWay;
+        for (s32 n = 0; n < 3; n++)
+        {
+            Bot::Answer::Stop stop;
+            stop.mStart = ask.mStarts.mFirst + n * 8;
+            stop.mKind = Bot::StopKind::eAbeDead;
+            stop.mBy = ReliveTypes::eMine;
+            stop.mPrim = 0;
+            stop.mFrame = 40 + n * n * 9;
+            answer.mStops.push_back(stop);
+            answer.mTried.push_back({stop.mStart, false});
+        }
+    };
+    runner.Begin(view, {BotCore::Rescued(7)});
+    for (int i = 0; i < 20000 && tried.size() < 60 && runner.Step(view) != BotCore::Turn::eStuck; i++)
+    {
+    }
+    EXPECT_EQ(tried.size(), 60u) << runner.Why();
+}
+
 // A Slig sees him do it at every start from where he stands. The next time he goes there the two are asked as one line, begun later and later: he has to come as it turns away (Barracks,
 // path 7: a machine's button in the light). What nobody saw is not asked so
 TEST(BotCoreRunner, WhatASligSawAtEveryStartIsAskedTogetherWithTheWayThere)

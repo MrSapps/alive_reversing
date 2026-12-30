@@ -190,6 +190,20 @@ void Runner::NoteChangedOnce(const Never& never, const Never::Stopper& stopper)
     }
 }
 
+static const s32 kMaxReplans = 40; // search: replans from one spot that nothing was learned before, until eStuck
+static const s32 kMaxPlans = 200;  // search: and of all of them, whatever was learned
+
+// Another plan is to be made. When something was found not to do since the last it is another one: with many things to try there are many plans, and that is no circle
+bool Runner::GoesInACircle()
+{
+    const s32 found = mCount.mNevers + mCount.mNoLines + static_cast<s32>(mBarred.size());
+    mReplans += found > mFoundAtPlan ? 0 : 1;
+    mFoundAtPlan = found;
+    const bool circle = mReplans > kMaxReplans || ++mPlansMade > kMaxPlans;
+    mWhy = circle ? "replanned too often; the last plans: " + PlansText() : mWhy;
+    return circle;
+}
+
 // What the Runner before this one was told holds for the next goal too, in the same world
 void Runner::TakeLearnedFrom(const Runner& from, bool sameWorld, bool sameFrame)
 {

@@ -185,7 +185,7 @@ private:
     void LogKindTraces(const Bot::Answer& answer, bool firstIsShown);
     Facts KeepsOf(const WorldView& view, const Action& action) const;
     Facts WishesOf(const WorldView& view, const Action& action) const;
-    bool GiveUpTheWishes(const Action& action, const WorldView& view, bool calm); bool ComesInTime(const Action& action, const Action& next) const; static bool SeenWhereHeStands(const Bot::Answer& answer); // a keep was broken in the first turn of every try
+    bool GiveUpTheWishes(const Action& action, const WorldView& view, bool calm); bool GoesInACircle(); bool ComesInTime(const Action& action, const Action& next) const; static bool SeenWhereHeStands(const Bot::Answer& answer); // a keep was broken in the first turn of every try
     bool AnotherScaresTheDoves(const Action& action) const;
     void NoteApart(const Action& action, const Facts& wishes);
     bool NoTimeToWait() const; // every start of this width comes after what kills him where he stands
@@ -287,7 +287,7 @@ private:
     std::string mWhyShort;
     std::string mFaultyAction; // the last action that failed by its own fault: the reason of a run that ends for want of another
     std::string mSkipped; // the last action that was done before its turn
-    s32 mReplans = 0; std::vector<Near> mNearest; // (the second: of this step of the plan)
+    s32 mReplans = 0, mPlansMade = 0, mFoundAtPlan = -1; std::vector<Near> mNearest; // (the second: of this step of the plan)
     s32 mCloseUp = -1;          // which of them is looked at frame by frame (-1: none yet)
     s32 mStandsFor = 0; // frames he stands and nothing is asked: what was asked about ends by itself then
     Cell mAtCell = -1;
