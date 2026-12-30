@@ -577,7 +577,7 @@ TEST(BotCoreRide, WithBeesByHimHeRunsOffTheFloor)
         move->mLandX = move->mToX;
         move->mToY = move->mLandY = 260;
     }
-    hop.mTurns = 20;
+    hop.mTurns = 15; // (and the stop before it: still quicker)
     off.mTurns = 37;
     in.mMade = {hop, off};
     in.mMeasured = true;
