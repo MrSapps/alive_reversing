@@ -104,6 +104,7 @@ struct Sligger final
     u32 StopperKey() const; // what a never names it by: the number of its TLV's Guid (the Changed fact of what changes it)
     s32 mCamera = -1;                 // the screen it is on (NavGraph::CameraOf), from where it is seen now, else from its TLV's place (a Slig not made yet is not gone)
     s32 mMadeBy = 0;                  // the switch its spawner waits for: it is not there before (0: it is there, or that switch is on)
+    s32 mLetOutBy = 0;                // the switch that lets another out each time this one is dead: the game turns it off then (0: there is no other)
     std::vector<u32> mBehind;         // the other live Sligs on its screen that come after it in the game's object list: when it is gone, the first of them can be taken
 };
 // A creature that runs after him on its floor and can not be driven: a Scrab, a Slog

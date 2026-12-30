@@ -40,6 +40,8 @@ Lines SligOverMine::InputToPerform(const WorldView& view) const
         {
             Line line = CallIt(view, way, SligHears(mSlig.mId), false);
             line.push_back(GlukkonPilot::SayUntil(GlukkonWord::eComeHere, Dead(mMine.mId), kWalks));
+            // (the next one can be called once this one is gone: until then nobody comes, whatever it shouts)
+            line.insert(line.end(), mSlig.mLetOutBy > 1 ? 1 : 0, Step::Until(SwitchIs(mSlig.mLetOutBy, 0)));
             lines.push_back(line);
         }
     }

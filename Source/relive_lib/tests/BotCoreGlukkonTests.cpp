@@ -344,6 +344,33 @@ TEST(BotCoreGlukkon, ItCallsASligOverAMine)
     }
 }
 
+// The Slig that is blown up on the mine is one of many: the next can be called when the game has turned the spawner's switch off again, and the errand is over then, not at the bang (General
+// Dripik's four mines). One that nothing makes anew is the only one: nothing is waited for
+TEST(BotCoreGlukkon, AfterTheMineItWaitsUntilTheNextSligCanBeCalled)
+{
+    const InExoddus game;
+    for (const bool another : {true, false})
+    {
+        World world;
+        NavGraph map;
+        map.Build(WithAMine(world, 2000));
+        AddIt(world, 600, 260);
+        HeHoldsIt(world);
+        AddSlig(world, 5, 325, 260);
+        const auto slig = std::find_if(world.mEntities.begin(), world.mEntities.end(), [](const Entity& e) { return e.mKind == EntityKind::eSlig; });
+        slig->mSpawner = another;
+        slig->mSwitch = 33;
+        world.mSwitches[33] = 1;
+        const BotCore::WorldView view(world, AbeState(), map);
+        BotCore::PossibleActions offers;
+        BotCore::SligOverMine::Find(view, offers);
+        ASSERT_EQ(offers.All().size(), 1u);
+        const BotCore::Lines lines = offers.All()[0]->InputToPerform(view);
+        ASSERT_FALSE(lines.empty());
+        EXPECT_EQ(lines[0].back().mFact == BotCore::SwitchIs(33, 0), another);
+    }
+}
+
 // The Slig stops by the lever as it walks towards the Glukkon: so that one stands beyond it
 TEST(BotCoreGlukkon, ItCallsASligFromBeyondTheLever)
 {

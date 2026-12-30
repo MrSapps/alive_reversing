@@ -239,6 +239,7 @@ void WorldView::NoteSligs(const Bot::World& world)
         slig.mFloorCell = now ? mMap.NodeAt(now->mX, now->mY, now->mHalf) : StartsOn(mMap, e);
         slig.mCamera = ScreenOf(mMap, e, now);
         slig.mMadeBy = !now && e.mSwitch > 1 && world.Switch(e.mSwitch) == 0 ? e.mSwitch : 0;
+        slig.mLetOutBy = e.mSpawner && e.mSwitch > 1 ? e.mSwitch : 0;
         mSligs.push_back(slig);
         Put(Dead(e.mId).mKey, DeadForGood(e) ? 1 : 0);
         Put(Holds(e.mId).mKey, now && now->mPossessed ? 1 : 0);
