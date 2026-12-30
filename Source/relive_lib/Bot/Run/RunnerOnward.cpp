@@ -201,7 +201,7 @@ void Runner::WayOnFailed(const Bot::Answer& then, const WorldView& view, s32 sta
         return;
     }
     const Cell here = view.CellOf(Who::Abe());
-    if (harmed && mChainAction && mChainWho == Who::Abe() && !IsPastAPassage(view) && (view.WalkFrames(mChainCell, here) >= 0 || !view.ThingsBefore(mChainCell, {here}).empty()))
+    if (harmed && mChainAction && mChainWho == Who::Abe() && !IsPastAWell(view) && (view.WalkFrames(mChainCell, here) >= 0 || !view.ThingsBefore(mChainCell, {here}).empty()))
     {
         // (its clock may begin only as he comes there: he goes, no harm came to him where that line ends and he can come back, if only by the lift that brought
         // him, and every moment is asked from there)
@@ -255,7 +255,7 @@ void Runner::ChainFailed(const Bot::Answer& then, const WorldView& view, s32 sta
         return;
     }
     const Action& next = *mChainAction;
-    if (next.WhoDoes() == mChainWho && !IsPastAPassage(view) && DiedInTheLastWait(next, then, mChainLine))
+    if (next.WhoDoes() == mChainWho && !IsPastAWell(view) && DiedInTheLastWait(next, then, mChainLine))
     {
         // (it is asked in hand from there, where it can be asked without that wait; but first the other action that turns it, if there is one)
         AnotherTurnsItFirst(next, then, view) ? void() : void(mSafeEnds.insert({next.Text(), mChainCell}));

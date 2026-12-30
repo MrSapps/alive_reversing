@@ -67,11 +67,13 @@ s32 Runner::OneWayEdge(const Action& action, const WorldView& view)
     return known != mOneWay.end() ? known->second : mOneWay[{here, end}] = WayBack::PassageOf(view, here, end);
 }
 
-// The line in hand ends beyond a well or a drop. What would be the end of him there is not left to be asked again from where he stands then: he can not look first, nor turn round
-bool Runner::IsPastAPassage(const WorldView& view) const
+// The line in hand ends beyond a well. What would be the end of him there is not left to be asked again from where he stands then: he can not look first, nor turn round. (Off a ledge he
+// sees who is below, and rooms are won by going down to them: the return to Rupture Farms, path 7, Mudomo's vault, path 4)
+bool Runner::IsPastAWell(const WorldView& view) const
 {
     bool blind = false;
-    return mChainWho == Who::Abe() && WayBack::PassageOf(view, view.CellOf(Who::Abe()), mChainCell, &blind) >= 0;
+    const s32 edge = mChainWho == Who::Abe() ? WayBack::PassageOf(view, view.CellOf(Who::Abe()), mChainCell, &blind) : -1;
+    return edge >= 0 && view.Map().Edges()[static_cast<std::size_t>(edge)].mWell >= 0;
 }
 
 // Beyond such an edge every way on is the end of him: another way there comes first, without that edge, then every other action that is of use. With nothing else left it is played all the
