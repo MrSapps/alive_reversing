@@ -5149,15 +5149,18 @@ TEST(BotCoreRunner, AWayThatEndsWhereEveryWayOnIsTheEndOfHimComesAfterAllOthers)
 class DropsTo final : public FakeAction
 {
 public:
-    DropsTo(BotCore::Cell end, const BotCore::Fact& there, bool round) : FakeAction("Drop", BotCore::Facts{}, BotCore::Facts{there}, 4u), mEnd(end), mRound(round) {}
+    DropsTo(BotCore::Cell end, const BotCore::Fact& there, bool round, bool softer) : FakeAction("Drop", BotCore::Facts{}, BotCore::Facts{there}, 4u), mEnd(end), mRound(round), mSofter(softer) {}
     // (with an edge of that way dear there is a way round it)
     BotCore::Lines InputToPerform(const BotCore::WorldView& view) const override
     {
         BotCore::Lines lines = FakeAction::InputToPerform(view);
         lines[0].resize(mRound && !view.DearEdges().empty() ? kRound : lines[0].size(), lines[0].back());
+        mSofter ? lines.push_back(lines[0]) : void();
+        mSofter ? lines[1].resize(kSofter, lines[0].back()) : void();
         return lines;
     }
     static const std::size_t kRound = 6;
+    static const std::size_t kSofter = 7; // the same way with softer steps
     bool Destination(BotCore::Place& place) const override
     {
         place = {BotCore::PlaceKind::eHello, 7};
@@ -5168,10 +5171,18 @@ public:
 private:
     BotCore::Cell mEnd;
     bool mRound;
+    bool mSofter;
+};
+
+enum class WhoIsBelow : u8
+{
+    eSomebody,
+    eOneAsleep, // as he sets out
+    eOneAwake
 };
 
 // Which lines were asked, and whether what comes after them was looked for: every way on from below is the end of him
-static std::string AsksOfADropIntoATrap(bool another, bool round)
+static std::string AsksOfADropIntoATrap(bool another, bool round, WhoIsBelow below = WhoIsBelow::eSomebody)
 {
     Bot::NavInput in;
     in.mLines.push_back(Line(250, 160, 350, 160, 0));
@@ -5189,13 +5200,17 @@ static std::string AsksOfADropIntoATrap(bool another, bool round)
     };
     BotCore::PossibleActions offers;
     BotCore::Runner runner(port, offers, [&](const BotCore::WorldView&, BotCore::PossibleActions& o) {
-        o.Add<DropsTo>(down, there, round);
+        o.Add<DropsTo>(down, there, round, below != WhoIsBelow::eSomebody);
         another ? o.Add<FakeAction>("Other", BotCore::Facts{BotCore::SwitchIs(5, 1)}, BotCore::Facts{there}, 3u) : void();
         another ? o.Add<FakeAction>("Pull", BotCore::Facts{}, BotCore::Facts{BotCore::SwitchIs(5, 1)}, 2u) : void();
     });
     runner.SetAfterwards([](const BotCore::WorldView&) {
         return std::vector<BotCore::Runner::Wanted>{{BotCore::Rescued(7), [](const BotCore::WorldView&, BotCore::PossibleActions& o) { o.Add<FakeAction>("On", BotCore::Facts{}, BotCore::Facts{BotCore::Rescued(7)}, 5u); }}};
     });
+    BotCore::Hunter fleech;
+    fleech.mGuid = Guid::NewGuid();
+    fleech.mCell = down;
+    fleech.mAsleep = below == WhoIsBelow::eOneAsleep;
     std::string says;
     bool done = false;
     port.mRespond = [&](const Bot::Ask& ask, Bot::Answer& answer) {
@@ -5203,7 +5218,7 @@ static std::string AsksOfADropIntoATrap(bool another, bool round)
         answer = Bot::Answer();
         answer.mVerdict = goesRound ? Bot::Verdict::eNoWay : Bot::Verdict::ePass;
         done = !goesRound && (ask.mLine.size() != 4u || !ask.mMakeThen);
-        const std::string name = goesRound ? "way round" : ask.mLine.size() == 4u ? "drop" : "pull";
+        const std::string name = goesRound ? "way round" : ask.mLine.size() == DropsTo::kSofter ? "softer" : ask.mLine.size() == 4u ? "drop" : "pull";
         const std::string said = name + (ask.mMakeThen ? " looked beyond;" : " played;");
         says += says.size() >= said.size() && says.compare(says.size() - said.size(), said.size(), said) == 0 ? "" : said;
         for (std::shared_ptr<Bot::Ask> then = ask.mLine.size() == 4u && ask.mMakeThen ? ask.mMakeThen(nullptr) : nullptr; then; then = ask.mMakeThen(answer.mThenAnswer.get()))
@@ -5213,12 +5228,14 @@ static std::string AsksOfADropIntoATrap(bool another, bool round)
             Bot::Answer::Stop stop;
             stop.mKind = Bot::StopKind::eAbeDead;
             stop.mFrame = 78;
+            stop.mByTlv = fleech.mGuid;
             answer.mThenAnswer->mStops.push_back(stop);
             answer.mThenAnswer->mTried.push_back({0, false});
         }
     };
     BotCore::WorldView view(map);
     view.PretendAt(BotCore::Who::Abe(), up);
+    below != WhoIsBelow::eSomebody ? view.Add(fleech) : void();
     runner.Begin(view, {there});
     for (int i = 0; i < 400 && !done; i++)
     {
@@ -5235,6 +5252,13 @@ TEST(BotCoreRunner, ADropWithNoWayBackIsLookedBeyondBeforeItIsPlayed)
     EXPECT_EQ(AsksOfADropIntoATrap(true, false).substr(0, 24), "drop looked beyond;pull ");
     // (no start gets by the way round: the drop from later starts, and then it is the drop that is played, not the way round once more)
     EXPECT_EQ(AsksOfADropIntoATrap(false, true), "drop looked beyond;way round looked beyond;drop looked beyond;drop played;");
+}
+
+// Who has him below slept as he set out: his steps woke it, and the same way is asked with softer ones before any other (Mudomo's vault, path 4: he ran down to the lever among three Fleeches)
+TEST(BotCoreRunner, WhereASleeperWokeTheSameWayIsGoneWithSofterSteps)
+{
+    EXPECT_EQ(AsksOfADropIntoATrap(true, false, WhoIsBelow::eOneAsleep), "drop looked beyond;softer looked beyond;");
+    EXPECT_EQ(AsksOfADropIntoATrap(true, false, WhoIsBelow::eOneAwake).substr(0, 24), "drop looked beyond;pull ");
 }
 
 // To where a thing lies that is still falling: there is a way only to the one cell of it
