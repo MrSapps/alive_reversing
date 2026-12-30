@@ -457,6 +457,39 @@ TEST(BotMap, AShortRunUpIsAWayOnlyWhereAFullRunEndsTheSame)
     }
 }
 
+// The probe had him run up from behind a shut gate: he stayed where he was. That is no run to that take-off, and the jump from this side of the gate is the way it was made (the ender of
+// Mudanchee's vaults, path 10: the only way off a ledge the Fleeches wake at was thrown out for it)
+TEST(BotMap, ARunThatNeverSetOffSaysNothingOfTheJump)
+{
+    for (const bool stayed : {true, false})
+    {
+        NavInput in = AFloorOverAnother();
+        in.mLines.push_back(Line(1300, 40, 1600, 40, 0));
+        NavGraph plain;
+        plain.Build(in);
+        const auto x = [&plain](s32 at, s32 y) { return plain.Nodes()[static_cast<std::size_t>(plain.NodeAt(at, y, false))].mX; };
+        MadeMove jump;
+        jump.mKind = MadeMove::Kind::eRunJump;
+        jump.mTakeOff = x(490, 260);
+        jump.mX = jump.mTakeOff - 25;
+        jump.mY = 260;
+        jump.mToX = x(1400, 40);
+        jump.mToY = 40;
+        jump.mTurns = 50;
+        MadeMove behind = jump;
+        behind.mX = jump.mTakeOff - 75;
+        behind.mToX = stayed ? behind.mX : behind.mX + 25;
+        behind.mToY = 260;
+        behind.mTurns = 223;
+        in.mMeasured = true;
+        in.mMade = {jump, behind};
+        NavGraph map;
+        map.Build(in);
+        const auto isIt = [&](const NavEdge& e) { return e.mKind == EdgeKind::eRunJump && map.Nodes()[static_cast<std::size_t>(e.mFrom)].mX == jump.mX && map.Nodes()[static_cast<std::size_t>(e.mTo)].mX == jump.mToX; };
+        EXPECT_EQ(std::any_of(map.Edges().begin(), map.Edges().end(), isIt), stayed);
+    }
+}
+
 // The probe stood him up in a tunnel and had him run out of it. He rolls there: his full run is the longest from where he can stand (the Board Room's path 6, from the
 // mouth of each tunnel over three mines). With no ceiling there the longer run is the full one
 TEST(BotMap, ARunUpFromUnderALowCeilingIsNoFullRun)

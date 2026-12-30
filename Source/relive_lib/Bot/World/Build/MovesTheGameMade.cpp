@@ -234,10 +234,12 @@ static bool BeganUnderALowCeiling(const NavGraph& map, const MadeMove& move)
 static const MadeMove* AtFullRun(const NavGraph& map, const std::vector<MadeMove>& moves, const MadeMove& jump)
 {
     const auto runUp = [](const MadeMove& move) { return std::abs(move.mTakeOff - move.mX); };
+    // (he is where he was: a shut gate or a wall before him, and no run came of it. That says nothing of a run that begins past it)
+    const auto stayed = [](const MadeMove& move) { return move.mEnd == MadeMove::End::eStands && move.mToX == move.mX && move.mToY == move.mY; };
     const MadeMove* longest = nullptr;
     for (const MadeMove& move : moves)
     {
-        const bool same = move.mKind == MadeMove::Kind::eRunJump && jump.mKind == move.mKind && move.mEnd != MadeMove::End::eNotSeen && move.mTakeOff == jump.mTakeOff && move.mY == jump.mY && move.mHalf == jump.mHalf && move.mLeft == jump.mLeft && !BeganUnderALowCeiling(map, move);
+        const bool same = move.mKind == MadeMove::Kind::eRunJump && jump.mKind == move.mKind && move.mEnd != MadeMove::End::eNotSeen && !stayed(move) && move.mTakeOff == jump.mTakeOff && move.mY == jump.mY && move.mHalf == jump.mHalf && move.mLeft == jump.mLeft && !BeganUnderALowCeiling(map, move);
         longest = same && (!longest || runUp(move) > runUp(*longest)) ? &move : longest;
     }
     return longest;
