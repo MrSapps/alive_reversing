@@ -7,23 +7,29 @@ namespace BotCore {
 static const s32 kTimesAWalk = 3;            // search: dearer than any way round it
 static const std::size_t kLedgesTried = 4;   // search: the ledges nearest to him
 
-// He climbs up where it can see him, lets himself down again as it is after him (or hangs there at once), and is up when it is below
+// He climbs up where it can see him, lets himself down again as it is after him (or hangs there at once), and is up when it is below. Up he comes by the map's way or by the hoist itself:
+// the map's way may lead along the hunter's floor, and by the hoist he comes from below and is a step from where he hangs (Mudanchee's path 5)
 Lines HangAside::InputToPerform(const WorldView& view) const
 {
     const Bot::NavEdge& up = view.Map().Edges()[static_cast<std::size_t>(mHoist)];
     const Cell here = view.CellOf(Who::Abe());
     const Line over = {Step::Until(SligOnFloorOf(mHunter.mId, up.mFrom)), Step::HoldUntil(Bot::Btn::eUp, ComesUpOn(up.mTo)), Step::Until(OnFloorOf(up.mTo))};
-    Lines lines;
+    const std::vector<s32> toFoot = here == up.mFrom ? std::vector<s32>() : view.WayEdges(here, up.mFrom, true);
+    const bool comesToFoot = here == up.mFrom || !toFoot.empty();
+    std::vector<s32> byTheHoist = toFoot;
+    byTheHoist.push_back(mHoist);
     const std::vector<s32> toTop = here == up.mTo ? std::vector<s32>() : view.WayEdges(here, up.mTo, true);
-    if (here == up.mTo || !toTop.empty())
+    std::vector<std::vector<s32>> ways(here == up.mTo || !toTop.empty() ? 1 : 0, toTop);
+    ways.insert(ways.end(), here != up.mTo && comesToFoot && toTop != byTheHoist ? 1 : 0, byTheHoist);
+    Lines lines;
+    for (const std::vector<s32>& way : ways)
     {
-        Line line = WayLine(view.Map(), toTop, Bot::Gait::eRun);
+        Line line = WayLine(view.Map(), way, Bot::Gait::eRun);
         line.insert(line.end(), {Step::Until(Hunts(mHunter.mId)), Step::HoldUntil(Bot::Btn::eDown, HangsBy(up.mTo))});
         line.insert(line.end(), over.begin(), over.end());
         lines.push_back(line);
     }
-    const std::vector<s32> toFoot = here == up.mFrom ? std::vector<s32>() : view.WayEdges(here, up.mFrom, true);
-    if (here == up.mFrom || !toFoot.empty())
+    if (comesToFoot)
     {
         Line line = WayLine(view.Map(), toFoot, Bot::Gait::eRun);
         line.push_back(Step::HoldUntil(Bot::Btn::eUp, HangsBy(up.mTo)));

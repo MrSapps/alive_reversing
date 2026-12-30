@@ -726,12 +726,16 @@ TEST(BotCoreBeast, AScrabIsDrawnOverTheLedgeHeHangsFrom)
     BotCore::HangAside::Find(view, offers);
     ASSERT_EQ(offers.All().size(), 1u);
     const BotCore::Lines lines = offers.All()[0]->InputToPerform(view);
-    ASSERT_EQ(lines.size(), 2u); // (seen up there first, or hung from below at once)
+    ASSERT_EQ(lines.size(), 3u); // (seen up there first, by the quickest way up or by the hoist, or hung from below at once)
     for (const BotCore::Line& line : lines)
     {
         EXPECT_TRUE(std::any_of(line.begin(), line.end(), [](const BotCore::Step& step) { return BotCore::KindOf(step.mFact) == BotCore::FactKind::eHangsBy; }));
         EXPECT_TRUE(std::any_of(line.begin(), line.end(), [](const BotCore::Step& step) { return BotCore::KindOf(step.mFact) == BotCore::FactKind::eOnFloorOf && BotCore::IdOf(step.mFact) == 7; }));
     }
+    // (the quickest way up is a running jump on to that floor; by the hoist from below he tries it all the same)
+    const auto byTheHoist = [&map](const BotCore::Line& line) { return std::any_of(line.begin(), line.end(), [&](const BotCore::Step& step) { return step.mKind == BotCore::Step::Kind::eEdge && map.Edges()[static_cast<std::size_t>(step.mEdge)].mKind == EdgeKind::eHoistUp; }); };
+    EXPECT_FALSE(byTheHoist(lines[0]));
+    EXPECT_TRUE(byTheHoist(lines[1]));
     // (Oddysee's do not)
     world.mBeastsAreTaken = false;
     BotCore::PossibleActions none;
