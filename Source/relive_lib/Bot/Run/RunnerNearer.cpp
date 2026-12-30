@@ -223,7 +223,7 @@ static std::vector<Cell> ShadowsOnTheWay(const WorldView& view, const std::vecto
 }
 
 // Where the portals and wells of the way that the farthest try had behind it let him out, the farthest first: what was after him does not come through
-std::vector<Cell> LandingsOnTheWay(const WorldView& view, const std::vector<Cell>& way, std::size_t hit)
+static std::vector<Cell> LandingsOnTheWay(const WorldView& view, const std::vector<Cell>& way, std::size_t hit)
 {
     std::vector<Cell> cells;
     const std::vector<s32> edges = view.WayEdges(way.front(), way.back());
