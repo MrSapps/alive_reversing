@@ -230,6 +230,21 @@ TEST(BotMap, TheMovesOfAnotherPathAreNotTaken)
     EXPECT_TRUE(moves.empty());
 }
 
+// The ender of a level is a level of its own, but its paths were measured with the level's: told by the number and by what lies in the path
+TEST(BotMap, APathIsKnownByWhatLiesInItNotByTheNameOfItsLevel)
+{
+    const GameType before = GetGameType();
+    SetGameType(GameType::eAe);
+    std::vector<MadeMove> level;
+    std::vector<MadeMove> ender;
+    EXPECT_EQ(MovesTable::Of("bonewerkz/14", "c65c200ffd4e125b", level), MovesTable::Found::eMeasured);
+    EXPECT_EQ(MovesTable::Of("bonewerkz_ender/14", "c65c200ffd4e125b", ender), MovesTable::Found::eMeasured);
+    EXPECT_FALSE(ender.empty());
+    EXPECT_EQ(ender.size(), level.size());
+    EXPECT_EQ(MovesTable::Of("bonewerkz_ender/14", "0", ender), MovesTable::Found::eNotMeasured);
+    SetGameType(before);
+}
+
 static NavInput AFloorOverAnother()
 {
     NavInput in;
