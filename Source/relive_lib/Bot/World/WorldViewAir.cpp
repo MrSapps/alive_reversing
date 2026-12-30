@@ -55,6 +55,12 @@ static Flier FlierOf(const Bot::World& world, const Bot::NavGraph& map, const Bo
     flier.mY = e.mLive ? e.mLiveY : e.mY1;
     flier.mCamera = map.CameraOf(flier.mX, flier.mY);
     flier.mAfterHim = e.mLive && !e.mGone && e.mAfterHim;
+    for (const std::array<s32, 2>& at : e.mLive ? e.mRound : std::vector<std::array<s32, 2>>())
+    {
+        const s32 camera = map.CameraOf(at[0], at[1]);
+        const bool known = camera < 0 || camera == flier.mCamera || std::find(flier.mRound.begin(), flier.mRound.end(), camera) != flier.mRound.end();
+        flier.mRound.insert(flier.mRound.end(), known ? 0 : 1, camera);
+    }
     return flier;
 }
 
@@ -88,6 +94,7 @@ void WorldView::NoteAir(const Bot::World& world, const Bot::AbeState& abe)
             mAir.mTargets.push_back({e.mId, e.mGuid, e.CentreX(), e.mY2, e.mHalf, !IsOrb(e), false});
             for (Flier& flier : mAir.mFliers)
             {
+                IsOrb(e) ? void(flier.mRound.erase(std::remove(flier.mRound.begin(), flier.mRound.end(), mMap.CameraOf(e.CentreX(), e.mY2)), flier.mRound.end())) : void();
                 flier.mOrbs.insert(flier.mOrbs.end(), IsOrb(e) && mMap.CameraOf(e.CentreX(), e.mY2) == flier.mCamera ? 1 : 0, e.mId);
             }
         }
@@ -114,6 +121,18 @@ void WorldView::NoteAir(const Bot::World& world, const Bot::AbeState& abe)
             onItsFloor(hunter.mId, hunter.mGuid, hunter.mCell, false);
         }
     }
+}
+
+// Where a chant takes it: on the screen it is on now first, then on those it comes by (he chants until it does)
+std::vector<Cell> WorldView::CellsToTakeAFlier(u32 id) const
+{
+    std::vector<Cell> cells = CellsOfScreen(mMap, mAir.ScreenOf(id));
+    for (const s32 camera : mAir.RoundOf(id))
+    {
+        const std::vector<Cell> there = CellsOfScreen(mMap, camera);
+        cells.insert(cells.end(), there.begin(), there.end());
+    }
+    return cells;
 }
 
 // The places of brews and of what flies: where a machine is drunk from, and the screen a chant takes a flying Slig on

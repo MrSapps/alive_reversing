@@ -462,6 +462,34 @@ TEST_F(BotCoreFlight, AFlyingSligPullsTheLeverHeHasNoWayTo)
     EXPECT_FALSE(Has(called->ExpectedResult(), BotCore::Dead(2001)));
 }
 
+// It flies a round over two screens and is on the other one now: he waits for it where he is, on any screen it comes by again. Not where an orb would end his chant (the Barracks' path 1:
+// each time it was a screen higher he climbed up after it, among three Sligs)
+TEST_F(BotCoreFlight, AFlyingSligIsWaitedForOnAScreenOfItsRound)
+{
+    NavInput in = OneFloor();
+    in.mLines.push_back(Line(1274, 260, 1634, 260, kFloor));
+    NavGraph map;
+    map.Build(in);
+    Entity flier = MakeEntity(EntityKind::eFlier, 2001, 1300, 170, 1324, 190);
+    flier.mGuid = Guid::NewGuid();
+    flier.mLive = true;
+    flier.mLiveX = 1312;
+    flier.mLiveY = 180;
+    Entity orb = MakeEntity(EntityKind::eSecurityOrb, 8, 400, 180, 420, 200);
+    orb.mGuid = Guid::NewGuid();
+    orb.mCamera = 5;
+    ASSERT_NE(map.CameraOf(312, 180), map.CameraOf(1312, 180));
+    const auto isTakenFromHere = [&](const std::vector<Entity>& things) {
+        World world;
+        world.mEntities = things;
+        return BotCore::WorldView(world, StandingAt(map, map.NodeAt(300, 260, false)), map).IsTrue(BotCore::In(BotCore::Who::Abe(), {BotCore::PlaceKind::eSligScreen, 2001}));
+    };
+    EXPECT_FALSE(isTakenFromHere({flier}));
+    flier.mRound = {{1312, 180}, {800, 150}, {312, 180}};
+    EXPECT_TRUE(isTakenFromHere({flier}));
+    EXPECT_FALSE(isTakenFromHere({flier, orb}));
+}
+
 // An orb ends every chant on its screen, from whatever cell of it: a flying Slig over that screen is taken only once the orb is gone. An orb of another screen is nothing to it
 // (FeeCo's last path: he asked it cell by cell, through a door and back, from 59 cells of one screen)
 TEST_F(BotCoreFlight, NoFlyingSligIsTakenFromAScreenWhoseOrbIsStillThere)

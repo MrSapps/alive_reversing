@@ -2492,6 +2492,26 @@ s16 FlyingSlig::SetActiveLine(PathLine* pLine)
     return 1;
 }
 
+std::vector<const PathLine*> FlyingSlig::PatrolLines()
+{
+    std::vector<const PathLine*> lines;
+    for (const bool onwards : {true, false})
+    {
+        const PathLine* pLine = BaseAliveGameObjectCollisionLine;
+        while (pLine && (pLine == BaseAliveGameObjectCollisionLine || std::find(lines.begin(), lines.end(), pLine) == lines.end()))
+        {
+            if (std::find(lines.begin(), lines.end(), pLine) == lines.end())
+            {
+                lines.push_back(pLine);
+            }
+            const ReliveTypes bound = FindLeftOrRightBound(FP_FromInteger(onwards ? pLine->mRect.w : pLine->mRect.x), FP_FromInteger(onwards ? pLine->mRect.h : pLine->mRect.y));
+            const PathLine* pNext = bound == ReliveTypes::eNone ? gCollisions->Get_Line_At_Idx(onwards ? pLine->mNext : pLine->mPrevious) : nullptr;
+            pLine = pNext == BaseAliveGameObjectCollisionLine ? nullptr : pNext;
+        }
+    }
+    return lines;
+}
+
 ReliveTypes FlyingSlig::FindLeftOrRightBound(FP xOrY, FP wOrH)
 {
     const FP kGridSize = ScaleToGridSize(GetSpriteScale());

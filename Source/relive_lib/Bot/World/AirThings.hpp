@@ -27,6 +27,7 @@ struct Flier final
     s32 mX = 0;            // where it is now, else where it begins
     s32 mY = 0;
     s32 mCamera = -1;
+    std::vector<s32> mRound = {}; // the other screens it comes by on its patrol, but those with an orb: it is waited for there
     bool mAfterHim = false; // it has seen him, and bombs him
     std::vector<u32> mOrbs = {}; // the orbs of the screen it is on that are still there: each ends every chant of his on it (SecurityOrb::VUpdate), wherever he stands
 };
@@ -53,6 +54,11 @@ struct AirThings final
     {
         const auto is = std::find_if(mFliers.begin(), mFliers.end(), [flier](const Flier& f) { return f.mId == flier; });
         return is == mFliers.end() ? -1 : is->mCamera;
+    }
+    std::vector<s32> RoundOf(u32 flier) const
+    {
+        const auto is = std::find_if(mFliers.begin(), mFliers.end(), [flier](const Flier& f) { return f.mId == flier; });
+        return is == mFliers.end() ? std::vector<s32>() : is->mRound;
     }
     std::vector<Cell> StandsAt(u32 brewer) const // (empty: it is no brew machine)
     {

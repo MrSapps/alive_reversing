@@ -221,6 +221,7 @@ private:
     Beast mBeast;
     AirThings mAir;
     void NoteAir(const Bot::World& world, const Bot::AbeState& abe); // (Exoddus/WorldViewAir.cpp)
+    std::vector<Cell> CellsToTakeAFlier(u32 id) const;
     void NoteAirPlaces();
     GlukkonsHere mGlukkons;
     NakedHere mNaked;

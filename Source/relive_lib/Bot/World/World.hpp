@@ -296,6 +296,7 @@ struct Entity final
     bool mAlerted = false;
     s32 mState = 0;
     // A Slog: it is after him (its brain chases him)
+    std::vector<std::array<s32, 2>> mRound = {}; // (AE's flying Slig) places all along the lines it patrols, by the game's own links between them: it comes by each of them again
     bool mAfterHim = false;
     // A Slog: it sleeps (its TLV's word until it is seen, then its own motion)
     bool mAsleep = false;
