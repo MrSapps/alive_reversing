@@ -18,6 +18,7 @@ public:
 
 private:
     static bool Reaches(const WorldView& view, const Sligger& slig, const Lever& lever);
+    Lines AgainstTheKennel(const WorldView& view, const Kennel& kennel) const;
     static const Kennel* LetsLoose(const WorldView& view, const Lever& lever); // the kennel on the lever's floor that its switch sets going
     Lever mLever;
     Fall mFall;

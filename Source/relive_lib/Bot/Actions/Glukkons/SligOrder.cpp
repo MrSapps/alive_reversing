@@ -1,4 +1,5 @@
 #include "SligOrder.hpp"
+#include <algorithm>
 #include <cstdlib>
 
 namespace BotCore {
@@ -69,7 +70,7 @@ bool SligOrder::IsBy(const WorldView& view, s32 x, Cell slig)
     return std::abs(XOf(view, slig) - x) <= step + step / 2; // (the cells are not quite where the lever is; what the game says of it is waited for)
 }
 
-std::vector<Cell> SligOrder::SpeaksFrom(const WorldView& view, s32 x, Cell slig)
+std::vector<Cell> SligOrder::Beyond(const WorldView& view, s32 x, Cell slig, bool fromTheLeft)
 {
     const std::vector<Bot::NavNode>& nodes = view.Map().Nodes();
     const Bot::NavNode& its = nodes[static_cast<std::size_t>(slig)];
@@ -77,13 +78,23 @@ std::vector<Cell> SligOrder::SpeaksFrom(const WorldView& view, s32 x, Cell slig)
     std::vector<Cell> cells;
     for (std::size_t i = 0; i < nodes.size(); i++)
     {
-        const s32 past = its.mX < x ? nodes[i].mX - x : x - nodes[i].mX; // (before the lever itself will do: the Slig stops a cell short of it, and that is beside the lever)
-        const bool beyond = past >= -step / 2 && past <= kFarthest * step;
+        const s32 past = fromTheLeft ? nodes[i].mX - x : x - nodes[i].mX; // (before the lever itself will do: the Slig stops a cell short of it, and that is beside the lever)
         const bool stands = !nodes[i].mRide && nodes[i].StandsUp() && nodes[i].mHalf == its.mHalf && view.Map().CameraOf(nodes[i].mX, nodes[i].mY) == view.Map().CameraOf(x, its.mY);
-        if (stands && (beyond || (IsBy(view, x, slig) && std::abs(nodes[i].mX - its.mX) >= step)))
-        {
-            cells.push_back(static_cast<Cell>(i));
-        }
+        stands && past >= -step / 2 && past <= kFarthest * step ? cells.push_back(static_cast<Cell>(i)) : void();
+    }
+    return cells;
+}
+
+std::vector<Cell> SligOrder::SpeaksFrom(const WorldView& view, s32 x, Cell slig)
+{
+    const std::vector<Bot::NavNode>& nodes = view.Map().Nodes();
+    const Bot::NavNode& its = nodes[static_cast<std::size_t>(slig)];
+    std::vector<Cell> cells = Beyond(view, x, slig, its.mX < x);
+    for (std::size_t i = 0; i < nodes.size() && IsBy(view, x, slig); i++)
+    {
+        const bool stands = !nodes[i].mRide && nodes[i].StandsUp() && nodes[i].mHalf == its.mHalf && view.Map().CameraOf(nodes[i].mX, nodes[i].mY) == view.Map().CameraOf(x, its.mY);
+        const bool off = std::abs(nodes[i].mX - its.mX) >= Bot::NavGraph::GridStep(its.mHalf);
+        stands && off && std::find(cells.begin(), cells.end(), static_cast<Cell>(i)) == cells.end() ? cells.push_back(static_cast<Cell>(i)) : void();
     }
     return cells;
 }
@@ -94,7 +105,7 @@ Line SligOrder::CallIt(const WorldView& view, const GlukkonWays::Way& way, const
     line.insert(line.end(), {Step::Face(XOf(view, CellOf(Now(view))) < XOf(view, way.mEnd)), GlukkonPilot::Say(GlukkonWord::eHey), Step::Until(SligHears(mSlig.mId))});
     if (comes)
     {
-        line.push_back(GlukkonPilot::Say(GlukkonWord::eComeHere));
+        line.push_back(GlukkonPilot::SayUnless(GlukkonWord::eComeHere, stands)); // (one that has followed already would come on past it)
     }
     line.push_back(Step::Until(stands));
     return line;

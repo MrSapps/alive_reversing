@@ -30,6 +30,8 @@ protected:
     static bool Hears(const Sligger& slig) { return slig.mAlive && slig.mAwake && !slig.mHeld && CellOf(slig) >= 0; }
     // The cells of its screen it speaks from to have a Slig come to x (its place now: from anywhere there)
     static std::vector<Cell> SpeaksFrom(const WorldView& view, s32 x, Cell slig);
+    // Those it speaks from for the Slig to come up to x from that side and stop there
+    static std::vector<Cell> Beyond(const WorldView& view, s32 x, Cell slig, bool fromTheLeft);
     // Up to "do it": "hey", heard, and "come here" until it stands where it is to be (stands: what the game says of that; not needed when it is there already)
     Line CallIt(const WorldView& view, const GlukkonWays::Way& way, const Fact& stands, bool comes) const;
     // The same for one on another screen than the way's end: called where it hears, it follows from screen to screen, one that is only waited for hears nothing from there. No step: it is

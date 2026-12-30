@@ -121,7 +121,7 @@ private:
 class GlukkonSpeaks final : public Bot::BodyStep
 {
 public:
-    explicit GlukkonSpeaks(u32 bits) : mBits(bits) {}
+    explicit GlukkonSpeaks(u32 bits, std::function<bool()> needless = nullptr) : mBits(bits), mNeedless(std::move(needless)) {}
     void Start(const Bot::AbeState&) override
     {
         mFrames = 0;
@@ -131,6 +131,10 @@ public:
     Bot::PilotStatus Step(const Bot::AbeState& body, u32& bits) override
     {
         bits = 0;
+        if (mFrames == 0 && mNeedless && mNeedless())
+        {
+            return Bot::PilotStatus::eDone;
+        }
         if (++mFrames > kPressFrames || Lost(body))
         {
             return Bot::PilotStatus::eFailed;
@@ -148,6 +152,7 @@ public:
 
 private:
     u32 mBits;
+    std::function<bool()> mNeedless;
     s32 mFrames = 0;
     bool mDown = false;
     bool mStarted = false;
@@ -219,6 +224,15 @@ static u32 KeyOf(GlukkonWord word)
 Step GlukkonPilot::Say(GlukkonWord word)
 {
     return Step::Press(KeyOf(word));
+}
+
+Step GlukkonPilot::SayUnless(GlukkonWord word, const Fact& fact)
+{
+    return Step::ByItsPilot([word, fact](const LiveFact& live) {
+        Bot::LineStep says;
+        says.mDrive = std::make_shared<GlukkonSpeaks>(KeyOf(word), live(fact));
+        return says;
+    });
 }
 
 Step GlukkonPilot::SayUntil(GlukkonWord word, const Fact& fact, s32 maxFrames)
