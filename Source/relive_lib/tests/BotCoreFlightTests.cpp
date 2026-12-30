@@ -1,3 +1,4 @@
+#include "../Bot/Run/WayOn.hpp"
 #include "../Bot/Actions/Use/NakedButton.hpp"
 #include "BotTestsShared.hpp"
 #include "Bot/World/AirWays.hpp"
@@ -393,6 +394,25 @@ TEST_F(BotCoreFlight, ANakedSligPressesItsButton)
     BotCore::PossibleActions none;
     BotCore::NakedButton::Find(BotCore::WorldView(world, StandingAt(map, map.NodeAt(300, 260, false)), map), none);
     EXPECT_TRUE(TextsOf(none).empty());
+}
+
+// A flying Slig after him on his screen is with him as a Slog is: he can not wait where a line has brought him (FeeCo, path 7: below the trap door). On its round it is not
+TEST_F(BotCoreFlight, AFlyingSligAfterHimIsWithHim)
+{
+    NavGraph map;
+    map.Build(OneFloor());
+    World world;
+    Entity flier = MakeEntity(EntityKind::eFlier, 2001, 300, 170, 324, 190);
+    flier.mGuid = Guid::NewGuid();
+    flier.mLive = true;
+    flier.mLiveX = 312;
+    flier.mLiveY = 180;
+    for (const bool after : {false, true})
+    {
+        flier.mAfterHim = after;
+        world.mEntities = {flier};
+        EXPECT_EQ(BotCore::WayOn::AHunterIsWithHim(BotCore::WorldView(world, StandingAt(map, map.NodeAt(300, 260, false)), map)), after);
+    }
 }
 
 // A lever on a ledge with no way up to it, a flying Slig over the floor

@@ -54,6 +54,7 @@ static Flier FlierOf(const Bot::World& world, const Bot::NavGraph& map, const Bo
     flier.mX = e.mLive ? e.mLiveX : e.CentreX();
     flier.mY = e.mLive ? e.mLiveY : e.mY1;
     flier.mCamera = map.CameraOf(flier.mX, flier.mY);
+    flier.mAfterHim = e.mLive && !e.mGone && e.mAfterHim;
     return flier;
 }
 

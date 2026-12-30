@@ -27,6 +27,7 @@ struct Flier final
     s32 mX = 0;            // where it is now, else where it begins
     s32 mY = 0;
     s32 mCamera = -1;
+    bool mAfterHim = false; // it has seen him, and bombs him
     std::vector<u32> mOrbs = {}; // the orbs of the screen it is on that are still there: each ends every chant of his on it (SecurityOrb::VUpdate), wherever he stands
 };
 

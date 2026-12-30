@@ -130,7 +130,7 @@ void Runner::Put(const WorldView& view, const Action& action)
     const bool leaves = Leaves(action); // (what is wanted here ends with it)
     if (!ask.mThen && !mNoWayOnAsked && (forGood || (action.WhoDoes().mKind == Who::Kind::eAbe && !action.WaitsThere() && !leaves)))
     {
-        ask.mMakeThen = WayOnFromTheEnd(forGood || OneWayEdge(action, view) >= 0, false); // (beyond a drop he can not go back over he is for good as well)
+        ask.mMakeThen = WayOnFromTheEnd(forGood || OneWayEdge(action, view) >= 0, false, OneWayEdge(action, view) >= 0); // (beyond a drop he can not go back over he is for good as well: with somebody after him there the way on is played as it was seen)
     }
     if (mEndsBeforeTheWait)
     {

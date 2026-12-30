@@ -81,11 +81,12 @@ WayOn::WayOn(AskPort& port, const std::vector<Runner::Wanted>& wanted, const Run
 
 WayOn::~WayOn() = default;
 
-// A hunter is on his screen, awake (it may be after him in the next turn): a way on that is open now is shut a few turns later
+// A hunter is on his screen, awake (it may be after him in the next turn), or a flying Slig that is after him: a way on that is open now is shut a few turns later
 bool WayOn::AHunterIsWithHim(const WorldView& now)
 {
     const Cell here = now.CellOf(Who::Abe());
-    return here >= 0 && std::any_of(now.Hunters().begin(), now.Hunters().end(), [&](const Hunter& hunter) { return hunter.mCell >= 0 && !hunter.mAsleep && now.ScreenOfCell(hunter.mCell) == now.ScreenOfCell(here); });
+    const auto bombs = [&](const Flier& flier) { return flier.mAfterHim && flier.mCamera == now.ScreenOfCell(here); };
+    return here >= 0 && (std::any_of(now.Air().mFliers.begin(), now.Air().mFliers.end(), bombs) || std::any_of(now.Hunters().begin(), now.Hunters().end(), [&](const Hunter& hunter) { return hunter.mCell >= 0 && !hunter.mAsleep && now.ScreenOfCell(hunter.mCell) == now.ScreenOfCell(here); }));
 }
 
 bool WayOn::Begin(const WorldView& now)
