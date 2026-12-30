@@ -17,6 +17,7 @@
 #include "Slogs/DrawOver.hpp"
 #include "Sligs/DropOn.hpp"
 #include "Use/AllOn.hpp"
+#include "Use/KeepAway.hpp"
 #include "Paramites/BeastErrand.hpp"
 #include "Scrabs/PutAway.hpp"
 #include "Scrabs/WalkOff.hpp"
@@ -151,6 +152,7 @@ static void FindInExoddus(const WorldView& view, PossibleActions& offers)
 {
     Heal::Find(view, offers);
     AllOn::Find(view, offers);
+    KeepAway::Find(view, offers);
     Vanish::Find(view, offers);
     BeastErrand::Find(view, offers);
     PutAway::Find(view, offers);

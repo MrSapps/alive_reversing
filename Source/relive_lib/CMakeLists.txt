@@ -862,6 +862,7 @@ SET(relive_lib_src
     Bot/Actions/Use/StepOn.cpp
     Bot/Actions/Use/OverThePlate.cpp
     Bot/Actions/Use/AllOn.cpp
+    Bot/Actions/Use/KeepAway.cpp
     Bot/Actions/Use/Vanish.cpp
     Bot/Actions/Use/GoUnseen.cpp
     Bot/Actions/Use/RunOut.cpp
