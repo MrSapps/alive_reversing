@@ -112,28 +112,9 @@ static std::string TextOf(const char* const (&pieces)[Count], const std::string&
     return text;
 }
 
-// The name a path was measured under. A level's ender is a level of its own in the game, its paths lie with the level's own data and were measured with them: the same number and the same hash are the same path
-template <std::size_t Count>
-static std::string MeasuredAs(const char* const (&pieces)[Count], const std::string& path, const std::string& hash)
+MovesTable::Found MovesTable::Of(const std::string& path, const std::string& hash, std::vector<MadeMove>& moves)
 {
-    const std::string its = path.substr(path.find('/')) + " " + hash;
-    for (const char* piece : pieces)
-    {
-        const std::string text = piece;
-        const std::string first = text.substr(0, text.find('\n'));
-        if (first.compare(0, kPathWord.size(), kPathWord) == 0 && first.size() > its.size() && first.compare(first.size() - its.size(), its.size(), its) == 0)
-        {
-            return first.substr(kPathWord.size(), first.rfind(' ') - kPathWord.size());
-        }
-    }
-    return path;
-}
-
-MovesTable::Found MovesTable::Of(const std::string& asked, const std::string& hash, std::vector<MadeMove>& moves)
-{
-    const bool ao = GetGameType() == GameType::eAo;
-    const std::string path = ao ? MeasuredAs(kOddysee, asked, hash) : MeasuredAs(kExoddus, asked, hash);
-    const std::string text = ao ? TextOf(kOddysee, path) : TextOf(kExoddus, path);
+    const std::string text = GetGameType() == GameType::eAo ? TextOf(kOddysee, path) : TextOf(kExoddus, path);
     const std::size_t first = text.find('\n');
     if (first == std::string::npos)
     {

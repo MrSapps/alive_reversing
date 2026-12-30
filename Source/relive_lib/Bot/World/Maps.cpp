@@ -17,7 +17,7 @@ struct Maps::One final
 Maps::Maps() = default;
 Maps::~Maps() = default;
 
-// The moves the game made on that path. Made on other data they are none, and a path without any is not played: there is nothing to fall back on
+// The moves the game made on that path. Made on other data they are none, and there is nothing to fall back on
 static void TakeTheMoves(BaseMap& map, const std::string& name, Bot::NavInput& input)
 {
     const Bot::MovesTable::Found found = Bot::MovesTable::Of(name, map.GetPathResourceBlockPtr(static_cast<u32>(map.mCurrentPath))->LayoutHash(), input.mMade);
@@ -25,11 +25,7 @@ static void TakeTheMoves(BaseMap& map, const std::string& name, Bot::NavInput& i
     {
         ALIVE_FATAL("%s is not the path its table of moves was made on: make it anew (Source/Tools/bot_runs/probe_moves.py and bake_moves.py)", name.c_str());
     }
-    if (found == Bot::MovesTable::Found::eNotMeasured)
-    {
-        ALIVE_FATAL("%s has no moves of the game's own: measure it (Source/Tools/bot_runs/probe_moves.py and bake_moves.py), nothing is reckoned in their place", name.c_str());
-    }
-    input.mMeasured = true;
+    input.mMeasured = found == Bot::MovesTable::Found::eMeasured;
 }
 
 std::unique_ptr<Bot::NavGraph> Maps::Reckoned(BaseMap& map)
@@ -57,7 +53,7 @@ Bot::NavGraph& Maps::Of(BaseMap& map, s32 level, s32 path, bool saves, const std
     made.mPath = path;
     made.mNav = std::make_unique<Bot::NavGraph>();
     made.mNav->Build(input);
-    log("nav graph for " + name + ": " + std::to_string(made.mNav->Nodes().size()) + " cells, " + std::to_string(made.mNav->Edges().size()) + " edges, " + std::to_string(input.mMade.size()) + " moves of the game's own");
+    log("nav graph for " + name + ": " + std::to_string(made.mNav->Nodes().size()) + " cells, " + std::to_string(made.mNav->Edges().size()) + " edges" + (input.mMeasured ? ", " + std::to_string(input.mMade.size()) + " moves of the game's own" : ", NOT MEASURED: its jumps and falls are reckoned"));
     mMaps.push_back(std::move(made));
     return *mMaps.back().mNav;
 }
