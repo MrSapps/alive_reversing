@@ -184,7 +184,7 @@ private:
     void LogKindTraces(const Bot::Answer& answer, bool firstIsShown);
     Facts KeepsOf(const WorldView& view, const Action& action) const;
     Facts WishesOf(const WorldView& view, const Action& action) const;
-    bool GiveUpTheWishes(const Action& action, const WorldView& view, bool calm);
+    bool GiveUpTheWishes(const Action& action, const WorldView& view, bool calm); static bool SeenWhereHeStands(const Bot::Answer& answer); // a keep was broken in the first turn of every try
     bool AnotherScaresTheDoves(const Action& action) const;
     void NoteApart(const Action& action, const Facts& wishes);
     bool NoTimeToWait() const; // every start of this width comes after what kills him where he stands

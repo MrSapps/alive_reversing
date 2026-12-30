@@ -117,8 +117,15 @@ Bot::Goap::Plan Plan::Make(const WorldView& view, const Facts& goal, const Possi
     {
         plan = Bot::Goap::Planner::Find(view.Now(), goal, actions, kStatesFurther);
     }
-    ByTheWayFirst(view, goal, offers, actions, plan.mSteps);
-    WhatLapsesLast(view, goal, offers, actions, plan.mSteps);
+    Facts wanted = goal;
+    if (!plan.mFound && plan.mGaveUp)
+    {
+        // (a door that waits for four wheels, each a long way of its own: one of them, then the plan is made again)
+        Bot::Goap::Plan part = Bot::Goap::Planner::FindAPart(view.Now(), goal, actions, [](const Fact& fact) { return KindOf(fact) != FactKind::eIn; }, wanted);
+        plan = part.mFound ? part : plan;
+    }
+    ByTheWayFirst(view, wanted, offers, actions, plan.mSteps);
+    WhatLapsesLast(view, wanted, offers, actions, plan.mSteps);
     // (a copy of an action made for a place is the action: its step is the offer it came from)
     for (s32& step : plan.mSteps)
     {

@@ -8,6 +8,7 @@
 #include "WorldViewBeast.hpp"
 #include "AirThings.hpp"
 #include "WorldViewGlukkons.hpp"
+#include "WorldViewNaked.hpp"
 #include "../../data_conversion/guid.hpp"
 #include <algorithm>
 #include <map>
@@ -67,6 +68,7 @@ public:
     const AirThings& Air() const { return mAir; }
     AirThings& Air() { return mAir; } // (for the unit tests)
     const GlukkonsHere& Glukkons() const { return mGlukkons; }
+    const NakedHere& Naked() const { return mNaked; }
     GlukkonsHere& Glukkons() { return mGlukkons; } // (for the unit tests)
     bool WayWantsTheBeast(Cell from, const std::vector<Cell>& to) const; // the map has a way there that only lacks the beast to ride
     const Bot::NavGraph& Map() const { return mMap; }
@@ -210,14 +212,8 @@ public:
     void SetNearer(const std::vector<std::vector<Cell>>& cells) const;
     // Keys the build set twice with different values (empty when the WorldView is whole): the Runner is stuck with a FAULT on it
     const std::string& Conflict() const { return mConflict; }
-    const std::vector<u32>& CalmSligs() const
-    {
-        return mCalmSligs;
-    }
-    const std::vector<Place>& Places() const
-    {
-        return mPlaces;
-    }
+    const std::vector<u32>& CalmSligs() const { return mCalmSligs; }
+    const std::vector<Place>& Places() const { return mPlaces; }
 
 private:
     bool mHangs = false, mDucks = false;
@@ -226,6 +222,7 @@ private:
     void NoteAir(const Bot::World& world, const Bot::AbeState& abe); // (Exoddus/WorldViewAir.cpp)
     void NoteAirPlaces();
     GlukkonsHere mGlukkons;
+    NakedHere mNaked;
     std::vector<Cell> CellsOfAll(Place place) const;
     void NotePlaces();
     void Put(u32 key, s32 value);
@@ -233,6 +230,7 @@ private:
     void NoteHunters(const Bot::World& world); void NoteSleepers(const Bot::World& world);
     void NotePlates(const Bot::World& world);
     void NoteBeast(const Bot::World& world, const Bot::AbeState& abe);
+    void NoteNaked(const Bot::World& world, const Bot::NavGraph& map, const Bot::AbeState& abe);
     void NoteGlukkons(const Bot::World& world);
     void NoteTakeOverOrder();
     void NoteWhatIsGone(const Bot::World& world);

@@ -788,6 +788,7 @@ SET(relive_lib_src
     Bot/World/Ae/AeBodies.cpp
     Bot/World/Ae/AeBrew.cpp
     Bot/World/Ae/AeFliers.cpp
+    Bot/World/Ae/AeNaked.cpp
     Bot/World/Ae/AeGlukkons.cpp
     Bot/World/Read/AbeAndHisPowers.cpp
     Bot/World/Read/AeCreaturesAndMachines.cpp
@@ -812,6 +813,7 @@ SET(relive_lib_src
     Bot/World/GameView.hpp
     Bot/Planner/Goap.hpp
     Bot/Planner/Goap.cpp
+    Bot/Planner/GoapPart.cpp
     Bot/World/Domain.hpp
     Bot/Planner/Profile.hpp
     Bot/Planner/Profile.cpp
@@ -890,9 +892,11 @@ SET(relive_lib_src
     Bot/Actions/Use/TeleportOn.cpp
     Bot/Ask/TrackSurvey.cpp
     Bot/World/WorldViewAir.cpp
+    Bot/World/WorldViewNaked.cpp
     Bot/World/AirWays.cpp
     Bot/World/AirMap.cpp
     Bot/Moves/FlyerPilot.cpp
+    Bot/Moves/NakedPilot.cpp
     Bot/Moves/GlukkonPilot.cpp
     Bot/Moves/GlukkonWords.cpp
     Bot/Actions/Items/Fly.cpp

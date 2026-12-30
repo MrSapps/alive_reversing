@@ -44,7 +44,7 @@ static bool Standing(const Bot::SligAt& slig)
 // The screen a Slig is on now; of one that is not made yet, the screen its data has it on
 static s32 ScreenOf(const Bot::NavGraph& map, const Bot::Entity& e, const Bot::SligAt* now)
 {
-    return now ? map.CameraOf(now->mX, now->mY) : (e.mKind == Bot::EntityKind::eFlier || e.mKind == Bot::EntityKind::eGlukkon) && e.mLive ? map.CameraOf(e.mLiveX, e.mLiveY) : map.CameraOf((e.mX1 + e.mX2) / 2, (e.mY1 + e.mY2) / 2);
+    return now ? map.CameraOf(now->mX, now->mY) : (e.mKind == Bot::EntityKind::eFlier || e.mKind == Bot::EntityKind::eGlukkon || e.mKind == Bot::EntityKind::eNakedSlig) && e.mLive ? map.CameraOf(e.mLiveX, e.mLiveY) : map.CameraOf((e.mX1 + e.mX2) / 2, (e.mY1 + e.mY2) / 2);
 }
 
 // In(Abe, the screen of a Slig, or of a beast he can take over) as it is this turn: he stands in a cell of the screen it is on now
@@ -59,7 +59,7 @@ bool WorldView::OnTheSligsScreen(const Bot::World& world, const Bot::AbeState& a
     }
     const Bot::NavNode& at = map.Nodes()[static_cast<std::size_t>(cell)];
     return !at.mRide && std::any_of(world.mEntities.begin(), world.mEntities.end(), [&](const Bot::Entity& e) {
-        const bool taken = e.mKind == Bot::EntityKind::eSlig || e.mKind == Bot::EntityKind::eFlier || e.mKind == Bot::EntityKind::eGlukkon || (world.mBeastsAreTaken && (e.mKind == Bot::EntityKind::eScrab || e.mKind == Bot::EntityKind::eParamite)); // (what a chant takes over)
+        const bool taken = e.mKind == Bot::EntityKind::eSlig || e.mKind == Bot::EntityKind::eFlier || e.mKind == Bot::EntityKind::eGlukkon || e.mKind == Bot::EntityKind::eNakedSlig || (world.mBeastsAreTaken && (e.mKind == Bot::EntityKind::eScrab || e.mKind == Bot::EntityKind::eParamite)); // (what a chant takes over)
         return taken && e.mId == place.mId && ScreenOf(map, e, SligNow(world, e.mId)) == map.CameraOf(at.mX, at.mY);
     });
 }
@@ -130,7 +130,7 @@ bool WorldView::LiveSlig(const Bot::World& world, const Bot::NavGraph& map, cons
         case FactKind::eDead:
             for (const Bot::Entity& e : world.mEntities)
             {
-                if (e.mId == IdOf(fact) && (e.mKind == Bot::EntityKind::eSlig || e.mKind == Bot::EntityKind::eSlog || e.mKind == Bot::EntityKind::eScrab || e.mKind == Bot::EntityKind::eParamite || e.mKind == Bot::EntityKind::eFleech || e.mKind == Bot::EntityKind::eFlier || e.mKind == Bot::EntityKind::eHoneySack || CanBeBlownUp(e)))
+                if (e.mId == IdOf(fact) && (e.mKind == Bot::EntityKind::eSlig || e.mKind == Bot::EntityKind::eSlog || e.mKind == Bot::EntityKind::eScrab || e.mKind == Bot::EntityKind::eParamite || e.mKind == Bot::EntityKind::eFleech || e.mKind == Bot::EntityKind::eFlier || e.mKind == Bot::EntityKind::eNakedSlig || e.mKind == Bot::EntityKind::eHoneySack || CanBeBlownUp(e)))
                 {
                     return (e.mKind == Bot::EntityKind::eSlig ? DeadForGood(e) : e.mGone) == (fact.mValue != 0);
                 }

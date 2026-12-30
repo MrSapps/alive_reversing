@@ -94,6 +94,8 @@ Bot/Ask/TrackSurvey.cpp
 Bot/Ask/TrackSurvey.hpp
 Bot/Moves/FlyerPilot.cpp
 Bot/Moves/FlyerPilot.hpp
+Bot/Moves/NakedPilot.cpp
+Bot/Moves/NakedPilot.hpp
 Bot/Moves/GlukkonPilot.cpp
 Bot/Moves/GlukkonWords.cpp
 Bot/Moves/GlukkonPilot.hpp
@@ -115,6 +117,7 @@ Bot/World/Ae/AeBrew.cpp
 Bot/World/Ae/AeCar.cpp
 Bot/World/Ae/AeCore.cpp
 Bot/World/Ae/AeFliers.cpp
+Bot/World/Ae/AeNaked.cpp
 Bot/World/Ae/AeGlukkons.cpp
 Bot/World/Ae/AeLocks.cpp
 Bot/World/Ae/AeMudokons.cpp
@@ -130,5 +133,7 @@ Bot/World/AirThings.hpp
 Bot/World/AirWays.cpp
 Bot/World/AirWays.hpp
 Bot/World/WorldViewAir.cpp
+Bot/World/WorldViewNaked.cpp
+Bot/World/WorldViewNaked.hpp
 Bot/World/WorldViewGlukkons.cpp
 Bot/World/WorldViewGlukkons.hpp

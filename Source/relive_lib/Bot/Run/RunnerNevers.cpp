@@ -171,6 +171,10 @@ void Runner::GiveUpLine(const WorldView& view, const Bot::Answer& answer)
     {
         return;
     }
+    if (mStage == 0 && SeenWhereHeStands(said) && GiveUpTheWishes(action, view, true))
+    {
+        return;
+    }
     const std::size_t variants = mLines.Of(action, view).size();
     // A wish is cheap to give up (the plan makes it again): at once where one whole way, all its gaits, is asked at the narrowest width and every try
     // of it broke a keep (the birds' case); else after the widths 0 and 1, all ways and gaits, as below. A Slig that noticed him is not made again by the

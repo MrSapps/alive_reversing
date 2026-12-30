@@ -112,6 +112,7 @@ private:
     static void ReadTheSpiritLocks(Reading& reading); // (Ae/AeLocks.cpp)
     static void ReadTheBrewMachines(Reading& reading); // (Ae/AeBrew.cpp)
     static void ReadTheFliers(Reading& reading); // (Ae/AeFliers.cpp)
+    static void ReadTheNaked(Reading& reading); // (Ae/AeNaked.cpp)
     static void ReadTheGlukkons(Reading& reading); // (Ae/AeGlukkons.cpp)
     static Talk VoiceLockTalk(const Guid& tlvGuid);
 };

@@ -50,6 +50,8 @@ const char* EntityKindName(EntityKind kind)
         case EntityKind::eFlier: return "Flier";
         case EntityKind::eGlukkon: return "Glukkon";
         case EntityKind::eVoiceLock: return "VoiceLock";
+        case EntityKind::eNakedSlig: return "NakedSlig";
+        case EntityKind::eNakedButton: return "NakedButton";
     }
     return "?";
 }

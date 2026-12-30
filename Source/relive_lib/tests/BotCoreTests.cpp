@@ -281,6 +281,31 @@ struct Scene final
 };
 } // namespace
 
+// A door that waits for four wheels, and of each it is known what it wants: where the search for all of it gives up, the wheel that is had for the least is a plan. Not the way to
+// the door, which is had at once, and nothing when the goal has only one need
+TEST(BotGoap, APartOfTheGoalIsThePlanWhereTheWholeIsTooWide)
+{
+    std::vector<Bot::Goap::Action> actions(6);
+    const auto lasts = [](const Bot::Goap::Fact& fact) { return fact.mKey != 9; };
+    actions[0].mPre = {{1, 1}, {2, 1}, {3, 1}, {9, 1}};
+    actions[0].mEffects = {{10, 1}};
+    for (u32 wheel = 1; wheel <= 3; wheel++)
+    {
+        actions[wheel].mEffects = {{wheel, 1}};
+        actions[wheel].mCost = wheel == 2 ? 3 : 7;
+    }
+    actions[4].mEffects = {{9, 1}};
+    actions[5].mPre = {{10, 1}};
+    actions[5].mEffects = {{11, 1}};
+    std::vector<Bot::Goap::Fact> part;
+    const Bot::Goap::Plan plan = Bot::Goap::Planner::FindAPart(Bot::Goap::State(), {{11, 1}}, actions, lasts, part);
+    ASSERT_TRUE(plan.mFound);
+    EXPECT_EQ(plan.mSteps, std::vector<s32>{2});
+    ASSERT_EQ(part.size(), 1u);
+    EXPECT_EQ(part[0].mKey, 2u);
+    EXPECT_FALSE(Bot::Goap::Planner::FindAPart(Bot::Goap::State(), {{1, 1}}, actions, lasts, part).mFound);
+}
+
 TEST(BotCoreRunner, WhenTheGameCanNotBeAskedHeStandsAndAsksAgainNextTurn)
 {
     Scene scene;
@@ -7762,6 +7787,67 @@ TEST(BotCoreRunner, StopsWhereASligSeesHimAreAskedForLastOfAll)
     const auto cuts = std::count_if(port.mLogs.begin(), port.mLogs.end(), [](const std::string& log) { return log.find("cells to stop in first") != std::string::npos; });
     EXPECT_EQ(cuts, 2);
     EXPECT_TRUE(seenAtAStop);
+}
+
+// A Slig sees him where he stands already: that it shall not know of him is given up at once, not after every width of every way (the Slig that a lever of the Barracks'
+// path 7 lets out: he has a second to be gone from its ledge)
+TEST(BotCoreRunner, ASligThatSeesHimAlreadyIsNoReasonToStay)
+{
+    Bot::NavInput in;
+    in.mPath = 5;
+    in.mCamW = 1024;
+    in.mCamH = 480;
+    in.mLines.push_back(Line(250, 110, 610, 110, 0));
+    Bot::NavGraph map;
+    map.Build(in);
+    Bot::World world;
+    Bot::SligAt slig;
+    slig.mId = 5002;
+    slig.mGuid = Guid::NewGuid();
+    world.mSligs = {slig};
+    Bot::AbeState abe;
+    abe.mValid = true;
+    abe.mOnGround = true;
+    abe.mMove = Bot::Move::eIdle;
+    abe.mPath = in.mPath;
+    abe.mX = 275;
+    abe.mY = 110;
+    BotCore::WorldView view(world, abe, map);
+    BotCore::Mudokon mud;
+    mud.mId = 7;
+    mud.mCell = map.NodeAt(600, 110, false);
+    ASSERT_GE(mud.mCell, 0);
+    mud.mTalkCells = {mud.mCell};
+    view.Add(mud);
+    view.Refresh();
+    for (const s32 frame : {1, 30})
+    {
+        TablePort port;
+        BotCore::PossibleActions offers;
+        BotCore::Runner runner(port, offers, [](const BotCore::WorldView& now, BotCore::PossibleActions& o) { BotCore::Go::Find(now, o); });
+        s32 asks = 0;
+        s32 without = 0;
+        port.mRespond = [&](const Bot::Ask& ask, Bot::Answer& answer) {
+            asks++;
+            without = without == 0 && ask.mKeeps.empty() ? asks : without;
+            answer = Bot::Answer();
+            answer.mVerdict = ask.mKeeps.empty() ? Bot::Verdict::ePass : Bot::Verdict::eNoWay;
+            Bot::Answer::Stop stop;
+            stop.mKind = Bot::StopKind::eKeepBroken;
+            stop.mBy = ReliveTypes::eSlig;
+            stop.mByTlv = stop.mById = slig.mGuid;
+            stop.mKeep = 0;
+            stop.mPrim = 0;
+            stop.mFrame = frame;
+            answer.mStops.assign(ask.mKeeps.empty() ? 0 : 3, stop);
+            answer.mTried.push_back({0, ask.mKeeps.empty()});
+        };
+        runner.Begin(view, {BotCore::In(BotCore::Who::Abe(), {BotCore::PlaceKind::eHello, 7})});
+        for (int i = 0; i < 400 && without == 0 && runner.Step(view) != BotCore::Turn::eStuck; i++)
+        {
+        }
+        EXPECT_EQ(without == 2, frame == 1);
+    }
 }
 
 // He dies in the jump of the nearest way, so another way is asked, and what the next action needs breaks on that one. When that wish is given up the nearest way is asked

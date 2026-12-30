@@ -59,6 +59,7 @@ static Flier FlierOf(const Bot::World& world, const Bot::NavGraph& map, const Bo
 
 void WorldView::NoteAir(const Bot::World& world, const Bot::AbeState& abe)
 {
+    NoteNaked(world, mMap, abe);
     Put(FliesNothing().mKey, !world.mFlown.mLive ? 0 : Flies(world.mFlown.mFart ? kHisFart : world.mFlown.mId).mValue);
     for (const Bot::Entity& e : world.mEntities)
     {

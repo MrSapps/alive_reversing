@@ -3,6 +3,7 @@
 #include "../../Types.hpp"
 #include "StepKinds.hpp"
 #include <algorithm>
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -99,6 +100,9 @@ public:
     // the goal, and can cost somewhat more than the cheapest.
     static Plan Find(const State& start, const std::vector<Fact>& goal, const std::vector<Action>& actions, s32 maxExpanded = 5000);
     static Plan FindUnordered(const State& start, const std::vector<Fact>& goal, const std::vector<Action>& actions, s32 maxExpanded);
+    // Where the search for the whole goal gives up: what its last steps need is taken one by one (as long as one action alone gives a thing, on to what that one needs, until it needs
+    // several), and the plan is for the one that costs least. lasts: whether a fact, once made, stays (where somebody is does not: it is no part to begin with). None: not found
+    static Plan FindAPart(const State& start, const std::vector<Fact>& goal, const std::vector<Action>& actions, const std::function<bool(const Fact&)>& lasts, std::vector<Fact>& part);
     // Whether an action can be done in a state, and the state it leaves
     static bool Can(const State& state, const Action& action);
     static void InputToPerform(State& state, const Action& action);

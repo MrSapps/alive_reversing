@@ -109,6 +109,10 @@ enum class EntityKind : u8
     // AE's lock that wants to hear a Glukkon (GlukkonSwitch): "hey", and once it has asked back "do it", said in its box: it turns mSwitch the other way.
     // mInputs[0] and [1]: where a teleporter on the same switch puts who stands in it (0 and 0: there is none)
     eVoiceLock,
+    // AE's Slig without its trousers (CrawlingSlig). mLive: it is about, at mLiveX, mLiveY
+    eNakedSlig,
+    // What only such a one can press (CrawlingSligButton): it does mOp to mSwitch
+    eNakedButton,
 };
 
 const char* EntityKindName(EntityKind kind);

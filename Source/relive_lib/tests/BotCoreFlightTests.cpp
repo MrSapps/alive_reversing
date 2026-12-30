@@ -1,3 +1,4 @@
+#include "../Bot/Actions/Use/NakedButton.hpp"
 #include "BotTestsShared.hpp"
 #include "Bot/World/AirWays.hpp"
 #include "Bot/Actions/Items/Drink.hpp"
@@ -366,6 +367,32 @@ TEST_F(BotCoreFlight, HeDrinksAtTheMachineAWayLeadsFrom)
     BotCore::Fly::Find(BotCore::WorldView(world, StandingAt(map, map.NodeAt(1389, 160, false)), map), carried);
     ASSERT_EQ(TextsOf(carried), std::vector<std::string>{"His fart blows up #1002"});
     EXPECT_TRUE(Has(carried.All()[0]->Preconditions(), BotCore::In(BotCore::Who::Abe(), {BotCore::PlaceKind::eGiver, 1001})));
+}
+
+// Two Sligs without trousers and the button only such a one can press: the nearer one, once the orb of its screen is gone. No Slig in a cage of its own above
+TEST_F(BotCoreFlight, ANakedSligPressesItsButton)
+{
+    NavInput in = OneFloor();
+    NavGraph map;
+    map.Build(in);
+    World world;
+    world.mEntities = {MakeEntity(EntityKind::eNakedSlig, 2001, 300, 236, 324, 260), MakeEntity(EntityKind::eNakedSlig, 2002, 400, 236, 424, 260), MakeEntity(EntityKind::eNakedButton, 2003, 450, 236, 474, 260)};
+    std::for_each(world.mEntities.begin(), world.mEntities.end(), [](Entity& e) { e.mGuid = Guid::NewGuid(); });
+    world.mEntities[2].mSwitch = 30;
+    const BotCore::WorldView view(world, StandingAt(map, map.NodeAt(300, 260, false)), map);
+    EXPECT_TRUE(view.IsTrue(BotCore::In(BotCore::Who::Abe(), {BotCore::PlaceKind::eSligScreen, 2002})));
+    EXPECT_TRUE(view.Levers().empty()); // (it is none of his)
+    BotCore::PossibleActions offers;
+    BotCore::NakedButton::Find(view, offers);
+    ASSERT_EQ(TextsOf(offers), std::vector<std::string>{"Naked Slig#2002 presses button#2003"});
+    EXPECT_TRUE(Has(offers.All()[0]->ExpectedResult(), BotCore::SwitchIs(30, 1)));
+    EXPECT_EQ(offers.All()[0]->InputToPerform(view).size(), 1u);
+    world.mEntities[1].mGone = true;
+    world.mEntities[0].mY1 -= 150;
+    world.mEntities[0].mY2 -= 150;
+    BotCore::PossibleActions none;
+    BotCore::NakedButton::Find(BotCore::WorldView(world, StandingAt(map, map.NodeAt(300, 260, false)), map), none);
+    EXPECT_TRUE(TextsOf(none).empty());
 }
 
 // A lever on a ledge with no way up to it, a flying Slig over the floor

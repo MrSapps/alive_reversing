@@ -234,6 +234,12 @@ bool Runner::GiveUpTheWishes(const Action& action, const WorldView& view, bool c
     return true;
 }
 
+// A Slig noticed him in the first turn of every try, whenever he was to set out: it sees him where he stands, and no way of going keeps it from that
+bool Runner::SeenWhereHeStands(const Bot::Answer& answer)
+{
+    return !answer.mStops.empty() && std::all_of(answer.mStops.begin(), answer.mStops.end(), [](const Bot::Answer::Stop& stop) { return stop.mKind == Bot::StopKind::eKeepBroken && stop.mFrame <= 1; });
+}
+
 // Who ended him in the second of two actions is whom the first was to change: the first is of no use from here, else the plan is these two again, without end. What only
 // bars the way still (a lift the first one has just called) says nothing against it
 void Runner::StrikeOutTheFirst(const Action& next, const Bot::Answer& then)
