@@ -28,6 +28,8 @@ public:
     Stop In(const std::string& level, s32 path);
     // What a door further on wants of the last path is not done: the route is back before it, so from where he is now it leads there once more. False: it did so often enough
     bool Again();
+    // Before he goes on to the next path he goes there and back here once. False: the route is not to be changed (a part of the game)
+    bool GoesRoundBy(const std::string& level, s32 path, s32 back);
 
 private:
     static Stop PartOf(const std::string& entry);

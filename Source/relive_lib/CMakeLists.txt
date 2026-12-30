@@ -936,6 +936,7 @@ SET(relive_lib_src
     Bot/World/TalkFacts.cpp
     Bot/Run/Route.cpp
     Bot/World/LeadsOn.cpp
+    Bot/World/RoundAbout.cpp
     Bot/World/Maps.cpp
     Bot/Run/RunnerMoments.cpp
     Bot/Run/RunnerSame.cpp
