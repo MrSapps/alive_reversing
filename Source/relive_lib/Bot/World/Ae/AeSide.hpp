@@ -99,6 +99,9 @@ public:
     s32 GunKicksBackIn() const override; // (Ae/AeBodies.cpp)
     void ReadWorld(Reading& reading) const override;
 
+    // Which of the live Sligs out of a locker its entity number n stands for (-1: none, it is dead or not dressed yet). One of them dies, whichever: the first that stood for one is it no more
+    static s32 OutOfTheLocker(s32 n, s32 most, s32 live) { return n >= most - live ? n - (most - live) : -1; }
+
 private:
     // Exoddus' own pieces of the world (Ae/AeWorld.cpp, Ae/AeMudokons.cpp)
     static void ReadTheSligs(Reading& reading);
@@ -113,6 +116,7 @@ private:
     static void ReadTheBrewMachines(Reading& reading); // (Ae/AeBrew.cpp)
     static void ReadTheFliers(Reading& reading); // (Ae/AeFliers.cpp)
     static void ReadTheNaked(Reading& reading); // (Ae/AeNaked.cpp)
+    static void ReadWhoDressed(World& world, const std::vector<Guid>& cameFrom); // (the same; whose TLV each Slig of the world came from)
     static void ReadTheGlukkons(Reading& reading); // (Ae/AeGlukkons.cpp)
     static Talk VoiceLockTalk(const Guid& tlvGuid);
 };

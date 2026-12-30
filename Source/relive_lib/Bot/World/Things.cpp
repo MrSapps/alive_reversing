@@ -41,6 +41,8 @@ std::set<s32> CyclingTrapSwitches(BinaryPath& path)
 // The switches a Glukkon's call for help sets go on through timers (TimerTrigger) to what they set: the spawners of
 // those come at the call as well. FeeCo's Executive Offices: Aslik's help switch 18 goes to 27 and 28, the two
 // spawners over the floor of the lever of 17, "Call "Help" to get a Slig, then put him next to the lever".
+static const u32 kApart = 150; // packing: between the ids of entities that one TLV makes (no screen has so many TLVs)
+
 static u32 KeyOfAWord(AO::GameSpeakEvents word)
 {
     using W = AO::GameSpeakEvents;
@@ -739,8 +741,12 @@ void BuildEntities(BinaryPath& path, World& world)
             }
             if (keep)
             {
-                world.mEntities.push_back(e);
-                world.mTlvs.push_back(&tlv);
+                for (s32 n = 0; n < e.mSoMany; n++)
+                {
+                    world.mEntities.push_back(e);
+                    world.mTlvs.push_back(&tlv);
+                    e.mId += kApart;
+                }
             }
             else if (e.mKind == EntityKind::eSlog && !GameSide::Now().SleepingSlogsAreKeptByTheirNoise())
             {

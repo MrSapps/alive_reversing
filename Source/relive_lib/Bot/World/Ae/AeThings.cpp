@@ -43,6 +43,8 @@ static bool OfTheGlukkons(const relive::Path_TLV& tlv, Entity& thing)
     return false;
 }
 
+static const s32 kDressAtOne = 5; // search: Sligs that put their trousers on at one locker, and are told apart
+
 bool AeSide::ThingOf(const relive::Path_TLV& tlv, Entity& thing) const
 {
     switch (tlv.mTlvType)
@@ -141,6 +143,11 @@ bool AeSide::ThingOf(const relive::Path_TLV& tlv, Entity& thing) const
         case ReliveTypes::eCrawlingSlig:
             thing.mKind = EntityKind::eNakedSlig;
             thing.mHalf = static_cast<const relive::Path_CrawlingSlig&>(tlv).mScale == relive::reliveScale::eHalf;
+            return true;
+        case ReliveTypes::eSligGetPants:
+            thing.mKind = EntityKind::eSlig;
+            thing.mHalf = static_cast<const relive::Path_Slig&>(tlv).mScale == relive::reliveScale::eHalf;
+            thing.mSoMany = kDressAtOne;
             return true;
         case ReliveTypes::eCrawlingSligButton:
         {

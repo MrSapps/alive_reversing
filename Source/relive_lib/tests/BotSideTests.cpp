@@ -1,4 +1,5 @@
 #include <gtest/gtest.h>
+#include "../Bot/World/Ae/AeSide.hpp"
 #include "../Bot/World/GameSide.hpp"
 #include "../GameType.hpp"
 #include "../Collisions.hpp"
@@ -147,4 +148,21 @@ TEST(BotSide, TheClearedLineOfAPlatformIsTheFirstFreeOne)
     first->mRect = {};
     EXPECT_EQ(lines.Free_Dynamic_Collision_Line(), first);
     EXPECT_EQ(lines.Add_Dynamic_Collision_Line(700, 200, 750, 200, eLineTypes::eBackgroundDynamicCollision_36), first);
+}
+
+// Three Sligs without trousers have dressed at one locker, where five may: three of its five things stand for one each. When one dies, whichever it was, the one that is planned with first
+// is gone, and the two others go on standing for a live one (Barracks, path 7: all three stand on the door he has to leave by)
+TEST(BotSide, OfTheSligsOutOfALockerTheFirstNamedIsGoneWhenOneDies)
+{
+    const auto named = [](s32 live) {
+        std::vector<s32> out;
+        for (s32 n = 0; n < 5; n++)
+        {
+            out.push_back(Bot::AeSide::OutOfTheLocker(n, 5, live));
+        }
+        return out;
+    };
+    EXPECT_EQ(named(0), (std::vector<s32>{-1, -1, -1, -1, -1}));
+    EXPECT_EQ(named(3), (std::vector<s32>{-1, -1, 0, 1, 2}));
+    EXPECT_EQ(named(2), (std::vector<s32>{-1, -1, -1, 0, 1}));
 }
