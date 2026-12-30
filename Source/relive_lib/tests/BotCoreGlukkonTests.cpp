@@ -402,6 +402,35 @@ TEST(BotCoreGlukkon, ItCallsASligFromBeyondTheLever)
     }
 }
 
+// The lever opens a kennel beyond it. The Glukkon stands behind the Slig until no Slog comes any more, and then it goes on at once: only when that does not do it waits for the Slig's last
+// shot to be over (Phleg's office: the same pull sets a drill going that comes down on the cell where it stands)
+TEST(BotCoreGlukkon, AfterTheLastSlogOfTheKennelItGoesOnAtOnce)
+{
+    const InExoddus game;
+    NavGraph map;
+    map.Build(OneFloor());
+    World world;
+    AddIt(world, 400, 260);
+    HeHoldsIt(world);
+    AddSlig(world, 5, 450, 260);
+    world.mEntities.push_back(Thing(EntityKind::eLever, 1, 565, 635, 260, 30));
+    Entity kennel = Thing(EntityKind::eSlog, 9, 780, 804, 260, 30);
+    kennel.mInputs[5] = 30; // (its switch, as the reader keeps it)
+    kennel.mSpawner = true;
+    kennel.mMore = 8;
+    world.mEntities.push_back(kennel);
+    const BotCore::WorldView view(world, AbeState(), map);
+    ASSERT_EQ(view.Kennels().size(), 1u);
+    BotCore::PossibleActions offers;
+    BotCore::OrderPull::Find(view, offers);
+    ASSERT_EQ(offers.All().size(), 1u);
+    const BotCore::Lines lines = offers.All()[0]->InputToPerform(view);
+    ASSERT_EQ(lines.size(), 2u);
+    ASSERT_EQ(lines[1].size(), lines[0].size() + 1);
+    EXPECT_FALSE(lines[0].back().mFact == BotCore::SligHears(5));
+    EXPECT_EQ(lines[1].back().mFact, BotCore::SligHears(5));
+}
+
 // A mine between the Slig and the lever: it would walk on to it on its way, so that mine goes first. One beyond the lever is no matter (General Dripik's gate behind a row of four)
 TEST(BotCoreGlukkon, TheMinesBeforeALeverAreClearedBeforeASligIsSentToIt)
 {

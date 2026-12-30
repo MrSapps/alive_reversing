@@ -6078,6 +6078,45 @@ private:
     BotCore::Who mWho;
 };
 
+// What a body does that he holds, and whether that may be the end of it: at any time (a chant that lets it go), or by what it does (a boss's film)
+class MayEndIt final : public FakeAction
+{
+public:
+    explicit MayEndIt(bool atAnyTime) : FakeAction("Do", BotCore::Facts{}, BotCore::Facts{BotCore::SwitchIs(5, 1)}, 3u), mAtAnyTime(atAnyTime) {}
+    BotCore::Who WhoDoes() const override { return BotCore::Who::Slig(9); }
+    bool EndsPossession() const override { return mAtAnyTime; }
+    bool MayBeItsEnd() const override { return true; }
+
+private:
+    bool mAtAnyTime;
+};
+
+// A boss dies of the film its lock shows: that is no failure once the switch of that lock is on. Before that it is one like any other (Phleg, under a drill on the way to the lock: the look
+// took it for a line that only had no way on, and the lever was pulled)
+TEST(BotCoreRunner, WhatMayBeTheEndOfTheBodyIsThatOnlyOnceItIsDone)
+{
+    for (const bool atAnyTime : {true, false})
+    {
+        const Bot::NavGraph map;
+        TablePort port;
+        BotCore::PossibleActions offers;
+        BotCore::Runner runner(port, offers, [atAnyTime](const BotCore::WorldView&, BotCore::PossibleActions& o) { o.Add<MayEndIt>(atAnyTime); });
+        bool asked = false;
+        port.mRespond = [&](const Bot::Ask& ask, Bot::Answer&) {
+            asked = true;
+            EXPECT_TRUE(ask.mEndsPossession);
+            EXPECT_EQ(static_cast<bool>(ask.mEndsOnlyOnce), !atAnyTime);
+        };
+        const BotCore::WorldView view(map);
+        runner.Begin(view, {BotCore::SwitchIs(5, 1)});
+        for (int i = 0; i < 4 && !asked; i++)
+        {
+            runner.Step(view);
+        }
+        EXPECT_TRUE(asked);
+    }
+}
+
 // A lever he can walk back from, and the look sees the end of him beyond it, always; inTheWait: in the pull's own last wait, before any way on is asked. second: another action
 // that is on offer beside the pull. What the runner said until he sets out for the lever to ask from there, and at the end "he goes" when he did
 // byAWell: the lever is on a floor of its own, a well leads there and another back

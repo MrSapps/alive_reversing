@@ -38,8 +38,9 @@ Lines OrderPull::AgainstTheKennel(const WorldView& view, const Kennel& kennel) c
         // (one that slept there is woken by them)
         hunter.mId != kennel.mId && hunter.mCell >= 0 && view.Glukkons().FloorOf(hunter.mCell) == view.Glukkons().FloorOf(kennel.mCell) ? line.push_back(GlukkonPilot::SayUntil(GlukkonWord::eKillEm, Dead(hunter.mId), kForTheFirst)) : void();
     }
-    line.push_back(Step::Until(SligHears(mSlig.mId))); // (its last shot is over)
-    return {line};
+    Line rests = line;
+    rests.push_back(Step::Until(SligHears(mSlig.mId))); // (its last shot is over)
+    return {line, rests}; // (at once first: what the pull has set going comes down on the Glukkon where it stands, a drill in Phleg's office)
 }
 
 Lines OrderPull::InputToPerform(const WorldView& view) const

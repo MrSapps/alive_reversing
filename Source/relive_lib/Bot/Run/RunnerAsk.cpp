@@ -25,6 +25,15 @@ static void SetDrivenBody(Bot::Ask& ask, const WorldView& view, const Action& ac
     }
 }
 
+// What may be the end of the body is that only by what it does: a boss dies of the film its lock shows, and under a drill on the way to that lock as at any other time (null: the line itself
+// is the end of the possession)
+static std::function<bool()> OnlyOnceItIsDone(const Action& action, const std::function<std::function<bool()>(const Fact&)>& live)
+{
+    const Facts does = action.EndsPossession() ? Facts() : action.ExpectedResult();
+    const auto turned = std::find_if(does.begin(), does.end(), [](const Fact& fact) { return KindOf(fact) == FactKind::eSwitch; });
+    return turned != does.end() ? live(*turned) : nullptr;
+}
+
 // What the ask keeps true in every turn of a try: the action's own, and (not for the next ask of a chain) what the next action of the plan needs
 void Runner::AddKeeps(Bot::Ask& ask, const WorldView& view, const Action& action, bool then)
 {
@@ -137,6 +146,7 @@ Bot::Ask Runner::MakeAsk(const WorldView& view, const Action& action, s32 stage,
         ask.mMaxTries = 2 * (ask.mStarts.mLast - ask.mStarts.mFirst + 1);
     }
     SetDrivenBody(ask, view, action);
+    ask.mEndsOnlyOnce = ask.mEndsPossession ? OnlyOnceItIsDone(action, [&](const Fact& fact) { return LiveOf(view, fact); }) : nullptr;
     ask.mGoNow = then || mCloseUp < 0; // (a closer look goes by its starts only)
     ask.mWatchMudokons = mMindsMudokons;
     ask.mMindsBitesOf = WhoseBitesHeMinds(action, view);
