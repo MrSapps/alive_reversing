@@ -22,6 +22,11 @@ struct SecurityOrbSaveState final : public SaveStateBase
 class SecurityOrb final : public BaseAliveGameObject
 {
 public:
+    // The id of the TLV it was made from (the bot asks by it whether the orb is still there)
+    const Guid& VTlvId() const override
+    {
+        return mTlvInfo;
+    }
     SecurityOrb(relive::Path_SecurityOrb* pTlv, const Guid& tlvId, ResourceManager& resMan, BaseMap& map);
     ~SecurityOrb();
 

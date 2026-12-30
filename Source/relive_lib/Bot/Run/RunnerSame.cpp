@@ -195,6 +195,10 @@ void Runner::TakeLearnedFrom(const Runner& from, bool sameWorld, bool sameFrame)
 {
     mTurnedAway = from.mTurnedAway;
     mMattersWhen = from.mMattersWhen;
+    if (from.StandsForAWhile())
+    {
+        mNearer = {from.mNearer.front()}; // (its goal is that cell: with no such place nothing leads there, and what he does on the way would have no way on)
+    }
     mGates = from.mGates;
     // (the cells the game said no from: a frame later he may do it from there. Not those of a stop, whose places were the other Runner's, nor guesses)
     std::copy_if(from.mBarred.begin(), from.mBarred.end(), std::back_inserter(mBarred), [sameFrame](const Bar& bar) { return sameFrame && !bar.mGuess && bar.mPlace.mKind != PlaceKind::eNearer; });

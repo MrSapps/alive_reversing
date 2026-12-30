@@ -45,6 +45,7 @@ public:
     ~Runner();
     // The goal, from now. `saves`: whether a Mudokon killed ends the plan (it is a failure whatever else happens)
     void Begin(const WorldView& view, const Facts& goal);
+    bool StandsForAWhile() const { return !mNearer.empty() && mGoal == Facts{In(Who::Abe(), {PlaceKind::eNearer, 0})}; }
     void GoAndStandIn(Cell cell); // the goal it has begun with is another: to stand there
     // The next goal of the same world goes on with what the last one learned: the nevers (each is over when its stopper has changed); who was turned away how often, in every world of the path
     void TakeLearnedFrom(const Runner& from, bool sameWorld = true, bool sameFrame = false);
@@ -286,8 +287,7 @@ private:
     std::string mWhyShort;
     std::string mFaultyAction; // the last action that failed by its own fault: the reason of a run that ends for want of another
     std::string mSkipped; // the last action that was done before its turn
-    s32 mReplans = 0;
-    std::vector<Near> mNearest; // of this step of the plan
+    s32 mReplans = 0; std::vector<Near> mNearest; // (the second: of this step of the plan)
     s32 mCloseUp = -1;          // which of them is looked at frame by frame (-1: none yet)
     s32 mStandsFor = 0; // frames he stands and nothing is asked: what was asked about ends by itself then
     Cell mAtCell = -1;

@@ -6831,6 +6831,29 @@ TEST(BotCoreRunner, AStopHeCanNotStayInOnHisFeetIsAskedAgainDucked)
     EXPECT_FALSE(Logged(port, "drops out")); // (the ducked ask that failed too leaves no trace: the stand's answer is the one dealt with)
 }
 
+// All he is to do is to stand in a cell, and what he does on the way there is for good: the look for a way on from it knows that cell, else it had nothing to ask (Bonewerkz, path 9: a
+// Glukkon died under a drill, four turns after the lever)
+TEST(BotCoreRunner, TheWayOnToWhereHeIsToStandIsKnownToTheLook)
+{
+    Bot::NavInput in;
+    in.mLines.push_back(Line(250, 110, 610, 110, 0));
+    Bot::NavGraph map;
+    map.Build(in);
+    for (const bool stands : {false, true})
+    {
+        LookingPort port(map);
+        const auto find = [](const BotCore::WorldView& view, BotCore::PossibleActions& o) { BotCore::Go::Find(view, o); };
+        BotCore::PossibleActions offers;
+        BotCore::Runner learned(port, offers, find);
+        const BotCore::Fact there = BotCore::In(BotCore::Who::Abe(), {BotCore::PlaceKind::eNearer, 0});
+        learned.Begin(*port.Look(), {there});
+        stands ? learned.GoAndStandIn(map.NodeAt(500, 110, false)) : void();
+        EXPECT_EQ(learned.StandsForAWhile(), stands);
+        BotCore::WayOn on(port, {{there, find}}, learned, {}, false, -1, 1);
+        EXPECT_EQ(on.Next(nullptr) != nullptr, stands);
+    }
+}
+
 // He only goes to stand in another cell, and a Paramite has him on the way at every start: no creature is walked off for that. What he came for is planned again from where he is
 TEST(BotCoreRunner, ToStandElsewhereNoCreatureIsMovedOutOfTheWay)
 {
