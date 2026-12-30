@@ -375,6 +375,33 @@ TEST(BotCoreGlukkon, ItCallsASligFromBeyondTheLever)
     }
 }
 
+// Of the two cells a lever is pulled from the first is one the Slig does not get to: it has it pull the lever from the other
+TEST(BotCoreGlukkon, ALeverIsWithinTheSligsReachWhenOneSideOfItIs)
+{
+    const InExoddus game;
+    NavInput in = OneFloor();
+    for (const s32 side : {1, 2})
+    {
+        in.mLines.push_back(Line(588, 200, 588, 260, side)); // (a wall between the lever and the cell on its left)
+    }
+    NavGraph map;
+    map.Build(in);
+    World world;
+    AddIt(world, 800, 260);
+    HeHoldsIt(world);
+    AddSlig(world, 5, 700, 260);
+    world.mEntities.push_back(Thing(EntityKind::eLever, 1, 565, 635, 260, 30));
+    const BotCore::WorldView view(world, AbeState(), map);
+    ASSERT_EQ(view.Levers().size(), 1u);
+    const std::vector<BotCore::Lever::Stand>& stands = view.Levers()[0].mStands;
+    ASSERT_EQ(stands.size(), 2u);
+    ASSERT_NE(view.Glukkons().FloorOf(stands[0].mCell), view.Glukkons().FloorOf(stands[1].mCell));
+    ASSERT_NE(view.Glukkons().FloorOf(stands[0].mCell), view.Glukkons().FloorOf(map.NodeAt(700, 260, false)));
+    BotCore::PossibleActions offers;
+    BotCore::OrderPull::Find(view, offers);
+    EXPECT_EQ(offers.All().size(), 1u);
+}
+
 // A floor with the lever on it below the end of another, where the Glukkon and the Slig are: it takes the Slig along over the end first (Bonewerkz' ender, path 9). The Slig is
 // on the lower floor for the pull, and the Glukkon too
 TEST(BotCoreGlukkon, ItTakesASligAlongOverTheEndToTheLeverBelow)

@@ -90,7 +90,9 @@ const Kennel* OrderPull::LetsLoose(const WorldView& view, const Lever& lever)
 // It gets to the lever on foot: told to come it walks, and goes over no gap but into it
 bool OrderPull::Reaches(const WorldView& view, const Sligger& slig, const Lever& lever)
 {
-    return Hears(slig) && !lever.mStands.empty() && view.Glukkons().FloorOf(CellOf(slig)) == view.Glukkons().FloorOf(lever.mStands[0].mCell);
+    // (it is pulled from either side, and the floor on one of them may be another one: Barracks' War Room, by the trap door)
+    const s32 its = view.Glukkons().FloorOf(CellOf(slig));
+    return Hears(slig) && std::any_of(lever.mStands.begin(), lever.mStands.end(), [&](const Lever::Stand& stand) { return view.Glukkons().FloorOf(stand.mCell) == its; });
 }
 
 void OrderPull::Find(const WorldView& view, PossibleActions& offers)
