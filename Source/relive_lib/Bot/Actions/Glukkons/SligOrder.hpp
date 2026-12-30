@@ -27,7 +27,8 @@ protected:
     static GlukkonWays::Way WayFrom(const WorldView& view, const Glukkon& glukkon, const Stand& stand, const std::vector<Cell>& to);
     static Fact IsOn(u32 slig, s32 floor) { return SligOnFloorOf(slig, floor - 1); } // (a floor goes by its first cell)
     static Cell CellOf(const Sligger& slig) { return slig.mCell >= 0 ? slig.mCell : slig.mFloorCell; }
-    static bool Hears(const Sligger& slig) { return slig.mAlive && slig.mAwake && !slig.mHeld && CellOf(slig) >= 0; }
+    // (one that is dead and is let out anew by its switch does when it has been called: Preconditions)
+    static bool Hears(const Sligger& slig) { return (slig.mAlive || (slig.mComesAgain && slig.mMadeBy != 0)) && slig.mAwake && !slig.mHeld && CellOf(slig) >= 0; }
     // The cells of its screen it speaks from to have a Slig come to x (its place now: from anywhere there)
     static std::vector<Cell> SpeaksFrom(const WorldView& view, s32 x, Cell slig);
     // Those it speaks from for the Slig to come up to x from that side and stop there

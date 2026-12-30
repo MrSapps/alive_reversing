@@ -593,6 +593,40 @@ TEST(BotCoreGlukkon, ItCallsTheSligOfItsSwitch)
     EXPECT_EQ(Keys(lines[0]), (std::vector<u32>{Btn::eSpeak7}));
 }
 
+// The one it has sent on to a mine lies there dead, and the game has turned the spawner's switch off: the next one can be called at once and sent on to the next mine, by one plan (General
+// Dripik's row of four). One that is not let out anew is gone for good
+TEST(BotCoreGlukkon, ASligLetOutAnewIsCalledAgainWhileTheLastOneLiesThere)
+{
+    const InExoddus game;
+    for (const bool another : {true, false})
+    {
+        World world;
+        NavGraph map;
+        map.Build(WithAMine(world, 2000));
+        AddIt(world, 600, 260);
+        HeHoldsIt(world);
+        world.mGlukkons[0].mHelp = 43;
+        Entity slig = Thing(EntityKind::eSlig, 5, 313, 337, 260, 43);
+        slig.mSpawner = another;
+        slig.mGone = true;
+        world.mEntities.push_back(slig);
+        const BotCore::WorldView view(world, AbeState(), map);
+        BotCore::PossibleActions calls;
+        BotCore::CallHelp::Find(view, calls);
+        ASSERT_EQ(calls.All().size(), another ? 1u : 0u);
+        BotCore::PossibleActions sends;
+        BotCore::SligOverMine::Find(view, sends);
+        ASSERT_EQ(sends.All().size(), another ? 1u : 0u);
+        if (another)
+        {
+            const BotCore::Fact lives{BotCore::Dead(5).mKey, 0};
+            EXPECT_FALSE(view.IsTrue(lives));
+            EXPECT_TRUE(Has(sends.All()[0]->Preconditions(), lives));
+            EXPECT_TRUE(Has(calls.All()[0]->ExpectedResult(), lives));
+        }
+    }
+}
+
 TEST(BotCoreGlukkon, WhatTheGameSaysOfItAndOfTheSligThatHearsIt)
 {
     const InExoddus game;
