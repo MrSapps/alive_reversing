@@ -2683,6 +2683,41 @@ TEST_F(BotCoreWays, AStopBehindALedgeIsMadeHangingFromIt)
     EXPECT_TRUE(BotCore::Hang::PullUp(view, BotCore::Who::Slig(5)).empty());
 }
 
+// The ledge he would hang from lies in a shadow: he hangs a moment, until who looks there looks away, and pulls himself up to stand where nobody sees him (the War Room's tunnel). By each gait
+// he hangs another while. With no shadow there he stays hanging
+TEST_F(BotCoreWays, AtALedgeInAShadowHePullsHimselfUpAndStandsInIt)
+{
+    for (const bool shadow : {true, false})
+    {
+        NavInput in;
+        in.mLines.push_back(Line(250, 160, 400, 160, 0));
+        in.mLines.push_back(Line(476, 160, 610, 160, 0));
+        NavFeature ledge = Feature(FeatureKind::eEdge, 477, 160, 501, 184);
+        ledge.mDir = 1;
+        ledge.mA = 1;
+        in.mFeatures.push_back(ledge);
+        if (shadow)
+        {
+            in.mFeatures.push_back(Feature(FeatureKind::eInvisibleZone, 440, 80, 600, 161));
+        }
+        NavGraph map;
+        map.Build(in);
+        const auto jump = std::find_if(map.Edges().begin(), map.Edges().end(), [](const NavEdge& e) { return e.mKind == EdgeKind::eHop && !e.mLeft && e.mFeature >= 0; });
+        ASSERT_NE(jump, map.Edges().end());
+        BotCore::WorldView view(map);
+        view.SetTrue(BotCore::At(BotCore::Who::Abe(), jump->mFrom));
+        view.SetNearer({{jump->mTo}});
+        const BotCore::Lines lines = BotCore::Go(BotCore::Who::Abe(), {BotCore::PlaceKind::eNearer, 0}).InputToPerform(view);
+        ASSERT_GE(lines.size(), 2u);
+        EXPECT_EQ(lines[0].back().mHangs, !shadow);
+        if (shadow)
+        {
+            EXPECT_EQ(lines[0].back().mFact, BotCore::OnFloorOf(jump->mTo));
+            EXPECT_LT(lines[0][lines[0].size() - 3].mFrames, lines[1][lines[1].size() - 3].mFrames);
+        }
+    }
+}
+
 // He waits ducked where he could stand: what he does next begins by getting up. Under a low ceiling the crouch is not his choice, and nothing is pressed
 TEST(BotCoreLine, FromADuckHeGetsUpFirstButNotUnderALowCeiling)
 {
