@@ -30,6 +30,7 @@ public:
         Job mJob = Job::eBlast;
         AirTarget mTarget;
         Lever mLever;
+        bool mHimself = false; // (ePull) he has a way to it on foot too: dearer than that
         u32 mMachine = 0; // (eBlast) the brew machine he flies from beside it (0: he has a brew, and flies from where he is)
     };
     // flier: unused for a fart. gates: the switches that open the only way through the air
@@ -42,7 +43,7 @@ public:
     Facts Keeps(const WorldView&) const override { return IsFart() ? Facts() : Facts{FlyerWhole()}; }
     Lines InputToPerform(const WorldView& view) const override;
     std::string WhyNoLine(const WorldView& view) const override;
-    s32 Cost(const Bot::NavGraph&) const override { return 2 * kRoughCost; } // (dearer than what he does on his own feet)
+    s32 Cost(const Bot::NavGraph&) const override { return (mErrand.mHimself ? kTimesHisOwn : 1) * 2 * kRoughCost; } // (dearer than what he does on his own feet)
     std::string Text() const override;
     Tried WhatItTries() const override { return Tried::eCell; } // (from elsewhere the air may be open)
     bool IsAMatterOfWhen() const override { return true; }      // (a flying Slig goes its round, a Slig its beat)
@@ -51,6 +52,7 @@ public:
     static void Find(const WorldView& view, PossibleActions& offers);
 
 private:
+    static const s32 kTimesHisOwn = 4; // search: dearer than his own way to it
     static const s32 kOver = 22; // search: about the height over a floor at which a body hangs by what stands on it
     // A point about the thing, and the side it is faced from there (a grenade, a lever)
     struct Stand final

@@ -12,6 +12,7 @@
 #include "Bot/Planner/Order.hpp"
 #include "Bot/World/LeadsOn.hpp"
 #include "Bot/Run/Route.hpp"
+#include "Bot/World/RoundAbout.hpp"
 #include "Bot/Run/Rounds.hpp"
 #include "Bot/Run/Owner.hpp"
 #include "Bot/World/World.hpp"
@@ -8486,6 +8487,59 @@ TEST(BotCoreRoute, TheExitThatComesInWhereTheNextPathGoesOnIsTheOneToTake)
     EXPECT_FALSE(BotCore::LeadsOn::By(out, next, 6, 4));
     out.mB = 7;
     EXPECT_TRUE(BotCore::LeadsOn::By(out, next, 6, 4)) << "a door the map does not have: nothing says no";
+}
+
+// The way on in the next path is barred by a wall whose lever is on its other floor, where only the other door from here comes in: that door first, and the switch is what is wanted
+// there. Not when it is off already, nor when the lever can be got to from where he comes in anyway, nor when there is no way back from it (FeeCo Depot, path 9)
+TEST(BotCoreRoute, TheLeverBehindAnotherDoorIsPulledFirst)
+{
+    const auto door = [](s32 x, s32 floor, s32 id, s32 path, s32 other) {
+        Bot::NavFeature f = Feature(Bot::FeatureKind::eDoor, x - 12, floor - 40, x + 12, floor);
+        f.mA = id;
+        f.mB = other;
+        f.mCamera = 3;
+        f.mDestCamera = 3;
+        f.mDestPath = path;
+        return f;
+    };
+    Bot::NavInput in;
+    in.mPath = 2;
+    in.mLines.push_back(Line(250, 110, 610, 110, 0));
+    in.mFeatures = {door(300, 110, 1, 9, 1), door(500, 110, 2, 9, 2)};
+    Bot::NavGraph here;
+    here.Build(in);
+    const std::vector<s32> exits = BotCore::LeadsOn::ExitsTo(here, -1, 9);
+    ASSERT_EQ(exits.size(), 2u);
+    for (const bool back : {true, false})
+    {
+        Bot::NavInput there;
+        there.mPath = 9;
+        there.mLines.push_back(Line(250, 110, 610, 110, 0));
+        there.mLines.push_back(Line(250, 300, 610, 300, 0));
+        there.mFeatures = {door(300, 110, 1, 2, 1), door(300, 300, 2, back ? 2 : 7, 2), door(550, 110, 5, 4, 1)};
+        there.mFeatures.push_back(Feature(Bot::FeatureKind::eBarrier, 420, 60, 432, 110));
+        there.mFeatures.back().mSwitch = 50;
+        Bot::NavGraph next;
+        next.Build(there);
+        const s32 below = next.NodeAt(500, 300, false);
+        const s32 above = next.NodeAt(350, 110, false);
+        const auto on = [](s32) { return 1; };
+        const auto off = [](s32) { return 0; };
+        const BotCore::RoundAbout::Errand errand = BotCore::RoundAbout::Before(here, exits, next, -1, 4, {{below, 50}}, on);
+        EXPECT_EQ(errand.mExit, back ? exits[1] : -1);
+        EXPECT_EQ(errand.mSwitch, back ? 50 : 0);
+        EXPECT_EQ(errand.mValue, 0);
+        EXPECT_EQ(BotCore::RoundAbout::Before(here, exits, next, -1, 4, {{below, 50}}, off).mExit, -1);
+        EXPECT_EQ(BotCore::RoundAbout::Before(here, exits, next, -1, 4, {{below, 50}, {above, 50}}, on).mExit, -1);
+    }
+    BotCore::Route route;
+    route.Set({}, {"a/2", "a/9", "a/4"});
+    EXPECT_EQ(route.In("a", 2).mNextPath, 9);
+    ASSERT_TRUE(route.GoesRoundBy("a", 9, 2));
+    EXPECT_EQ(route.In("a", 2).mAfterPath, 2);
+    EXPECT_EQ(route.In("a", 9).mNextPath, 2);
+    EXPECT_EQ(route.In("a", 2).mAfterPath, 4);
+    EXPECT_EQ(route.In("a", 9).mNextPath, 4);
 }
 
 // A torch was left out: from the hall the way leads through the same door again, a few times at most, and then on
