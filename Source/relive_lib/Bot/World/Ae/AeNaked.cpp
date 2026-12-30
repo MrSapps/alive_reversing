@@ -32,14 +32,14 @@ bool AeSide::IsALocker(const World& world, std::size_t entity)
     return static_cast<const relive::Path_TLV*>(world.mTlvs[entity])->mTlvType == ReliveTypes::eSligGetPants;
 }
 
-// A locker is one TLV, and each naked Slig of the path may dress there: so many Sligs stand for it, with ids no other thing of its screen has
+// A locker is one TLV, and each naked Slig of the path may dress there: so many Sligs stand for it, with ids no other thing of its screen has. Once for a path: the world keeps its things
 void AeSide::AddThoseWhoMayDress(World& world)
 {
     const std::size_t things = world.mEntities.size();
     const auto naked = std::count_if(world.mEntities.begin(), world.mEntities.end(), [](const Entity& e) { return e.mKind == EntityKind::eNakedSlig; });
     for (std::size_t k = 0; k < things; k++)
     {
-        for (std::ptrdiff_t n = 1; IsALocker(world, k) && n < naked; n++)
+        while (IsALocker(world, k) && std::count(world.mTlvs.begin(), world.mTlvs.end(), world.mTlvs[k]) < naked)
         {
             Entity e = world.mEntities[k];
             std::for_each(world.mEntities.begin(), world.mEntities.end(), [&e](const Entity& other) { e.mId = other.mCamera == e.mCamera ? std::max(e.mId, other.mId + 1) : e.mId; });
