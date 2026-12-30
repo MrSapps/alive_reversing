@@ -121,7 +121,7 @@ void SetToWork::Find(const WorldView& view, PossibleActions& offers)
     for (const Works& works : view.AllWorks())
     {
         const Lever* own = nullptr;
-        const bool open = works.mAtOnce && works.mWheels.size() == works.mInputs.size() && !view.IsTrue(SwitchIs(works.mSwitch, 1));
+        const bool open = works.mAtOnce && !works.WantsACrew() && works.mWheels.size() == works.mInputs.size() && !view.IsTrue(SwitchIs(works.mSwitch, 1));
         const std::vector<Post> posts = open ? Crew::PostsOf(view, works, own) : std::vector<Post>();
         u32 after = 0;
         for (const Post& post : posts)

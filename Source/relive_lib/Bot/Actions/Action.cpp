@@ -58,6 +58,7 @@
 #include "Use/BeShrykull.hpp"
 #include "Mudokons/Bring.hpp"
 #include "Mudokons/Gather.hpp"
+#include "Mudokons/BringUp.hpp"
 #include "Mudokons/SetToWork.hpp"
 #include "Mudokons/Work.hpp"
 #include "Mudokons/Rescue.hpp"
@@ -210,6 +211,7 @@ void FindAll(const WorldView& view, PossibleActions& offers)
     RingBlast::Find(view, offers);
     Bring::Find(view, offers);
     Gather::Find(view, offers);
+    BringUp::Find(view, offers);
     Work::Find(view, offers);
     SetToWork::Find(view, offers);
     FindInExoddus(view, offers);

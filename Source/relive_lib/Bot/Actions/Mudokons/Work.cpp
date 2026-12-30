@@ -12,6 +12,7 @@ Facts Work::Preconditions() const
     for (const u32 mud : mCrew)
     {
         needs.push_back(Following(mud));
+        needs.insert(needs.end(), mScreen >= 0 ? 1 : 0, BidesOn(mud, mScreen));
     }
     return needs;
 }
@@ -129,7 +130,7 @@ Lines Work::InputToPerform(const WorldView& view) const
 
 std::string Work::Text() const
 {
-    return "Work the wheels of switch " + std::to_string(mWorks.mSwitch) + " with the Mudokons with #" + std::to_string(mCrew.front()) + ", his wheel#" + std::to_string(mOwn.mId);
+    return "Work the wheels of switch " + std::to_string(mWorks.mSwitch) + " with the Mudokons with #" + std::to_string(mCrew.front()) + " and #" + std::to_string(mCrew.back()) + ", his wheel#" + std::to_string(mOwn.mId);
 }
 
 void Work::Find(const WorldView& view, PossibleActions& offers)
@@ -144,14 +145,15 @@ void Work::Find(const WorldView& view, PossibleActions& offers)
             const Bot::NavFeature& way = map.Input().mFeatures[static_cast<std::size_t>(map.Exits()[i].mFeature)];
             exit = way.mKind == Bot::FeatureKind::eLevelLoader && way.mSwitch == works.mSwitch ? static_cast<s32>(i) : exit;
         }
-        for (const std::vector<u32>& crew : view.Crews())
+        s32 screen = -1;
+        for (const std::vector<u32>& crew : works.WantsACrew() ? view.CrewsFor(works, screen) : view.Crews())
         {
             for (const Lever& lever : view.Levers())
             {
                 const bool ofThese = std::find(works.mWheels.begin(), works.mWheels.end(), lever.mId) != works.mWheels.end();
                 if (ofThese && crew.size() + 1 >= works.mWheels.size() && works.mWheels.size() == works.mInputs.size() && !view.IsTrue(SwitchIs(works.mSwitch, 1)))
                 {
-                    offers.Add<Work>(works, crew, lever, exit);
+                    offers.Add<Work>(works, crew, lever, exit, screen);
                 }
             }
         }

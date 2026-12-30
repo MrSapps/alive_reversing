@@ -11,7 +11,8 @@ class Work final : public Action
 {
 public:
     // exit: the way out of the path that takes him by itself once the switch is set (a level loader), -1: none
-    Work(const Works& works, const std::vector<u32>& crew, const Lever& own, s32 exit) : mWorks(works), mCrew(crew), mOwn(own), mExit(exit) {}
+    // screen: where they have to be together (-1: called where they are)
+    Work(const Works& works, const std::vector<u32>& crew, const Lever& own, s32 exit, s32 screen = -1) : mWorks(works), mCrew(crew), mOwn(own), mExit(exit), mScreen(screen) {}
     Who WhoDoes() const override { return Who::Abe(); }
     Facts Preconditions() const override;
     Facts ExpectedResult() const override;
@@ -31,6 +32,7 @@ private:
     std::vector<u32> mCrew;
     Lever mOwn;
     s32 mExit;
+    s32 mScreen;
 };
 
 } // namespace BotCore

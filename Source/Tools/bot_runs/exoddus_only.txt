@@ -33,6 +33,8 @@ Bot/Actions/Mudokons/CallTo.hpp
 Bot/Actions/Mudokons/DropMud.cpp
 Bot/Actions/Mudokons/DropMud.hpp
 Bot/Actions/Mudokons/Gather.cpp
+Bot/Actions/Mudokons/BringUp.cpp
+Bot/Actions/Mudokons/BringUp.hpp
 Bot/Actions/Mudokons/Gather.hpp
 Bot/Actions/Mudokons/Heal.cpp
 Bot/Actions/Mudokons/Heal.hpp

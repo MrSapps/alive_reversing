@@ -24,6 +24,7 @@ public:
     {
         return {NobodyListens()};
     }
+    Facts Leaves(const WorldView& view) const override; // (who followed him has given up as well)
     Lines InputToPerform(const WorldView& view) const override;
     s32 Cost(const Bot::NavGraph&) const override;
     std::string Text() const override

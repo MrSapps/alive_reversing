@@ -10,18 +10,20 @@ namespace BotCore {
 class Gather final : public Action
 {
 public:
-    explicit Gather(const std::vector<u32>& crew) : mCrew(crew) {}
+    // screen: where each of them has to be by then, brought there from elsewhere (-1: they are all there)
+    explicit Gather(const std::vector<u32>& crew, s32 screen = -1) : mCrew(crew), mScreen(screen) {}
     Who WhoDoes() const override { return Who::Abe(); }
-    Facts Preconditions() const override { return {In(Who::Abe(), {PlaceKind::eHello, mCrew.front()})}; }
+    Facts Preconditions() const override;
     Facts ExpectedResult() const override;
     Lines InputToPerform(const WorldView& view) const override;
     s32 Cost(const Bot::NavGraph&) const override { return kRoughCost; }
     Tried WhatItTries() const override { return Tried::eCell; }
-    std::string Text() const override { return "Gather the " + std::to_string(mCrew.size()) + " Mudokons with #" + std::to_string(mCrew.front()); }
+    std::string Text() const override { return "Gather the " + std::to_string(mCrew.size()) + " Mudokons with #" + std::to_string(mCrew.front()) + (mScreen >= 0 ? " and #" + std::to_string(mCrew.back()) : ""); }
     static void Find(const WorldView& view, PossibleActions& offers); // each crew
 
 private:
     std::vector<u32> mCrew;
+    s32 mScreen;
 };
 
 } // namespace BotCore

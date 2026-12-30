@@ -93,6 +93,7 @@ void WorldView::NoteMudokon(const Bot::World& world, const Bot::NavGraph& map, c
     mud.mSetsOffRocks = mud.mRescueSwitch != 0 && std::any_of(world.mEntities.begin(), world.mEntities.end(), [&mud](const Bot::Entity& thing) { return thing.mKind == Bot::EntityKind::eDropper && thing.mSwitch == mud.mRescueSwitch; });
     mud.mTakesOrders = e.mMood == Bot::MudMood::eNormal;
     mud.mSick = e.mMood == Bot::MudMood::eSick;
+    mud.mUpset = e.mMood == Bot::MudMood::eAngry || e.mMood == Bot::MudMood::eSad;
     mud.mHomeScreen = map.CameraOf(e.CentreX(), e.mY2);
     mud.mWalksOn = e.mBlind;
     mud.mTurns = e.mLive ? e.mTurnsWheel : 0;

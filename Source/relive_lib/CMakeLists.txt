@@ -849,6 +849,7 @@ SET(relive_lib_src
     Bot/Actions/Sligs/Ambush.cpp
     Bot/Actions/Mudokons/Bring.cpp
     Bot/Actions/Mudokons/Gather.cpp
+    Bot/Actions/Mudokons/BringUp.cpp
     Bot/Actions/Mudokons/Work.cpp
     Bot/Planner/Crew.cpp
     Bot/Actions/Mudokons/SetToWork.cpp
@@ -922,6 +923,7 @@ SET(relive_lib_src
     Bot/World/WorldViewGlukkons.cpp
     Bot/World/WorldViewLifts.cpp
     Bot/World/WorldViewSingers.cpp
+    Bot/World/WorldViewCrews.cpp
     Bot/Run/OwnerParked.cpp
     Bot/World/WorldViewHunters.cpp
     Bot/Run/RunnerOnward.cpp
