@@ -131,6 +131,16 @@ bool Runner::IsForGood(const Action& action) const
     return TurnsASwitch(action) || TakesForGood(action);
 }
 
+// The lever of a trap door that shuts by itself: the way on that was seen through it is gone while he thinks about another
+bool Runner::OpensForAMoment(const Action& action, const WorldView& view)
+{
+    const Facts changes = action.ExpectedResult();
+    const std::vector<Bot::NavFeature>& features = view.Map().Input().mFeatures;
+    return std::any_of(features.begin(), features.end(), [&changes](const Bot::NavFeature& door) {
+        return door.mKind == Bot::FeatureKind::eTrapDoor && door.mB > 0 && door.mSwitch > 1 && std::any_of(changes.begin(), changes.end(), [&door](const Fact& change) { return change.mKey == SwitchIs(door.mSwitch, 1).mKey; });
+    });
+}
+
 // A body has no way on where he would take it, and holding it he throws nothing: what hunts and he can still throw at is dealt with before. Not only who ended it there: a
 // living Slog somewhere else holds a kennel back that it is to empty (Oddysee's Rupture Farms, path 8). An early never: over with each of them that is gone, and let go when
 // it leaves no plan. False: there is none, or it was let go once
@@ -232,6 +242,12 @@ bool Runner::GiveUpTheWishes(const Action& action, const WorldView& view, bool c
     view.SetDearEdges(DearEdges());
     mAsk.Log("[core] " + action.Text() + ": no way keeps what " + (calm ? "a Slig that does not know of him" : "the next action needs") + " : asked again without it (the plan makes it again after)");
     return true;
+}
+
+// A Slig noticed him in the first turn of every try, whenever he was to set out: it sees him where he stands, and no way of going keeps it from that
+bool Runner::SeenWhereHeStands(const Bot::Answer& answer)
+{
+    return !answer.mStops.empty() && std::all_of(answer.mStops.begin(), answer.mStops.end(), [](const Bot::Answer::Stop& stop) { return stop.mKind == Bot::StopKind::eKeepBroken && stop.mFrame <= 1; });
 }
 
 // Who ended him in the second of two actions is whom the first was to change: the first is of no use from here, else the plan is these two again, without end. What only

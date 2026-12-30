@@ -20,6 +20,7 @@ struct Mudokon final
     bool mSetsOffRocks = false; // its rescue sets that switch, and what falls on whoever is under it (FallingItem) falls from then on
     bool mTakesOrders = true; // its mood is one to answer and to follow in (not sad, angry, wired or sick)
     bool mSick = false;       // only a chant with the healing power makes it itself again (Heal)
+    bool mUpset = false; // angry or sad: sorry makes it itself again
     u32 mTurns = 0;           // the wheel it turns now (its id, 0: none)
     s32 mHomeScreen = -1;     // the screen the path's data has it on: who shares it is called together
     bool mWalksOn = false;    // it can not see: told to follow it walks towards him and on past him, until a word, a wall or a fall stops it
@@ -85,6 +86,8 @@ struct Works final
     std::vector<s32> mInputs; // all of them
     std::vector<u32> mHangs;  // what hangs on the one they set
     bool mAtOnce = false;     // one is on only while its wheel turns: they are not set one after the other
+    s32 mWithin = 0;          // the turns from the first to the last of them (0: as long as it takes): who is set to one alone has sat down again by then (Mudokon::TurningWheelHelloOrAllYaResponse)
+    bool WantsACrew() const { return mWithin > 0 && mWheels.size() > 2; }
 };
 struct Sligger final
 {
@@ -101,6 +104,7 @@ struct Sligger final
     u32 StopperKey() const; // what a never names it by: the number of its TLV's Guid (the Changed fact of what changes it)
     s32 mCamera = -1;                 // the screen it is on (NavGraph::CameraOf), from where it is seen now, else from its TLV's place (a Slig not made yet is not gone)
     s32 mMadeBy = 0;                  // the switch its spawner waits for: it is not there before (0: it is there, or that switch is on)
+    s32 mLetOutBy = 0;                // the switch that lets another out each time this one is dead: the game turns it off then (0: there is no other)
     std::vector<u32> mBehind;         // the other live Sligs on its screen that come after it in the game's object list: when it is gone, the first of them can be taken
 };
 // A creature that runs after him on its floor and can not be driven: a Scrab, a Slog

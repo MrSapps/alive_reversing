@@ -11,6 +11,9 @@ namespace BotCore {
 
 static const Bot::Gait kGaits[] = {Bot::Gait::eRun, Bot::Gait::eWalk, Bot::Gait::eSneak, Bot::Gait::eRoll};
 
+// A stop at a ledge in a shadow: who looks at the ledge as he comes looks away again, and then he is better off standing there than hanging in the light. How long he hangs, by the gaits
+static const s32 kHangs[] = {30, 60, 90, 120}; // search: turns
+
 static const std::size_t kCellsOfAGo = 4; // search: a place's first cells are tried; the next ones come in as these are barred
 
 // A Slig has a walk and a run: the first two of the gaits
@@ -210,6 +213,10 @@ Lines Go::InputToPerform(const WorldView& view) const
             if (!toLedge.empty() && !lines.back().empty() && lines.back().back().mKind == Step::Kind::eEdge)
             {
                 lines.back().back().mHangs = true;
+                if (view.Map().Nodes()[static_cast<std::size_t>(way.second)].mHiddenStill)
+                {
+                    lines.back().insert(lines.back().end(), {Step::Hold(0, kHangs[g]), Step::HoldUntil(Bot::Btn::eUp, ComesUpOn(way.second)), Step::Until(OnFloorOf(way.second))});
+                }
             }
         }
     }

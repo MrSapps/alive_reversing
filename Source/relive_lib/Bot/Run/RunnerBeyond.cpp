@@ -124,6 +124,26 @@ bool Runner::AWallIsOnBeforeIt(const Action& action, const WorldView& view)
     return !walls.empty() && IsAboutThoseAlone(action, view, walls);
 }
 
+// He was ended beyond a well of the way, and that well lets him out elsewhere once its switch is turned: its lever is one more thing that can be done about it (Barracks, General Dripik:
+// the first lever sends the well past the Slig at whose feet it lets him out)
+void Runner::NoteWellsThatCanLeadElsewhere(const Action& action, const WorldView& view)
+{
+    const std::vector<Cell> way = mHits.empty() ? std::vector<Cell>() : WayOf(action, view);
+    const std::vector<s32> edges = way.empty() ? std::vector<s32>() : view.WayEdges(way.front(), way.back());
+    const std::vector<Bot::NavEdge>& all = view.Map().Edges();
+    for (std::size_t i = 0; !edges.empty() && i < std::min(FarthestHit(view, way, mHits), edges.size()); i++)
+    {
+        const Bot::NavEdge& taken = all[static_cast<std::size_t>(edges[i])];
+        const bool elsewhere = taken.mWell >= 0 && std::any_of(all.begin(), all.end(), [&taken](const Bot::NavEdge& edge) { return edge.mWell == taken.mWell && edge.mTo != taken.mTo; });
+        Never::Stopper well = elsewhere ? Never::OfThing(view.Map().Input().mFeatures[static_cast<std::size_t>(taken.mWell)]) : Never::Stopper();
+        if (elsewhere && std::none_of(mStoppers.begin(), mStoppers.end(), [&well](const Never::Stopper& stopper) { return stopper.mTlv == well.mTlv; }))
+        {
+            well.mKey = KeyOf(well);
+            mStoppers.push_back(well);
+        }
+    }
+}
+
 // The never of it is about those things of the map and nothing else, when an action changes one of them (an early one: let go when it leaves no plan)
 bool Runner::IsAboutThoseAlone(const Action& action, const WorldView& view, const std::vector<s32>& things)
 {

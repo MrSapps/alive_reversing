@@ -109,6 +109,10 @@ enum class EntityKind : u8
     // AE's lock that wants to hear a Glukkon (GlukkonSwitch): "hey", and once it has asked back "do it", said in its box: it turns mSwitch the other way.
     // mInputs[0] and [1]: where a teleporter on the same switch puts who stands in it (0 and 0: there is none)
     eVoiceLock,
+    // AE's Slig without its trousers (CrawlingSlig). mLive: it is about, at mLiveX, mLiveY
+    eNakedSlig,
+    // What only such a one can press (CrawlingSligButton): it does mOp to mSwitch
+    eNakedButton,
 };
 
 const char* EntityKindName(EntityKind kind);
@@ -292,6 +296,7 @@ struct Entity final
     bool mAlerted = false;
     s32 mState = 0;
     // A Slog: it is after him (its brain chases him)
+    std::vector<std::array<s32, 2>> mRound = {}; // (AE's flying Slig) places all along the lines it patrols, by the game's own links between them: it comes by each of them again
     bool mAfterHim = false;
     // A Slog: it sleeps (its TLV's word until it is seen, then its own motion)
     bool mAsleep = false;
@@ -391,6 +396,7 @@ struct SligAt final
     // AE: it hears a Glukkon and waits for its next word; and what "do it" would have it do from where it stands: pull that lever (none in reach: an empty id),
     // or send the lift it stands on (Slig::Brain_4_ListeningToGlukkon)
     bool mAwaitsAWord = false;
+    bool mFiresOnAWord = false; // ...or it fires, as the last one told it, and hears none
     Guid mLeverOnDoIt;
     bool mSendsItsLift = false;
 };
@@ -991,8 +997,11 @@ struct World final
     std::vector<Entity> mEntities;
     // The TLV of each entity, for the reader of the game only
     std::vector<const void*> mTlvs;
-    // The path they are from
+    // The path they are from; the game may put the next one it loads where the last one was, so by its level and number too
     const void* mPath = nullptr;
+    s32 mLevelOfPath = -1;
+    s32 mNumberOfPath = -1;
+    bool IsOf(const void* path, s32 level, s32 number) const { return mPath == path && mLevelOfPath == level && mNumberOfPath == number; }
     s8 mSwitches[256] = {};
     s32 mRescued = 0;
     s32 mKilled = 0;

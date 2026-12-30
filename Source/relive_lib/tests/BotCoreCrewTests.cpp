@@ -130,6 +130,53 @@ TEST(BotCoreCrew, ACrewIsCalledTogether)
     EXPECT_EQ(line[5].mFact, BotCore::Following(6));
 }
 
+// Wheels that have to be set within a moment. As many Mudokons as they want are on one screen, wherever that is: they are called there and led to the wheels (Mines, path 1). With a
+// wheel more they are too few, and whoever else can be brought to the wheels' screen counts too (Barracks, path 13)
+TEST(BotCoreCrew, NobodyIsFetchedWhereOneScreenHasEnough)
+{
+    const SideOf game(GameType::eAe);
+    NavGraph map;
+    map.Build(TwoFloors());
+    for (const bool more : {false, true})
+    {
+        BotCore::WorldView view(map);
+        view.Add(Mud(5, map.NodeAt(300, 160, false), 1));
+        view.Add(Mud(6, map.NodeAt(325, 160, false), 1));
+        view.Add(Mud(7, map.NodeAt(300, 260, false), 2));
+        view.Add(Wheel(20, 40, map.NodeAt(500, 260, false)));
+        view.Add(Wheel(21, 41, map.NodeAt(550, 260, false)));
+        view.Add(Wheel(22, 42, map.NodeAt(600, 260, false)));
+        BotCore::Works works{43, {20, 21, 22}, {40, 41, 42}, {}, true};
+        works.mWithin = 60;
+        if (more)
+        {
+            view.Add(Wheel(23, 44, map.NodeAt(450, 260, false)));
+            works.mWheels.push_back(23);
+            works.mInputs.push_back(44);
+        }
+        view.Add(works);
+        view.Refresh();
+        EXPECT_EQ(view.WantsFromElsewhere(works), more);
+        BotCore::PossibleActions offers;
+        BotCore::Gather::Find(view, offers);
+        ASSERT_FALSE(offers.All().empty());
+        const BotCore::Facts called = offers.All()[0]->ExpectedResult();
+        EXPECT_EQ(std::find(called.begin(), called.end(), BotCore::Following(7)) != called.end(), more);
+        // (all of them sick: nobody is called, and the others are offered what is done with those that are healed first; Necrum, path 3)
+        BotCore::WorldView sick(map);
+        for (const u32 id : {5u, 6u, 7u})
+        {
+            BotCore::Mudokon mud = Mud(id, map.NodeAt(300, 160, false), 1);
+            mud.mTakesOrders = false;
+            sick.Add(mud);
+        }
+        sick.Add(Wheel(20, 40, map.NodeAt(500, 260, false)));
+        sick.Add(works);
+        sick.Refresh();
+        EXPECT_FALSE(sick.WantsFromElsewhere(works));
+    }
+}
+
 // Three wheels and a crew of two: each wheel may be his; the line waits below the drop until both are down, says "work" and holds up until the switch is set
 TEST(BotCoreCrew, TheWheelsAreWorkedWithHimAtOneOfThem)
 {

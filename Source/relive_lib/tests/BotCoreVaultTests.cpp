@@ -2,6 +2,7 @@
 #include "Bot/Actions/Action.hpp"
 #include "Bot/Actions/Use/PullLever.hpp"
 #include "Bot/Actions/Use/AllOn.hpp"
+#include "Bot/Actions/Use/KeepAway.hpp"
 #include "Bot/Actions/Use/Exit.hpp"
 #include "Bot/Actions/Use/Go.hpp"
 #include "Bot/Actions/Use/LeapOver.hpp"
@@ -129,6 +130,68 @@ TEST(BotCoreVault, ADoorOfTwoLocksWantsBothAndNoWheelsAreWorkedForIt)
     EXPECT_EQ(offers.All()[0]->Preconditions(), (BotCore::Facts{BotCore::SwitchIs(40, 1), BotCore::SwitchIs(41, 1)}));
     EXPECT_TRUE(Has(offers.All()[0]->ExpectedResult(), BotCore::SwitchIs(World::DoorSwitch(23), 1)));
     EXPECT_TRUE(Has(offers.All()[0]->ExpectedResult(), BotCore::Changed(BotCore::NumberOfGuid(door.mGuid))));
+}
+
+// The game loads the next level's path where the last one was: the same address, and all the things of the world are of the path that is gone (Necrum's path 3, come to from the Mudomo trial:
+// no way on, with the trial's Fleeches and lever in it)
+TEST(BotCoreVault, APathThatLiesWhereTheLastOneWasIsAnotherPath)
+{
+    const s32 here = 0;
+    World world;
+    EXPECT_FALSE(world.IsOf(&here, 13, 13));
+    world.mPath = &here;
+    world.mLevelOfPath = 13;
+    world.mNumberOfPath = 13;
+    EXPECT_TRUE(world.IsOf(&here, 13, 13));
+    EXPECT_FALSE(world.IsOf(&here, 2, 13));
+    EXPECT_FALSE(world.IsOf(&here, 13, 3));
+    EXPECT_FALSE(world.IsOf(&world, 13, 13));
+}
+
+// All a door waits for is done, it opens in a while and a Fleech is awake on his screen: up to the ledge, down and up again, as often as it takes, and to the door. Not with nobody about
+// (he waits before the door), nor once it is open
+TEST(BotCoreVault, UntilTheDoorOpensHeGoesToAndFroBetweenTheFloors)
+{
+    enum class Case : u8 { eHunted, eNobody, eOpen };
+    for (const Case now : {Case::eHunted, Case::eNobody, Case::eOpen})
+    {
+        NavInput in = OneFloor();
+        in.mLines.push_back(Line(250, 160, 400, 160, 0));
+        NavFeature door = Feature(FeatureKind::eDoor, 500, 236, 524, 260);
+        door.mDestLevel = 2;
+        door.mDestPath = 5;
+        door.mSwitch = 43;
+        NavFeature hoist = Feature(FeatureKind::eHoist, 376, 160, 400, 260);
+        hoist.mDir = 2;
+        in.mFeatures = {hoist, door};
+        NavGraph map;
+        map.Build(in);
+        ASSERT_EQ(map.Exits().size(), 1u);
+        BotCore::WorldView view(World(), HeStandsAt(387), map);
+        view.Add(BotCore::Works{43, {}, {40, 41}, {}, false});
+        BotCore::Hunter fleech;
+        fleech.mId = 1010;
+        fleech.mGuid = Guid::NewGuid();
+        fleech.mCell = map.NodeAt(300, 260, false);
+        fleech.mAsleep = now == Case::eNobody;
+        view.Add(fleech);
+        now == Case::eOpen ? view.SetTrue(BotCore::SwitchIs(43, 1)) : void();
+        view.Refresh();
+        BotCore::PossibleActions offers;
+        BotCore::KeepAway::Find(view, offers);
+        ASSERT_EQ(offers.All().size(), now == Case::eHunted ? 1u : 0u);
+        if (now == Case::eHunted)
+        {
+            const BotCore::Action& runs = *offers.All()[0];
+            EXPECT_EQ(runs.Preconditions(), (BotCore::Facts{BotCore::SwitchIs(40, 1), BotCore::SwitchIs(41, 1)}));
+            EXPECT_TRUE(Has(runs.ExpectedResult(), BotCore::SwitchIs(43, 1)));
+            EXPECT_TRUE(Has(runs.ExpectedResult(), BotCore::In(BotCore::Who::Abe(), {BotCore::PlaceKind::eExit, 0})));
+            const BotCore::Lines lines = runs.InputToPerform(view);
+            ASSERT_GT(lines.size(), 2u);
+            EXPECT_LT(lines.front().size(), lines.back().size()); // (the fewest times first)
+            EXPECT_EQ(lines.back().back().mFact, BotCore::SwitchIs(43, 1));
+        }
+    }
 }
 
 TEST(BotCoreVault, WheelsThatStopWhenLetGoAreNotTurnedOneAfterTheOther)

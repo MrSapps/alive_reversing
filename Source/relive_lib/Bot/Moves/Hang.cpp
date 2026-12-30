@@ -8,7 +8,8 @@ bool Hang::EndsOnALedge(const Bot::NavGraph& map, s32 edge)
 {
     const Bot::NavEdge& jump = map.Edges()[static_cast<std::size_t>(edge)];
     const bool jumps = jump.mKind == Bot::EdgeKind::eHop || jump.mKind == Bot::EdgeKind::eRunJump;
-    return jumps && jump.mFeature >= 0 && map.Input().mFeatures[static_cast<std::size_t>(jump.mFeature)].mKind == Bot::FeatureKind::eEdge;
+    const bool thrownThere = jump.mKind == Bot::EdgeKind::eWell && jump.mHung;
+    return thrownThere || (jumps && jump.mFeature >= 0 && map.Input().mFeatures[static_cast<std::size_t>(jump.mFeature)].mKind == Bot::FeatureKind::eEdge);
 }
 
 bool Hang::HasALedge(const Bot::NavGraph& map, Cell cell)
@@ -33,6 +34,10 @@ std::vector<Bot::LineStep> Hang::Steps(const Bot::NavEdge& edge, const LiveFact&
     {
         out.erase(out.begin());
         out[0].mPrim = Bot::Prim::RunJump(edge.mX, edge.mLeft);
+    }
+    if (edge.mKind == Bot::EdgeKind::eWell)
+    {
+        out = {Bot::LineStep::HoldUntil(Bot::Btn::eUp, live(InWell()), kUntilCap, FactText(InWell()))};
     }
     // (a jump may carry him right on to the far floor: there is nothing to hang for then)
     const std::function<bool()> hangs = live(HangsBy(edge.mTo));
@@ -82,7 +87,7 @@ std::vector<s32> Hang::WayTo(const WorldView& view, Cell from, Cell to, bool byR
     for (std::size_t i = 0; i < count; i++)
     {
         const Bot::NavEdge& edge = view.Map().Edges()[i];
-        if (edge.mTo != to || !EndsOnALedge(view.Map(), static_cast<s32>(i)))
+        if (edge.mTo != to || !EndsOnALedge(view.Map(), static_cast<s32>(i)) || view.GoesElsewhereNow(edge))
         {
             continue;
         }

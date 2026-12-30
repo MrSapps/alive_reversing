@@ -45,6 +45,7 @@ public:
     ~Runner();
     // The goal, from now. `saves`: whether a Mudokon killed ends the plan (it is a failure whatever else happens)
     void Begin(const WorldView& view, const Facts& goal);
+    bool StandsForAWhile() const { return !mNearer.empty() && mGoal == Facts{In(Who::Abe(), {PlaceKind::eNearer, 0})}; }
     void GoAndStandIn(Cell cell); // the goal it has begun with is another: to stand there
     // The next goal of the same world goes on with what the last one learned: the nevers (each is over when its stopper has changed); who was turned away how often, in every world of the path
     void TakeLearnedFrom(const Runner& from, bool sameWorld = true, bool sameFrame = false);
@@ -99,13 +100,13 @@ private:
     bool TheFirstWayLater(const Action& action, const WorldView& view, s32 from);
     std::vector<s32> DearEdges() const;
     static std::vector<Cell> WayOf(const Action& action, const WorldView& view);
+    static std::vector<Cell> WithTheFloorsBefore(const WorldView& view, const std::vector<Cell>& way, std::size_t hit, std::vector<Cell> cells);
     static std::size_t FarthestHit(const WorldView& view, const std::vector<Cell>& way, const std::vector<Bot::Answer::Stop>& hits);
     bool ComeNearer(const Action& action, const WorldView& view, const Bot::Answer& answer);
     bool NoStopIsOfUse(const Action& action, const std::vector<Cell>& way, std::size_t hit) const;
     bool StopOnTheWay(const Action& action, const WorldView& view, const Bot::Answer& answer);
     void NeedStop(const Action& action, const WorldView& view, const Bot::Answer& answer, const std::vector<Cell>& cells, const std::string& why);
-    bool DropStop(const Action& action, s32 stage);
-    static bool StopsAreOfThisCell(const Bot::Answer& answer, s32 upFirst = 0);
+    bool DropStop(const Action& action, s32 stage); static bool StopsAreOfThisCell(const Bot::Answer& answer, s32 upFirst = 0);
     void Replan(const WorldView& view); void NeverSleeps(const Never& never); void WakeNevers(std::vector<Never>& kept); bool FailedTheOtherWay(const Never& never, bool forGood) const;
     void Put(const WorldView& view, const Action& action);
     Bot::Ask MakeAsk(const WorldView& view, const Action& action, s32 stage, std::size_t variant, bool then);
@@ -127,7 +128,7 @@ private:
     std::function<std::shared_ptr<Bot::Ask>(const Bot::Answer*)> OnFromTheStop(const Action* wanted, s32 cellsLeft);
     void StopLedNowhere(const Action& stop, const WorldView& view, const Bot::Answer& then);
     std::shared_ptr<Bot::Ask> NextOfThePlan(const WorldView& view, const Action& action); std::function<std::shared_ptr<Bot::Ask>(const Bot::Answer*)> WhetherItHelps(const Action& action, const Action& next);
-    static bool TurnsASwitch(const Action& action); bool TakesForGood(const Action& action) const; bool IsForGood(const Action& action) const; void OnlyWhileHeld(std::vector<Wanted>& wanted) const;
+    static bool TurnsASwitch(const Action& action); bool TakesForGood(const Action& action) const; bool IsForGood(const Action& action) const; static bool OpensForAMoment(const Action& action, const WorldView& view); void OnlyWhileHeld(std::vector<Wanted>& wanted) const;
     static bool Leaves(const Action& action);
     void ChainFailed(const Bot::Answer& then, const WorldView& view, s32 start);
     void StrikeOutTheFirst(const Action& next, const Bot::Answer& then);
@@ -144,7 +145,7 @@ private:
     void GiveUpWidth(const Action& action, const WorldView& view, const Bot::Answer& answer);
     void NoLine(const Action& action, const WorldView& view);
     bool ThingsBarIt(const Action& action, const WorldView& view, const std::vector<s32>& things);
-    bool AWallIsOnBeforeIt(const Action& action, const WorldView& view);
+    bool AWallIsOnBeforeIt(const Action& action, const WorldView& view); void NoteWellsThatCanLeadElsewhere(const Action& action, const WorldView& view);
     bool IsAboutThoseAlone(const Action& action, const WorldView& view, const std::vector<s32>& things);
     bool RoundTheHuntersFloor(const Action& action, const WorldView& view, const Bot::Answer& answer);
     bool NoWayOnceHeLetsGo(const Action& action, const WorldView& view);
@@ -184,7 +185,7 @@ private:
     void LogKindTraces(const Bot::Answer& answer, bool firstIsShown);
     Facts KeepsOf(const WorldView& view, const Action& action) const;
     Facts WishesOf(const WorldView& view, const Action& action) const;
-    bool GiveUpTheWishes(const Action& action, const WorldView& view, bool calm);
+    bool GiveUpTheWishes(const Action& action, const WorldView& view, bool calm); bool GoesInACircle(); bool ComesInTime(const Action& action, const Action& next) const; static bool SeenWhereHeStands(const Bot::Answer& answer); // a keep was broken in the first turn of every try
     bool AnotherScaresTheDoves(const Action& action) const;
     void NoteApart(const Action& action, const Facts& wishes);
     bool NoTimeToWait() const; // every start of this width comes after what kills him where he stands
@@ -235,8 +236,7 @@ private:
     std::map<u32, s32> mTurnedAway; // a creature (Action::TurnsAway) -> how often it was fed or drawn off on this path
     PossibleActions::Gates mGates;
     std::set<std::size_t> mBadVariants; // the variants of this step of the plan that failed by themselves, whatever the start
-    bool mVaryingShown = false; // the facts that made a search give up are in the log once
-    bool mFault = false; // an action that can not work whatever the starts: the run stops with the sentence in mWhy
+    bool mVaryingShown = false; bool mFault = false; // (the facts that made a search give up are in the log once) // an action that can not work whatever the starts: the run stops with the sentence in mWhy
     std::set<std::string> mTracesShown; // the traces of this step of the plan that are in the log: of its first failed try, and of the first of each kind of stop
     s32 mStepTries = 0;   // the tries and the microseconds of asking this step of the plan has cost (the budget)
     u64 mStepFrames = 0; // the frames the game played for the tries of this step of the plan (the budget: never the clock)
@@ -287,12 +287,12 @@ private:
     std::string mWhyShort;
     std::string mFaultyAction; // the last action that failed by its own fault: the reason of a run that ends for want of another
     std::string mSkipped; // the last action that was done before its turn
-    s32 mReplans = 0;
-    std::vector<Near> mNearest; // of this step of the plan
+    s32 mReplans = 0, mPlansMade = 0, mFoundAtPlan = -1; std::vector<Near> mNearest; // (the second: of this step of the plan)
     s32 mCloseUp = -1;          // which of them is looked at frame by frame (-1: none yet)
     s32 mStandsFor = 0; // frames he stands and nothing is asked: what was asked about ends by itself then
     Cell mAtCell = -1;
     Fact mFirstWait; // of the line asked last: the first fact it waits for that did not hold then (key 0: none)
+    std::set<std::string> mMattersWhen; // what a Slig stopped at every start from where he stood: it is asked together with the way there from then on (ComesInTime)
     std::map<std::string, std::pair<Place, std::vector<Cell>>> mNoWayTo; std::multimap<std::string, Cell> mNoLine; // action text -> the cell he stood in when it had no line (the last), or where it began and ended to no use (each)
 };
 

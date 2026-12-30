@@ -233,6 +233,7 @@ void WorldView::NoteWorks(const Bot::World& world)
         if (logic.mKind == Bot::EntityKind::eSwitchLogic && !logic.mHoldOnly && inputs > 0)
         {
             works.mHangs = HangingOn(world, mMap, works.mSwitch);
+            works.mWithin = logic.mWithin;
             mWorks.push_back(works);
         }
     }
@@ -253,27 +254,6 @@ bool WorldView::NeedsEveryMudokon() const
 {
     const std::size_t left = static_cast<std::size_t>(std::count_if(mMuds.begin(), mMuds.end(), [](const Mudokon& mud) { return mud.mAlive && !mud.mRescuedNow; }));
     return left > 0 && std::any_of(mWorks.begin(), mWorks.end(), [&](const Works& works) { return works.mAtOnce && !IsTrue(SwitchIs(works.mSwitch, 1)) && works.mWheels.size() == left + 1; });
-}
-
-std::vector<std::vector<u32>> WorldView::Crews() const
-{
-    std::map<s32, std::vector<u32>> byScreen;
-    for (const Mudokon& mud : mMuds)
-    {
-        if (mud.mAlive && !mud.mRescuedNow && mud.mTakesOrders)
-        {
-            byScreen[mud.mHomeScreen].push_back(mud.mId);
-        }
-    }
-    std::vector<std::vector<u32>> crews;
-    for (const auto& [screen, crew] : byScreen)
-    {
-        if (crew.size() > 1 && crew.size() <= static_cast<std::size_t>(Bot::GameSide::Now().FollowAtOnce()))
-        {
-            crews.push_back(crew);
-        }
-    }
-    return crews;
 }
 
 } // namespace BotCore

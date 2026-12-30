@@ -193,6 +193,7 @@ struct Ask final
     // not a failure: in Oddysee a chant held 30 frames blows the Slig up, AliveLibAO/Slig.cpp:3380), and how its state is read (null: Abe's)
     Guid mDriven;
     bool mEndsPossession = false;
+    std::function<bool()> mEndsOnlyOnce; // (null: at any time; else what the line has to have done before that death is no failure)
     std::function<AbeState(BaseMap&)> mReadBody;
     // Facts that hold in every turn of the line and its tail (see Keep)
     std::vector<Keep> mKeeps;

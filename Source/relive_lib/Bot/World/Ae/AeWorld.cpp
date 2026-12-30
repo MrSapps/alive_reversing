@@ -30,6 +30,7 @@ static void ReadOneSlig(::Slig& game, SligAt& slig)
     slig.mZLooks = slig.mZShoot && game.LooksToZShoot();
     game.ZShootTiming(slig.mZShootDelay, slig.mZShots);
     slig.mAwaitsAWord = game.AwaitsAGlukkonsWord();
+    slig.mFiresOnAWord = game.FiresOnAGlukkonsWord();
     slig.mLeverOnDoIt = slig.mAwaitsAWord ? game.LeverOnDoIt() : Guid{};
     slig.mSendsItsLift = slig.mAwaitsAWord && game.SendsItsLiftOnDoIt();
 }
@@ -39,6 +40,8 @@ void AeSide::ReadTheSligs(Reading& reading)
 {
     World& world = reading.mWorld;
     world.mSligs.clear();
+    std::vector<Guid> cameFrom;
+    AddThoseWhoMayDress(world);
     for (s32 i = 0; i < gBaseAliveGameObjects->Size(); i++)
     {
         BaseAliveGameObject* pObj = gBaseAliveGameObjects->ItemAt(i);
@@ -59,11 +62,12 @@ void AeSide::ReadTheSligs(Reading& reading)
         {
             ReadOneSlig(static_cast<::Slig&>(*pObj), slig);
             world.mSligs.push_back(slig);
+            cameFrom.push_back(pObj->mBaseGameObjectTlvInfo);
         }
         for (std::size_t k = 0; k < world.mEntities.size(); k++)
         {
             Entity& e = world.mEntities[k];
-            if (e.mKind != EntityKind::eSlig || pObj->mBaseGameObjectTlvInfo != static_cast<const relive::Path_TLV*>(world.mTlvs[k])->mId)
+            if (e.mKind != EntityKind::eSlig || IsALocker(world, k) || pObj->mBaseGameObjectTlvInfo != static_cast<const relive::Path_TLV*>(world.mTlvs[k])->mId)
             {
                 continue;
             }
@@ -77,6 +81,7 @@ void AeSide::ReadTheSligs(Reading& reading)
             }
         }
     }
+    ReadWhoDressed(world, cameFrom);
 }
 
 // Where Abe is and what he has to throw. NOT DONE: the ring, the Shrykull, the healing chant and the Brew are read as none.

@@ -385,6 +385,37 @@ TEST(BotCoreErrands, ARunJumpsAfterARollWithNoStop)
     }
 }
 
+// The game made the jump from a stand right before a low ceiling, where he ducks by himself (the Mudomo trial, 2362 to the ledge at 2537): the map has no roll there. Who comes to it at a
+// run goes down into one, or he knocks his head on it; who begins there does as he did then, and so does anyone with nothing low before him
+TEST(BotCoreErrands, WhoComesRunningRollsUnderWhatIsOnTheRunUpOfAMeasuredJump)
+{
+    NavInput in;
+    in.mLines.push_back(Line(250, 160, 610, 160, 0));
+    for (const bool low : {true, false})
+    {
+        NavGraph map;
+        map.Build(in);
+        const BotCore::Cell first = map.NodeAt(275, 160, false);
+        const BotCore::Cell stands = first + 3;
+        std::vector<NavEdge> edges(2);
+        edges[0].mKind = EdgeKind::eWalk;
+        edges[0].mFrom = first;
+        edges[0].mTo = stands;
+        edges[1].mKind = EdgeKind::eRunJump;
+        edges[1].mFrom = stands;
+        edges[1].mTo = stands + 6;
+        edges[1].mX = map.Nodes()[static_cast<std::size_t>(stands + 3)].mX;
+        const_cast<std::vector<NavEdge>&>(map.Edges()) = edges; // (the test's own map: only the two)
+        const_cast<std::vector<NavNode>&>(map.Nodes())[static_cast<std::size_t>(stands + 1)].mLow = low;
+        for (const GameType type : {GameType::eAe, GameType::eAo})
+        {
+            const ErrandGame game(type);
+            EXPECT_EQ(BotCore::WayLine(map, {0, 1}, Gait::eRun).back().mRunUp, low && type == GameType::eAe ? stands : -1);
+            EXPECT_EQ(BotCore::WayLine(map, {1}, Gait::eRun).back().mRunUp, -1);
+        }
+    }
+}
+
 TEST(BotCoreErrands, AZoneIsSomethingToStepInto)
 {
     relive::Path_InvisibleSwitch zoneTlv;

@@ -7,7 +7,7 @@
 namespace BotCore {
 
 // Every cell of the screen a Slig is on that he can chant in: not on the beast; onHisFeet: nor where he can only lie
-static std::vector<Cell> CellsOfScreen(const Bot::NavGraph& map, s32 camera, bool onHisFeet = false)
+std::vector<Cell> CellsOfScreen(const Bot::NavGraph& map, s32 camera, bool onHisFeet)
 {
     std::vector<Cell> cells;
     for (std::size_t i = 0; i < map.Nodes().size(); i++)
@@ -271,7 +271,7 @@ std::vector<Cell> WorldView::CellsOfAll(Place place) const
             return step ? LeverStandCells(*step) : !lever ? std::vector<Cell>() : place.mKind == PlaceKind::eLeverStand ? LeverStandCells(*lever) : CellsBesideLever(mMap, *lever);
         }
         case PlaceKind::eSligScreen:
-            return mAir.ScreenOf(place.mId) >= 0 ? CellsOfScreen(mMap, mAir.ScreenOf(place.mId)) : sligOf(place.mId) && sligOf(place.mId)->mCamera >= 0 ? SligScreenCells(mMap, *sligOf(place.mId)) : mGlukkons.ScreenOf(place.mId) >= 0 ? CellsOfScreen(mMap, mGlukkons.ScreenOf(place.mId)) : CellOfThing(mHunters, place.mId) >= 0 ? WhereItIsTheNearest(place.mId, CellsOfScreen(mMap, ScreenOfCell(CellOfThing(mHunters, place.mId)), true)) : std::vector<Cell>();
+            return mAir.ScreenOf(place.mId) >= 0 ? CellsToTakeAFlier(place.mId) : mNaked.ScreenOf(place.mId) >= 0 ? CellsOfScreen(mMap, mNaked.ScreenOf(place.mId)) : sligOf(place.mId) && sligOf(place.mId)->mCamera >= 0 ? SligScreenCells(mMap, *sligOf(place.mId)) : mGlukkons.ScreenOf(place.mId) >= 0 ? CellsOfScreen(mMap, mGlukkons.ScreenOf(place.mId)) : CellOfThing(mHunters, place.mId) >= 0 ? WhereItIsTheNearest(place.mId, CellsOfScreen(mMap, ScreenOfCell(CellOfThing(mHunters, place.mId)), true)) : std::vector<Cell>();
         case PlaceKind::eShootFrom:
             return CellOfThing(mKennels, place.mId) >= 0 ? BeforeKennelCells(mMap, CellOfThing(mKennels, place.mId)) : ShootFromCells(mMap, sligOf(place.mId) ? sligOf(place.mId)->mFloorCell : CellOfThing(mHunters, place.mId));
         case PlaceKind::eGiver:

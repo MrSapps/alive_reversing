@@ -44,7 +44,7 @@ static bool Standing(const Bot::SligAt& slig)
 // The screen a Slig is on now; of one that is not made yet, the screen its data has it on
 static s32 ScreenOf(const Bot::NavGraph& map, const Bot::Entity& e, const Bot::SligAt* now)
 {
-    return now ? map.CameraOf(now->mX, now->mY) : (e.mKind == Bot::EntityKind::eFlier || e.mKind == Bot::EntityKind::eGlukkon) && e.mLive ? map.CameraOf(e.mLiveX, e.mLiveY) : map.CameraOf((e.mX1 + e.mX2) / 2, (e.mY1 + e.mY2) / 2);
+    return now ? map.CameraOf(now->mX, now->mY) : (e.mKind == Bot::EntityKind::eFlier || e.mKind == Bot::EntityKind::eGlukkon || e.mKind == Bot::EntityKind::eNakedSlig) && e.mLive ? map.CameraOf(e.mLiveX, e.mLiveY) : map.CameraOf((e.mX1 + e.mX2) / 2, (e.mY1 + e.mY2) / 2);
 }
 
 // In(Abe, the screen of a Slig, or of a beast he can take over) as it is this turn: he stands in a cell of the screen it is on now
@@ -59,7 +59,7 @@ bool WorldView::OnTheSligsScreen(const Bot::World& world, const Bot::AbeState& a
     }
     const Bot::NavNode& at = map.Nodes()[static_cast<std::size_t>(cell)];
     return !at.mRide && std::any_of(world.mEntities.begin(), world.mEntities.end(), [&](const Bot::Entity& e) {
-        const bool taken = e.mKind == Bot::EntityKind::eSlig || e.mKind == Bot::EntityKind::eFlier || e.mKind == Bot::EntityKind::eGlukkon || (world.mBeastsAreTaken && (e.mKind == Bot::EntityKind::eScrab || e.mKind == Bot::EntityKind::eParamite)); // (what a chant takes over)
+        const bool taken = e.mKind == Bot::EntityKind::eSlig || e.mKind == Bot::EntityKind::eFlier || e.mKind == Bot::EntityKind::eGlukkon || e.mKind == Bot::EntityKind::eNakedSlig || (world.mBeastsAreTaken && (e.mKind == Bot::EntityKind::eScrab || e.mKind == Bot::EntityKind::eParamite)); // (what a chant takes over)
         return taken && e.mId == place.mId && ScreenOf(map, e, SligNow(world, e.mId)) == map.CameraOf(at.mX, at.mY);
     });
 }
@@ -130,7 +130,7 @@ bool WorldView::LiveSlig(const Bot::World& world, const Bot::NavGraph& map, cons
         case FactKind::eDead:
             for (const Bot::Entity& e : world.mEntities)
             {
-                if (e.mId == IdOf(fact) && (e.mKind == Bot::EntityKind::eSlig || e.mKind == Bot::EntityKind::eSlog || e.mKind == Bot::EntityKind::eScrab || e.mKind == Bot::EntityKind::eParamite || e.mKind == Bot::EntityKind::eFleech || e.mKind == Bot::EntityKind::eFlier || e.mKind == Bot::EntityKind::eHoneySack || CanBeBlownUp(e)))
+                if (e.mId == IdOf(fact) && (e.mKind == Bot::EntityKind::eSlig || e.mKind == Bot::EntityKind::eSlog || e.mKind == Bot::EntityKind::eScrab || e.mKind == Bot::EntityKind::eParamite || e.mKind == Bot::EntityKind::eFleech || e.mKind == Bot::EntityKind::eFlier || e.mKind == Bot::EntityKind::eNakedSlig || e.mKind == Bot::EntityKind::eHoneySack || CanBeBlownUp(e)))
                 {
                     return (e.mKind == Bot::EntityKind::eSlig ? DeadForGood(e) : e.mGone) == (fact.mValue != 0);
                 }
@@ -190,13 +190,9 @@ void WorldView::NoteTakeOverOrder()
         if (pObj && pObj->Type() == ReliveTypes::eSlig && pObj->GetCanBePossessed() && pObj->mHealth > FP_FromInteger(0))
         {
             const Guid& tlv = pObj->VTlvId();
-            for (const Sligger& sl : mSligs)
-            {
-                if (sl.mGuid == tlv && sl.mAlive)
-                {
-                    order.push_back(sl.mId);
-                }
-            }
+            // (several may have come out of one locker: each object is another of them)
+            const auto its = std::find_if(mSligs.begin(), mSligs.end(), [&](const Sligger& sl) { return sl.mGuid == tlv && sl.mAlive && std::find(order.begin(), order.end(), sl.mId) == order.end(); });
+            its != mSligs.end() ? order.push_back(its->mId) : void();
         }
     }
     for (const Sligger& sl : mSligs)
@@ -243,6 +239,7 @@ void WorldView::NoteSligs(const Bot::World& world)
         slig.mFloorCell = now ? mMap.NodeAt(now->mX, now->mY, now->mHalf) : StartsOn(mMap, e);
         slig.mCamera = ScreenOf(mMap, e, now);
         slig.mMadeBy = !now && e.mSwitch > 1 && world.Switch(e.mSwitch) == 0 ? e.mSwitch : 0;
+        slig.mLetOutBy = e.mSpawner && e.mSwitch > 1 ? e.mSwitch : 0;
         mSligs.push_back(slig);
         Put(Dead(e.mId).mKey, DeadForGood(e) ? 1 : 0);
         Put(Holds(e.mId).mKey, now && now->mPossessed ? 1 : 0);

@@ -230,6 +230,21 @@ TEST(BotMap, TheMovesOfAnotherPathAreNotTaken)
     EXPECT_TRUE(moves.empty());
 }
 
+// The ender of a level is a level of its own, but its paths were measured with the level's: told by the number and by what lies in the path
+TEST(BotMap, APathIsKnownByWhatLiesInItNotByTheNameOfItsLevel)
+{
+    const GameType before = GetGameType();
+    SetGameType(GameType::eAe);
+    std::vector<MadeMove> level;
+    std::vector<MadeMove> ender;
+    EXPECT_EQ(MovesTable::Of("bonewerkz/14", "c65c200ffd4e125b", level), MovesTable::Found::eMeasured);
+    EXPECT_EQ(MovesTable::Of("bonewerkz_ender/14", "c65c200ffd4e125b", ender), MovesTable::Found::eMeasured);
+    EXPECT_FALSE(ender.empty());
+    EXPECT_EQ(ender.size(), level.size());
+    EXPECT_EQ(MovesTable::Of("bonewerkz_ender/14", "0", ender), MovesTable::Found::eNotMeasured);
+    SetGameType(before);
+}
+
 static NavInput AFloorOverAnother()
 {
     NavInput in;
@@ -407,6 +422,46 @@ TEST(BotMap, WhoWalksHopsOverTheGapThatWhoRunsJumps)
     const auto jumps = std::find_if(reckoned.Edges().begin(), reckoned.Edges().end(), [](const NavEdge& e) { return e.mKind == EdgeKind::eRunJump; });
     ASSERT_NE(jumps, reckoned.Edges().end());
     EXPECT_EQ(BotCore::Prices::Of(reckoned, *jumps, false), jumps->mCost);
+}
+
+// The game timed each from a stand. A hop that is a few turns quicker than the jump at a run is the quicker way for one who stands, and not for one who comes running: he has to stop first
+TEST(BotMap, OneWhoRunsPaysForTheStopBeforeAMeasuredHop)
+{
+    NavInput in = AFloorOverAnother();
+    in.mLines = {Line(250, 260, 400, 260, 0), Line(490, 260, 700, 260, 0)};
+    NavGraph plain;
+    plain.Build(in);
+    const auto x = [&plain](s32 at) { return plain.Nodes()[static_cast<std::size_t>(plain.NodeAt(at, 260, false))].mX; };
+    MadeMove hop;
+    hop.mX = x(390);
+    hop.mY = 260;
+    hop.mToX = x(500);
+    hop.mToY = 260;
+    hop.mTurns = 44;
+    MadeMove jump = hop;
+    jump.mKind = MadeMove::Kind::eRunJump;
+    jump.mX = x(315);
+    jump.mTakeOff = hop.mX;
+    in.mMeasured = true;
+    in.mMade = {hop};
+    NavGraph hops;
+    hops.Build(in);
+    const BotCore::WorldView byHop(hops);
+    const s32 from = hops.NodeAt(jump.mX, 260, false);
+    const s32 to = hops.NodeAt(hop.mToX, 260, false);
+    s32 turns = 0;
+    for (const s32 edge : byHop.WayEdges(from, to, true))
+    {
+        turns += hops.Edges()[static_cast<std::size_t>(edge)].mCost;
+    }
+    ASSERT_GT(turns, hop.mTurns);
+    jump.mTurns = turns + 2;
+    in.mMade = {hop, jump};
+    NavGraph map;
+    map.Build(in);
+    const std::vector<s32> way = BotCore::WorldView(map).WayEdges(map.NodeAt(jump.mX, 260, false), map.NodeAt(hop.mToX, 260, false), true);
+    ASSERT_FALSE(way.empty());
+    EXPECT_EQ(map.Edges()[static_cast<std::size_t>(way.back())].mKind, EdgeKind::eRunJump); // (from where he comes to at a run: the run-up may be shorter)
 }
 
 // A run-up of one cell carries him somewhere else than a full one: he may come running from farther off, so that is no way. One that ends where a full one does is

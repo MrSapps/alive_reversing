@@ -1432,6 +1432,37 @@ TEST(BotCoreWay, AWellThatThrowsHimToALedgesEdgeIsAHungWayByTheGamesRule)
     }
 }
 
+// The ledge a well throws him to is a stop to hang at (the War Room: the Slig there hears the well and looks at the ledge for ninety turns). Not while the well's switch sends him elsewhere
+TEST_F(BotCoreWays, HeHangsWhereAWellThrowsHimToALedge)
+{
+    for (const s32 on : {0, 1})
+    {
+        NavInput in = WithAWellThatThrowsToTheLedge(true);
+        for (NavFeature& f : in.mFeatures)
+        {
+            if (f.mKind == FeatureKind::eWellLocal)
+            {
+                f.mSwitch = 35;
+                f.mOnC = 562; // (on: along the lower floor)
+                f.mOnD = 256;
+            }
+        }
+        NavGraph map;
+        map.Build(in);
+        const auto thrown = std::find_if(map.Edges().begin(), map.Edges().end(), [](const NavEdge& e) { return e.mKind == EdgeKind::eWell && e.mHung; });
+        ASSERT_NE(thrown, map.Edges().end());
+        EXPECT_TRUE(BotCore::Hang::HasALedge(map, thrown->mTo));
+        BotCore::WorldView view(map);
+        view.SetTrue(BotCore::At(BotCore::Who::Abe(), map.NodeAt(425, 260, false)));
+        view.SetTrue(BotCore::SwitchIs(35, on));
+        const std::vector<s32> way = BotCore::Hang::WayTo(view, map.NodeAt(425, 260, false), thrown->mTo, false);
+        EXPECT_EQ(way.empty(), on == 1);
+        const std::vector<LineStep> steps = BotCore::Hang::Steps(*thrown, [](const BotCore::Fact&) { return []() { return false; }; });
+        ASSERT_EQ(steps.size(), 2u); // (into the well, and until his hands are on the ledge: up is let go of)
+        EXPECT_EQ(steps[1].mHold ? 1 : 0, 0);
+    }
+}
+
 // A well that shoots him up past the top of its screen: the game puts him low on the screen above only where the path has one (it changes the screen then,
 // and sets his height for it). With none he flies on as he is and comes down on the ledge under him; with one he comes down on the floor of the screen above
 TEST(BotCoreWay, AWellsThrowIsPutOnTheScreenAboveOnlyWhereThePathHasOne)
@@ -2650,6 +2681,41 @@ TEST_F(BotCoreWays, AStopBehindALedgeIsMadeHangingFromIt)
     ASSERT_EQ(up.size(), 2u);
     EXPECT_EQ(up[0].mBits, static_cast<u32>(Btn::eUp));
     EXPECT_TRUE(BotCore::Hang::PullUp(view, BotCore::Who::Slig(5)).empty());
+}
+
+// The ledge he would hang from lies in a shadow: he hangs a moment, until who looks there looks away, and pulls himself up to stand where nobody sees him (the War Room's tunnel). By each gait
+// he hangs another while. With no shadow there he stays hanging
+TEST_F(BotCoreWays, AtALedgeInAShadowHePullsHimselfUpAndStandsInIt)
+{
+    for (const bool shadow : {true, false})
+    {
+        NavInput in;
+        in.mLines.push_back(Line(250, 160, 400, 160, 0));
+        in.mLines.push_back(Line(476, 160, 610, 160, 0));
+        NavFeature ledge = Feature(FeatureKind::eEdge, 477, 160, 501, 184);
+        ledge.mDir = 1;
+        ledge.mA = 1;
+        in.mFeatures.push_back(ledge);
+        if (shadow)
+        {
+            in.mFeatures.push_back(Feature(FeatureKind::eInvisibleZone, 440, 80, 600, 161));
+        }
+        NavGraph map;
+        map.Build(in);
+        const auto jump = std::find_if(map.Edges().begin(), map.Edges().end(), [](const NavEdge& e) { return e.mKind == EdgeKind::eHop && !e.mLeft && e.mFeature >= 0; });
+        ASSERT_NE(jump, map.Edges().end());
+        BotCore::WorldView view(map);
+        view.SetTrue(BotCore::At(BotCore::Who::Abe(), jump->mFrom));
+        view.SetNearer({{jump->mTo}});
+        const BotCore::Lines lines = BotCore::Go(BotCore::Who::Abe(), {BotCore::PlaceKind::eNearer, 0}).InputToPerform(view);
+        ASSERT_GE(lines.size(), 2u);
+        EXPECT_EQ(lines[0].back().mHangs, !shadow);
+        if (shadow)
+        {
+            EXPECT_EQ(lines[0].back().mFact, BotCore::OnFloorOf(jump->mTo));
+            EXPECT_LT(lines[0][lines[0].size() - 3].mFrames, lines[1][lines[1].size() - 3].mFrames);
+        }
+    }
 }
 
 // He waits ducked where he could stand: what he does next begins by getting up. Under a low ceiling the crouch is not his choice, and nothing is pressed

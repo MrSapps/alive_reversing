@@ -226,7 +226,7 @@ bool Oracle::StopsFor(BaseMap& map, const AbeState& abe)
         const bool controlled = pDriven && sControlledCharacter == pDriven;
         mTry.mDrivenSeen = mTry.mDrivenSeen || (controlled && alive);
         mTry.mDrivenReleased = mTry.mDrivenReleased || (mTry.mDrivenSeen && !controlled && alive);
-        const StopKind driven = JudgeDriven(true, mTry.mDrivenSeen, mTry.mDrivenReleased, alive, mTry.mLine.mOver, mAsk.mEndsPossession);
+        const StopKind driven = JudgeDriven(true, mTry.mDrivenSeen, mTry.mDrivenReleased, alive, mTry.mLine.mOver, mAsk.mEndsPossession && (!mAsk.mEndsOnlyOnce || mAsk.mEndsOnlyOnce()));
         if (driven != StopKind::eNone)
         {
             EndTry(map, false, driven);

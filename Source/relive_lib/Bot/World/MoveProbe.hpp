@@ -98,6 +98,7 @@ private:
     Phase mPhase = Phase::eEmptyThePath;
     s32 mTurns = 0; // since the phase began
     s32 mStill = 0; // turns he has been at rest
+    bool mAgain = false; // this move was begun anew
     LinePlayer mPlayer;
     bool mLineOver = false;
     std::vector<s32> mNoPicture; // the path's cameras the data has no picture of

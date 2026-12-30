@@ -76,7 +76,15 @@ bool Runner::IsPastAWell(const WorldView& view) const
     return edge >= 0 && view.Map().Edges()[static_cast<std::size_t>(edge)].mWell >= 0;
 }
 
-// Beyond such an edge every way on is the end of him: another way there comes first, without that edge, then every other action that is of use. With nothing else left it is played all the
+// One that slept as the line began ended him: his steps woke it
+static bool WokeOne(const WorldView& view, const Bot::Answer& then)
+{
+    return std::any_of(view.Hunters().begin(), view.Hunters().end(), [&then](const Hunter& hunter) {
+        return hunter.mAsleep && std::any_of(then.mStops.begin(), then.mStops.end(), [&hunter](const Bot::Answer::Stop& stop) { return stop.mByTlv == hunter.mGuid; });
+    });
+}
+
+// Beyond such an edge every way on is the end of him: softer steps where somebody woke, then another way there comes first, without that edge, then every other action that is of use. With nothing else left it is played all the
 // same (BeginStep): the look asks few starts, so it may be wrong
 bool Runner::GoesAnotherWayFirst(const Action& action, const Bot::Answer& then, const WorldView& view)
 {
@@ -89,6 +97,11 @@ bool Runner::GoesAnotherWayFirst(const Action& action, const Bot::Answer& then, 
     mLastResorts.insert({action.Text(), {mVariant, mStage, DearEdges()}}); // (the first of them stays)
     mLater = 0;
     mMoments = 0;
+    if (WokeOne(view, then) && NextVariant(mVariant + 1, mLines.Of(action, view).size()))
+    {
+        mAsk.Log("[core] after " + action.Text() + " one that slept until he came ends him: the next gait");
+        return true;
+    }
     // (the ways without it have been asked already where it is let go for this one: once round is enough)
     const bool wentRound = std::any_of(mDearEdges.begin(), mDearEdges.end(), [&](const DearEdge& dear) { return dear.mEdge == edge && std::find(dear.mGoneRound.begin(), dear.mGoneRound.end(), action.Text()) != dear.mGoneRound.end(); });
     if (!wentRound)

@@ -190,10 +190,29 @@ void Runner::NoteChangedOnce(const Never& never, const Never::Stopper& stopper)
     }
 }
 
+static const s32 kMaxReplans = 40; // search: replans from one spot that nothing was learned before, until eStuck
+static const s32 kMaxPlans = 200;  // search: and of all of them, whatever was learned
+
+// Another plan is to be made. When something was found not to do since the last it is another one: with many things to try there are many plans, and that is no circle
+bool Runner::GoesInACircle()
+{
+    const s32 found = mCount.mNevers + mCount.mNoLines + static_cast<s32>(mBarred.size());
+    mReplans += found > mFoundAtPlan ? 0 : 1;
+    mFoundAtPlan = found;
+    const bool circle = mReplans > kMaxReplans || ++mPlansMade > kMaxPlans;
+    mWhy = circle ? "replanned too often; the last plans: " + PlansText() : mWhy;
+    return circle;
+}
+
 // What the Runner before this one was told holds for the next goal too, in the same world
 void Runner::TakeLearnedFrom(const Runner& from, bool sameWorld, bool sameFrame)
 {
     mTurnedAway = from.mTurnedAway;
+    mMattersWhen = from.mMattersWhen;
+    if (from.StandsForAWhile())
+    {
+        mNearer = {from.mNearer.front()}; // (its goal is that cell: with no such place nothing leads there, and what he does on the way would have no way on)
+    }
     mGates = from.mGates;
     // (the cells the game said no from: a frame later he may do it from there. Not those of a stop, whose places were the other Runner's, nor guesses)
     std::copy_if(from.mBarred.begin(), from.mBarred.end(), std::back_inserter(mBarred), [sameFrame](const Bar& bar) { return sameFrame && !bar.mGuess && bar.mPlace.mKind != PlaceKind::eNearer; });

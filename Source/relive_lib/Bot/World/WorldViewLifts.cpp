@@ -268,6 +268,10 @@ bool WorldView::LiveOfHim(const Bot::World& world, const Bot::AbeState& abe, con
     {
         return fact.mValue == (world.mFlown.mLive ? Flies(world.mFlown.mFart ? kHisFart : world.mFlown.mId).mValue : 0);
     }
+    if (fact.mKey == Reached(0).mKey)
+    {
+        return !world.mFlown.mFart && world.mFlown.mId != 0 && fact.mValue == Reached(world.mFlown.mId).mValue;
+    }
     if (fact.mKey == FlyerWhole().mKey)
     {
         return world.mFlown.mHurt != (fact.mValue != 0);

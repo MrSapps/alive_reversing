@@ -8,6 +8,7 @@
 #include "WorldViewBeast.hpp"
 #include "AirThings.hpp"
 #include "WorldViewGlukkons.hpp"
+#include "WorldViewNaked.hpp"
 #include "../../data_conversion/guid.hpp"
 #include <algorithm>
 #include <map>
@@ -67,6 +68,7 @@ public:
     const AirThings& Air() const { return mAir; }
     AirThings& Air() { return mAir; } // (for the unit tests)
     const GlukkonsHere& Glukkons() const { return mGlukkons; }
+    const NakedHere& Naked() const { return mNaked; }
     GlukkonsHere& Glukkons() { return mGlukkons; } // (for the unit tests)
     bool WayWantsTheBeast(Cell from, const std::vector<Cell>& to) const; // the map has a way there that only lacks the beast to ride
     const Bot::NavGraph& Map() const { return mMap; }
@@ -76,6 +78,8 @@ public:
     const std::vector<Lever>& Steps() const { return mSteps; } // the plates and zones that are set by stepping on them (Lever::Kind::eStep)
     void AddStep(const Lever& step) { mSteps.push_back(step); } // (for the unit tests)
     const std::vector<Works>& AllWorks() const { return mWorks; }
+    bool WantsFromElsewhere(const Works& works) const; // wheels to be set within a moment, still to be set: on no screen are there as many as they want, but there are in all
+    std::vector<std::vector<u32>> CrewsFor(const Works& works, s32& screen) const; // for wheels that want one: whoever can be brought to their screen, too
     std::vector<std::vector<u32>> Crews() const; // the Mudokons that can be called together: those of one screen that take orders, two at least
     bool NeedsEveryMudokon() const; // some wheels want all that are left (WorldViewSingers.cpp)
     const std::vector<Sligger>& Sligs() const { return mSligs; }
@@ -209,22 +213,18 @@ public:
     void SetNearer(const std::vector<std::vector<Cell>>& cells) const;
     // Keys the build set twice with different values (empty when the WorldView is whole): the Runner is stuck with a FAULT on it
     const std::string& Conflict() const { return mConflict; }
-    const std::vector<u32>& CalmSligs() const
-    {
-        return mCalmSligs;
-    }
-    const std::vector<Place>& Places() const
-    {
-        return mPlaces;
-    }
+    const std::vector<u32>& CalmSligs() const { return mCalmSligs; }
+    const std::vector<Place>& Places() const { return mPlaces; }
 
 private:
     bool mHangs = false, mDucks = false;
     Beast mBeast;
     AirThings mAir;
     void NoteAir(const Bot::World& world, const Bot::AbeState& abe); // (Exoddus/WorldViewAir.cpp)
+    std::vector<Cell> CellsToTakeAFlier(u32 id) const;
     void NoteAirPlaces();
     GlukkonsHere mGlukkons;
+    NakedHere mNaked;
     std::vector<Cell> CellsOfAll(Place place) const;
     void NotePlaces();
     void Put(u32 key, s32 value);
@@ -232,6 +232,7 @@ private:
     void NoteHunters(const Bot::World& world); void NoteSleepers(const Bot::World& world);
     void NotePlates(const Bot::World& world);
     void NoteBeast(const Bot::World& world, const Bot::AbeState& abe);
+    void NoteNaked(const Bot::World& world, const Bot::NavGraph& map, const Bot::AbeState& abe);
     void NoteGlukkons(const Bot::World& world);
     void NoteTakeOverOrder();
     void NoteWhatIsGone(const Bot::World& world);

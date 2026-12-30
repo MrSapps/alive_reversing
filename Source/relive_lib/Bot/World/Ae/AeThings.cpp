@@ -138,6 +138,23 @@ bool AeSide::ThingOf(const relive::Path_TLV& tlv, Entity& thing) const
             thing.mSwitch = thing.mSpawner ? static_cast<s32>(flier.mSpawnerSwitchId) : 0;
             return true;
         }
+        case ReliveTypes::eCrawlingSlig:
+            thing.mKind = EntityKind::eNakedSlig;
+            thing.mHalf = static_cast<const relive::Path_CrawlingSlig&>(tlv).mScale == relive::reliveScale::eHalf;
+            return true;
+        case ReliveTypes::eSligGetPants:
+            thing.mKind = EntityKind::eSlig;
+            thing.mHalf = static_cast<const relive::Path_Slig&>(tlv).mScale == relive::reliveScale::eHalf;
+            return true;
+        case ReliveTypes::eCrawlingSligButton:
+        {
+            const auto& button = static_cast<const relive::Path_CrawlingSligButton&>(tlv);
+            thing.mKind = EntityKind::eNakedButton;
+            thing.mHalf = button.mScale == relive::reliveScale::eHalf;
+            thing.mSwitch = static_cast<s32>(button.mSwitchId);
+            thing.mOp = OpOf(button.mAction);
+            return true;
+        }
         default:
             return OfTheGlukkons(tlv, thing);
     }

@@ -41,6 +41,17 @@ bool Route::Again()
     return true;
 }
 
+bool Route::GoesRoundBy(const std::string& level, s32 path, s32 back)
+{
+    if (!mParts.empty() || mAt >= mWhole.size())
+    {
+        return false;
+    }
+    mWhole.insert(mWhole.begin() + static_cast<std::ptrdiff_t>(mAt) + 1, {level + "/" + std::to_string(path), level + "/" + std::to_string(back)});
+    mAgain.clear(); // (by the places of the route)
+    return true;
+}
+
 Route::Stop Route::In(const std::string& level, s32 path)
 {
     const std::string here = level + "/" + std::to_string(path);

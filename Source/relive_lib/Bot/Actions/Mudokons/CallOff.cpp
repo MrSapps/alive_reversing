@@ -6,6 +6,7 @@ namespace BotCore {
 Facts CallOff::Preconditions() const
 {
     Facts needs = {In(Who::Abe(), {PlaceKind::eBeyond, mNumber}), StandsOn(mMud, mDrop.mFrom), mHello ? NobodyListens() : Following(mMud)};
+    needs.insert(needs.end(), mHello ? 1 : 0, AtEase(mMud)); // (one that is sad or angry follows nobody)
     if (mLedTo >= 0)
     {
         needs.push_back(BidesOn(mMud, mLedTo));

@@ -73,6 +73,7 @@ enum class His : u8
     eNoBees, // no swarm of bees is after him (any more)
     eKennelsSpent, // (of the path) every Slog kennel that is set going has let out all it has, and no Slog that is awake is about
     eFlies,      // what he flies takes a key: his fart, or a flying Slig he has taken over (whose: the value, Flies)
+    eReached,    // his chant has reached a flying Slig: it is being taken over, or is his (whose: the value, Reached)
     eFlyerWhole, // nothing has hit what he flies
     eRunAt, // somebody runs at him on his floor (WhoComes): from which side and how near is the value
 };
@@ -207,6 +208,7 @@ inline Fact Unseen() { return OfHim(His::eUnseen); }
 inline Fact HasBrew(bool yes = true) { return OfHim(His::eBrew, yes); }
 inline Fact Heals(bool yes = true) { return OfHim(His::eHeals, yes); }
 inline Fact Flies(u32 flierId) { return {OfHim(His::eFlies).mKey, static_cast<s32>(flierId) + 1}; } // he flies that flying Slig (kHisFart: his fart)
+inline Fact Reached(u32 flierId) { return {OfHim(His::eReached).mKey, static_cast<s32>(flierId) + 1}; } // (the chant key let go of only when it is his is one that begins its end: Brain_12_Possessed)
 static const u32 kHisFart = 0; // packing: no flying Slig of a path has that id
 inline Fact FliesNothing() { return OfHim(His::eFlies, false); } // it has blown up, or he has not begun
 inline Fact FlyerWhole() { return OfHim(His::eFlyerWhole); } // what he flies has not been shot, bombed or fried
@@ -249,6 +251,7 @@ Fact StandsBy(u32 mudId, u32 portalId);  // the Mudokon stands at the portal's c
 // The same of a Slig that hears a Glukkon: a Mudokon's fact with the other body's bit (Live in WorldViewGlukkons.cpp)
 inline Fact OfTheSlig(const Fact& mudokons) { return {mudokons.mKey ^ At(Who::Slig(0), 0).mKey ^ At(Who::Abe(), 0).mKey, mudokons.mValue}; }
 inline Fact SligHears(u32 sligId) { return OfTheSlig(WaitsForAWord(sligId)); } // it listens to the Glukkon he holds and waits for its next word
+inline Fact FiresAtTheLast(u32 sligId) { return {SligHears(sligId).mKey, 2}; } // it fires, as the Glukkon told it, and of what the kennels let out no more than one is left on its floor
 inline Fact SligComesBy(u32 sligId, u32 leverId) { return OfTheSlig(ComesBy(sligId, leverId)); } // so it does, and "do it" would have it pull that lever
 inline Fact SligOnItsLift(u32 sligId) { return OfTheSlig(RidesWith(sligId)); } // so it does, and "do it" would have it send the lift it stands on
 inline Fact ItIsThere(u32 glukkonId, bool yes = true) { return {Dead(glukkonId).mKey, yes ? 0 : 1}; } // a Glukkon is in, or its switch has called it and it comes

@@ -103,6 +103,7 @@ void Host::LeavePath(BaseMap& map)
         {
             Log("[core] a door of the hub still wants something of path " + std::to_string(mOwnerPath) + ": there again");
         }
+        mRoundAbout.Left(mOwnerPath);
         mWayBack.Clear();
         mMaps.OpenAgain(mOwnerLevel, mOwnerPath);
         mCellBefore = -1;
@@ -117,13 +118,17 @@ std::string Host::Report(const Owner& owner) const
 }
 
 // A path of the list begins: its owner, what is wanted there and what there is
-void Host::EnterPath(BaseMap& map, const WorldView& view, const Route::Stop& stop)
+void Host::EnterPath(BaseMap& map, const WorldView& view, const Route::Stop& onTheRoute)
 {
+    const std::string level = Bot::GameView::LevelName(mAbe->mLevel);
+    const Route::Stop stop = mRoundAbout.Begins(map, view.Map(), level, onTheRoute, mRoute, [this](const std::string& text) { Log(text); }) ? mRoute.In(level, mAbe->mPath) : onTheRoute;
     mPort = std::make_unique<GamePort>(*this, [this](const std::string& text) { Log(text); }, *mWorld, mTurn, map, view.Map());
     mOwner = std::make_unique<Owner>(*mPort);
     mOwnerLevel = mAbe->mLevel;
     mOwnerPath = mAbe->mPath;
-    std::vector<Order::Wish> wishes = mOrder.For(Bot::GameView::LevelName(mAbe->mLevel) + "/" + std::to_string(mAbe->mPath), Saves());
+    std::vector<Order::Wish> wishes = mOrder.For(level + "/" + std::to_string(mAbe->mPath), Saves());
+    const Order::Wish round = mRoundAbout.WantedIn(mAbe->mPath);
+    wishes.insert(wishes.end(), round.mText.empty() ? 0 : 1, round);
     // (the last path of the route: nothing comes after it, or what is named is nowhere any way out leads to)
     const bool last = stop.mNextLevel.empty() ? stop.mNextPath < 0 : Maps::LevelOfAWayOut(view.Map(), stop.mNextLevel) < 0;
     for (const Order::Wish& wish : mHubDoors.WantedHere(map, view, last ? Bot::GameSide::Now().SwitchOfTheEnd() : -1))
@@ -134,10 +139,10 @@ void Host::EnterPath(BaseMap& map, const WorldView& view, const Route::Stop& sto
     mOwner->SetOrder(wishes);
     mOwner->Owe(mWayBack.Begin(map, view, *mPort));
     mOwner->Enter(view, stop.mNextLevel.empty() ? -1 : Maps::LevelOfAWayOut(view.Map(), stop.mNextLevel), stop.mNextPath, Saves(), stop.mOnlyMud,
-                  [&](const std::vector<s32>& exits) { return LeadsOn::Sorted(map, view.Map(), exits, stop); });
+                  [&](const std::vector<s32>& exits) { return mRoundAbout.Exits(mAbe->mPath, LeadsOn::Sorted(map, view.Map(), exits, stop)); });
     mOwner->SetOnlyRiddenBeyond(LeadsOn::OnlyRiddenBeyond(map, view.Map(), LeadsOn::ExitsTo(view.Map(), stop.mNextLevel.empty() ? -1 : Maps::LevelOfAWayOut(view.Map(), stop.mNextLevel), stop.mNextPath), stop));
     // (two games that come in with the same world are one game from here on)
-    Log("[core] in " + Bot::GameView::LevelName(mAbe->mLevel) + " " + std::to_string(mAbe->mPath) + " | world " + std::to_string(StateHash::Compute(map, false).mTotalNoAnimOrder) + " | he is " + Bot::MoveName(mAbe->mMove) + (mAbe->mThrough == Bot::Through::eDoor ? " in a door" : "") + " | carries " + std::to_string(view.Carried()));
+    Log("[core] in " + level + " " + std::to_string(mAbe->mPath) + " | world " + std::to_string(StateHash::Compute(map, false).mTotalNoAnimOrder) + " | he is " + Bot::MoveName(mAbe->mMove) + (mAbe->mThrough == Bot::Through::eDoor ? " in a door" : "") + " | carries " + std::to_string(view.Carried()));
     for (const Bot::Entity& e : mWorld->mEntities)
     {
         Log("[core] thing " + std::string(Bot::EntityKindName(e.mKind)) + "#" + std::to_string(e.mId) + " at " + std::to_string(e.CentreX()) + "," + std::to_string(e.mY2) + (e.mSwitch > 1 ? " switch " + std::to_string(e.mSwitch) : ""));
@@ -207,10 +212,7 @@ bool Host::PlayPath(BaseMap& map)
 
 bool Host::OracleTrying() { return Trying(); }
 
-IBotDriver::State Host::GetState()
-{
-    return mState;
-}
+IBotDriver::State Host::GetState() { return mState; }
 
 std::string Host::Why()
 {

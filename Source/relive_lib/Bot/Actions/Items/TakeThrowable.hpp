@@ -23,6 +23,7 @@ public:
     static void Find(const WorldView& view, PossibleActions& offers);
 
 private:
+    Lines InTwoGoes(const WorldView& view) const;
     Giver mGiver;
 };
 

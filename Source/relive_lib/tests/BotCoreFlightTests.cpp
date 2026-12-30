@@ -1,3 +1,5 @@
+#include "../Bot/Run/WayOn.hpp"
+#include "../Bot/Actions/Use/NakedButton.hpp"
 #include "BotTestsShared.hpp"
 #include "Bot/World/AirWays.hpp"
 #include "Bot/Actions/Items/Drink.hpp"
@@ -368,6 +370,51 @@ TEST_F(BotCoreFlight, HeDrinksAtTheMachineAWayLeadsFrom)
     EXPECT_TRUE(Has(carried.All()[0]->Preconditions(), BotCore::In(BotCore::Who::Abe(), {BotCore::PlaceKind::eGiver, 1001})));
 }
 
+// Two Sligs without trousers and the button only such a one can press: the nearer one, once the orb of its screen is gone. No Slig in a cage of its own above
+TEST_F(BotCoreFlight, ANakedSligPressesItsButton)
+{
+    NavInput in = OneFloor();
+    NavGraph map;
+    map.Build(in);
+    World world;
+    world.mEntities = {MakeEntity(EntityKind::eNakedSlig, 2001, 300, 236, 324, 260), MakeEntity(EntityKind::eNakedSlig, 2002, 400, 236, 424, 260), MakeEntity(EntityKind::eNakedButton, 2003, 450, 236, 474, 260)};
+    std::for_each(world.mEntities.begin(), world.mEntities.end(), [](Entity& e) { e.mGuid = Guid::NewGuid(); });
+    world.mEntities[2].mSwitch = 30;
+    const BotCore::WorldView view(world, StandingAt(map, map.NodeAt(300, 260, false)), map);
+    EXPECT_TRUE(view.IsTrue(BotCore::In(BotCore::Who::Abe(), {BotCore::PlaceKind::eSligScreen, 2002})));
+    EXPECT_TRUE(view.Levers().empty()); // (it is none of his)
+    BotCore::PossibleActions offers;
+    BotCore::NakedButton::Find(view, offers);
+    ASSERT_EQ(TextsOf(offers), std::vector<std::string>{"Naked Slig#2002 presses button#2003"});
+    EXPECT_TRUE(Has(offers.All()[0]->ExpectedResult(), BotCore::SwitchIs(30, 1)));
+    EXPECT_EQ(offers.All()[0]->InputToPerform(view).size(), 1u);
+    world.mEntities[1].mGone = true;
+    world.mEntities[0].mY1 -= 150;
+    world.mEntities[0].mY2 -= 150;
+    BotCore::PossibleActions none;
+    BotCore::NakedButton::Find(BotCore::WorldView(world, StandingAt(map, map.NodeAt(300, 260, false)), map), none);
+    EXPECT_TRUE(TextsOf(none).empty());
+}
+
+// A flying Slig after him on his screen is with him as a Slog is: he can not wait where a line has brought him (FeeCo, path 7: below the trap door). On its round it is not
+TEST_F(BotCoreFlight, AFlyingSligAfterHimIsWithHim)
+{
+    NavGraph map;
+    map.Build(OneFloor());
+    World world;
+    Entity flier = MakeEntity(EntityKind::eFlier, 2001, 300, 170, 324, 190);
+    flier.mGuid = Guid::NewGuid();
+    flier.mLive = true;
+    flier.mLiveX = 312;
+    flier.mLiveY = 180;
+    for (const bool after : {false, true})
+    {
+        flier.mAfterHim = after;
+        world.mEntities = {flier};
+        EXPECT_EQ(BotCore::WayOn::AHunterIsWithHim(BotCore::WorldView(world, StandingAt(map, map.NodeAt(300, 260, false)), map)), after);
+    }
+}
+
 // A lever on a ledge with no way up to it, a flying Slig over the floor
 TEST_F(BotCoreFlight, AFlyingSligPullsTheLeverHeHasNoWayTo)
 {
@@ -397,7 +444,8 @@ TEST_F(BotCoreFlight, AFlyingSligPullsTheLeverHeHasNoWayTo)
     EXPECT_TRUE(Has(pull->Keeps(view), BotCore::FlyerWhole()));
     const BotCore::Lines lines = pull->InputToPerform(view);
     ASSERT_FALSE(lines.empty());
-    EXPECT_TRUE(lines[0].front().mFact == BotCore::Flies(2001));
+    EXPECT_TRUE(lines[0][0].mFact == BotCore::Reached(2001)); // (the chant ends there)
+    EXPECT_TRUE(lines[0][1].mFact == BotCore::Flies(2001));
     const auto byItsPilot = [](const BotCore::Step& step) { return step.mKind == BotCore::Step::Kind::eByItsPilot; };
     EXPECT_EQ(std::count_if(lines[0].begin(), lines[0].end(), byItsPilot), 3); // (there, round, the key)
     EXPECT_TRUE(lines[0].back().mFact == BotCore::FliesNothing());
@@ -412,6 +460,34 @@ TEST_F(BotCoreFlight, AFlyingSligPullsTheLeverHeHasNoWayTo)
     ASSERT_NE(called, nullptr);
     EXPECT_TRUE(Has(called->Preconditions(), BotCore::SwitchIs(31, 1)));
     EXPECT_FALSE(Has(called->ExpectedResult(), BotCore::Dead(2001)));
+}
+
+// It flies a round over two screens and is on the other one now: he waits for it where he is, on any screen it comes by again. Not where an orb would end his chant (the Barracks' path 1:
+// each time it was a screen higher he climbed up after it, among three Sligs)
+TEST_F(BotCoreFlight, AFlyingSligIsWaitedForOnAScreenOfItsRound)
+{
+    NavInput in = OneFloor();
+    in.mLines.push_back(Line(1274, 260, 1634, 260, kFloor));
+    NavGraph map;
+    map.Build(in);
+    Entity flier = MakeEntity(EntityKind::eFlier, 2001, 1300, 170, 1324, 190);
+    flier.mGuid = Guid::NewGuid();
+    flier.mLive = true;
+    flier.mLiveX = 1312;
+    flier.mLiveY = 180;
+    Entity orb = MakeEntity(EntityKind::eSecurityOrb, 8, 400, 180, 420, 200);
+    orb.mGuid = Guid::NewGuid();
+    orb.mCamera = 5;
+    ASSERT_NE(map.CameraOf(312, 180), map.CameraOf(1312, 180));
+    const auto isTakenFromHere = [&](const std::vector<Entity>& things) {
+        World world;
+        world.mEntities = things;
+        return BotCore::WorldView(world, StandingAt(map, map.NodeAt(300, 260, false)), map).IsTrue(BotCore::In(BotCore::Who::Abe(), {BotCore::PlaceKind::eSligScreen, 2001}));
+    };
+    EXPECT_FALSE(isTakenFromHere({flier}));
+    flier.mRound = {{1312, 180}, {800, 150}, {312, 180}};
+    EXPECT_TRUE(isTakenFromHere({flier}));
+    EXPECT_FALSE(isTakenFromHere({flier, orb}));
 }
 
 // An orb ends every chant on its screen, from whatever cell of it: a flying Slig over that screen is taken only once the orb is gone. An orb of another screen is nothing to it
@@ -462,6 +538,11 @@ TEST_F(BotCoreFlight, WhatHeFliesIsReadAndTheChantIsOverWithIt)
     EXPECT_TRUE(BotCore::WorldView::Live(world, abe, map, BotCore::ChantOver()));
     world.mFlown.mFart = false;
     world.mFlown.mId = 2001;
+    EXPECT_TRUE(BotCore::WorldView::Live(world, abe, map, BotCore::Reached(2001)));
+    world.mFlown.mLive = false; // (it is being taken over, and takes no key yet)
+    EXPECT_TRUE(BotCore::WorldView::Live(world, abe, map, BotCore::Reached(2001)));
+    EXPECT_FALSE(BotCore::WorldView::Live(world, abe, map, BotCore::Flies(2001)));
+    world.mFlown.mLive = true;
     EXPECT_TRUE(BotCore::WorldView::Live(world, abe, map, BotCore::Flies(2001)));
     EXPECT_FALSE(BotCore::WorldView::Live(world, abe, map, BotCore::Flies(BotCore::kHisFart)));
     EXPECT_TRUE(BotCore::WorldView::Live(world, abe, map, BotCore::FlyerWhole()));

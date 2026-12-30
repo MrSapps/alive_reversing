@@ -45,8 +45,8 @@ std::unique_ptr<WayOn> Runner::WayOnFromHere(bool playedOn, bool whenHunted)
     mPlaysAll = mPlaysAll || (playedOn && mChainAction);
     const Action* done = mChainAction ? mChainAction : mAt < mPlan.mSteps.size() ? mOffers.All()[static_cast<std::size_t>(mPlan.mSteps[mAt])].get() : nullptr;
     const std::string also = done ? done->DoesAlso() : std::string();
-    auto on = std::make_unique<WayOn>(mAsk, wanted, *this, also.empty() ? std::vector<std::string>{done ? done->Text() : InHand()} : std::vector<std::string>{done->Text(), also}, playedOn, over, !mGoesOnWithoutAStay ? WayOn::kLastLinkThatGoesOn : mChainAction ? 2 : 1);
-    on->SetKeen(mLandsRunning);
+    auto on = std::make_unique<WayOn>(mAsk, wanted, *this, also.empty() ? std::vector<std::string>{done ? done->Text() : InHand()} : std::vector<std::string>{done->Text(), also}, playedOn, over, mChainAction ? 2 : 1);
+    on->SetOnlyPastExits(!mGoesOnWithoutAStay), on->SetKeen(mLandsRunning);
     return on;
 }
 
@@ -91,7 +91,7 @@ std::shared_ptr<Bot::Ask> Runner::NextOfThePlan(const WorldView& view, const Act
         // (a switch is for good, and so is a body that letting go loses: any way on from it is the next link of the chain, asked before he sets out for it)
         then.mThenAtGoal = true;
         // (it is a matter of the moment: what was seen to pass is played to the end of it, two frames later it may not)
-        mPlaysAll = mMoments > 0 || mLandsRunning;
+        mPlaysAll = mMoments > 0 || mLandsRunning || OpensForAMoment(next, view);
         const bool stays = next.EndCell(there, 0) == end; // (where the line left him: the pull is played on with it, at the moment the way on was seen from)
         then.mPlayOn = mPlaysAll || stays;
         then.mMakeThen = WayOnFromTheEnd(true, mPlaysAll, stays);
@@ -130,7 +130,7 @@ void Runner::Put(const WorldView& view, const Action& action)
     const bool leaves = Leaves(action); // (what is wanted here ends with it)
     if (!ask.mThen && !mNoWayOnAsked && (forGood || (action.WhoDoes().mKind == Who::Kind::eAbe && !action.WaitsThere() && !leaves)))
     {
-        ask.mMakeThen = WayOnFromTheEnd(forGood || OneWayEdge(action, view) >= 0, false); // (beyond a drop he can not go back over he is for good as well)
+        ask.mMakeThen = WayOnFromTheEnd(forGood || OneWayEdge(action, view) >= 0, false, OneWayEdge(action, view) >= 0); // (beyond a drop he can not go back over he is for good as well: with somebody after him there the way on is played as it was seen)
     }
     if (mEndsBeforeTheWait)
     {
@@ -187,7 +187,7 @@ void Runner::WayOnFailed(const Bot::Answer& then, const WorldView& view, s32 sta
         return;
     }
     // (who ends him begins with him, whenever that is: another moment is the same. Not one on its own round: that has not begun with him)
-    const bool alike = !then.mStops.empty() && SameEnds(then.mStops, mWayOnEnds) && !ByOneOnItsOwnRound(view, then);
+    const bool alike = !then.mStops.empty() && SameEnds(then.mStops, mWayOnEnds) && !mWayOn->ByASlig() && !ByOneOnItsOwnRound(view, then);
     mWayOnEnds = then.mStops;
     if (const s32 next = harmed && !alike ? NextMoment(start) : 0)
     {
@@ -240,7 +240,7 @@ void Runner::ChainFailed(const Bot::Answer& then, const WorldView& view, s32 sta
 {
     if (mDoneFor)
     {
-        DoesNotHelp(*mOffers.All()[static_cast<std::size_t>(mPlan.mSteps[mAt])], then, view);
+        mLater = mMattersWhen.count(mDoneFor->Text()) != 0 ? NextMoment(start) : 0; mLater > 0 ? void() : DoesNotHelp(*mOffers.All()[static_cast<std::size_t>(mPlan.mSteps[mAt])], then, view);
         return;
     }
     if (mWayOn)

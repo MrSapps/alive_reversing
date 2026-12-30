@@ -120,6 +120,8 @@ struct FlyingSligSaveState final : public SaveStateBase
 class FlyingSlig final : public BaseAliveGameObject
 {
 public:
+    // The lines it flies along on its patrol: its own, then what is linked to it, each way as far as a bound for Sligs turns it round
+    std::vector<const PathLine*> PatrolLines();
     static constexpr AnimId sFlyingSligAnimIdTable[26] = {
         AnimId::FlyingSlig_Idle,
         AnimId::FlyingSlig_MoveHorizontal,

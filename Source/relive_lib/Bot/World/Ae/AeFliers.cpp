@@ -67,6 +67,22 @@ AirRoom AeSide::AirRoomOf(bool fart) const
     return fart ? AirRoom() : AirRoom{17, 20, 10};
 }
 
+static std::vector<std::array<s32, 2>> RoundOf(::FlyingSlig& slig)
+{
+    std::vector<std::array<s32, 2>> round;
+    for (const PathLine* pLine : slig.PatrolLines())
+    {
+        const s32 across = pLine->mRect.w - pLine->mRect.x;
+        const s32 down = pLine->mRect.h - pLine->mRect.y;
+        const s32 parts = std::max(std::abs(across), std::abs(down)) / NavGraph::GridStep(false) + 1; // (a cell apart: a screen it only cuts the corner of is of no use)
+        for (s32 i = 0; i <= parts; i++)
+        {
+            round.push_back({pLine->mRect.x + across * i / parts, pLine->mRect.y + down * i / parts});
+        }
+    }
+    return round;
+}
+
 void AeSide::ReadTheFliers(Reading& reading)
 {
     World& world = reading.mWorld;
@@ -95,6 +111,7 @@ void AeSide::ReadTheFliers(Reading& reading)
                 e.mLiveX = FP_GetExponent(pObj->mXPos);
                 e.mLiveY = FP_GetExponent(pObj->mYPos);
                 e.mAfterHim = Now().Hunts(*pObj);
+                e.mRound = RoundOf(static_cast<::FlyingSlig&>(*pObj));
             }
         }
         // (a spawner makes another as often as its switch comes on, and turns it off itself when the one it made is dead: FlyingSligSpawner::VUpdate)

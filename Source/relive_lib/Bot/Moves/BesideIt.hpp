@@ -15,13 +15,14 @@ class BesideIt final : public Bot::BodyStep
 {
 public:
     using Where = std::function<bool(s32& x, s32& y, bool& half)>;
-    BesideIt(const Bot::NavGraph& map, Where where) : mMap(map), mWhere(std::move(where)) {}
+    BesideIt(const Bot::NavGraph& map, Where where, Bot::Gait gait = Bot::Gait::eWalk) : mMap(map), mWhere(std::move(where)), mGait(gait) {}
     void Start(const Bot::AbeState& abe) override;
     Bot::PilotStatus Step(const Bot::AbeState& abe, u32& bits) override;
 
 private:
     const Bot::NavGraph& mMap;
     Where mWhere;
+    Bot::Gait mGait;
     Bot::Pilot mPilot;
     bool mGoes = false; // there is such a cell
     bool mTurns = false; // he is there

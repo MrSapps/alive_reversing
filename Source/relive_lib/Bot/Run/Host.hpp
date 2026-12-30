@@ -6,6 +6,7 @@
 #include "../World/Maps.hpp"
 #include "../Planner/Order.hpp"
 #include "HubDoors.hpp"
+#include "../World/RoundAbout.hpp"
 #include "Route.hpp"
 #include "WayBack.hpp"
 #include "Film.hpp"
@@ -97,6 +98,7 @@ private:
     Maps mMaps;
     Route mRoute;
     HubDoors mHubDoors;
+    RoundAbout mRoundAbout;
     std::unique_ptr<GamePort> mPort;
     std::unique_ptr<Owner> mOwner;
     std::unique_ptr<Bot::MoveProbe> mProbe;

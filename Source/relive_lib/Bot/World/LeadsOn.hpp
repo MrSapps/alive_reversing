@@ -31,10 +31,10 @@ public:
     static std::vector<s32> OnlyRiddenBeyond(BaseMap& map, const Bot::NavGraph& here, const std::vector<s32>& exits, const Route::Stop& stop);
     // These exits of the path he is in, those that lead on first, else in the order they were in
     static std::vector<s32> Sorted(BaseMap& map, const Bot::NavGraph& here, std::vector<s32> exits, const Route::Stop& stop);
-
-private:
     // Where he comes in by it (-1: not known)
     static s32 WhereHeComesIn(const Bot::NavFeature& out, const Bot::NavGraph& next);
+
+private:
     // The same for a way out that is walked through too: every cell of the screen it leads to (where on it the game puts him hangs on how he walks in)
     static std::vector<s32> WhereHeMayComeIn(const Bot::NavFeature& out, const Bot::NavGraph& next);
 };

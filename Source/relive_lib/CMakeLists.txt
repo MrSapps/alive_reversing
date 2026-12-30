@@ -788,6 +788,7 @@ SET(relive_lib_src
     Bot/World/Ae/AeBodies.cpp
     Bot/World/Ae/AeBrew.cpp
     Bot/World/Ae/AeFliers.cpp
+    Bot/World/Ae/AeNaked.cpp
     Bot/World/Ae/AeGlukkons.cpp
     Bot/World/Read/AbeAndHisPowers.cpp
     Bot/World/Read/AeCreaturesAndMachines.cpp
@@ -812,6 +813,7 @@ SET(relive_lib_src
     Bot/World/GameView.hpp
     Bot/Planner/Goap.hpp
     Bot/Planner/Goap.cpp
+    Bot/Planner/GoapPart.cpp
     Bot/World/Domain.hpp
     Bot/Planner/Profile.hpp
     Bot/Planner/Profile.cpp
@@ -849,6 +851,7 @@ SET(relive_lib_src
     Bot/Actions/Sligs/Ambush.cpp
     Bot/Actions/Mudokons/Bring.cpp
     Bot/Actions/Mudokons/Gather.cpp
+    Bot/Actions/Mudokons/BringUp.cpp
     Bot/Actions/Mudokons/Work.cpp
     Bot/Planner/Crew.cpp
     Bot/Actions/Mudokons/SetToWork.cpp
@@ -859,6 +862,7 @@ SET(relive_lib_src
     Bot/Actions/Use/StepOn.cpp
     Bot/Actions/Use/OverThePlate.cpp
     Bot/Actions/Use/AllOn.cpp
+    Bot/Actions/Use/KeepAway.cpp
     Bot/Actions/Use/Vanish.cpp
     Bot/Actions/Use/GoUnseen.cpp
     Bot/Actions/Use/RunOut.cpp
@@ -878,6 +882,7 @@ SET(relive_lib_src
     Bot/Actions/Glukkons/OrderFire.cpp
     Bot/Actions/Glukkons/CallHelp.cpp
     Bot/Actions/Glukkons/StepOnMine.cpp
+    Bot/Actions/Glukkons/SligOverMine.cpp
     Bot/Actions/Scrabs/HangAside.cpp
     Bot/Ask/BeastSurvey.cpp
     Bot/Ask/BeastLegs.cpp
@@ -889,9 +894,11 @@ SET(relive_lib_src
     Bot/Actions/Use/TeleportOn.cpp
     Bot/Ask/TrackSurvey.cpp
     Bot/World/WorldViewAir.cpp
+    Bot/World/WorldViewNaked.cpp
     Bot/World/AirWays.cpp
     Bot/World/AirMap.cpp
     Bot/Moves/FlyerPilot.cpp
+    Bot/Moves/NakedPilot.cpp
     Bot/Moves/GlukkonPilot.cpp
     Bot/Moves/GlukkonWords.cpp
     Bot/Actions/Items/Fly.cpp
@@ -922,6 +929,7 @@ SET(relive_lib_src
     Bot/World/WorldViewGlukkons.cpp
     Bot/World/WorldViewLifts.cpp
     Bot/World/WorldViewSingers.cpp
+    Bot/World/WorldViewCrews.cpp
     Bot/Run/OwnerParked.cpp
     Bot/World/WorldViewHunters.cpp
     Bot/Run/RunnerOnward.cpp
@@ -936,6 +944,7 @@ SET(relive_lib_src
     Bot/World/TalkFacts.cpp
     Bot/Run/Route.cpp
     Bot/World/LeadsOn.cpp
+    Bot/World/RoundAbout.cpp
     Bot/World/Maps.cpp
     Bot/Run/RunnerMoments.cpp
     Bot/Run/RunnerSame.cpp

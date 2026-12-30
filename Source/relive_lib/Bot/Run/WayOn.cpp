@@ -81,11 +81,12 @@ WayOn::WayOn(AskPort& port, const std::vector<Runner::Wanted>& wanted, const Run
 
 WayOn::~WayOn() = default;
 
-// A hunter is on his screen, awake (it may be after him in the next turn): a way on that is open now is shut a few turns later
+// A hunter is on his screen, awake (it may be after him in the next turn), or a flying Slig that is after him: a way on that is open now is shut a few turns later
 bool WayOn::AHunterIsWithHim(const WorldView& now)
 {
     const Cell here = now.CellOf(Who::Abe());
-    return here >= 0 && std::any_of(now.Hunters().begin(), now.Hunters().end(), [&](const Hunter& hunter) { return hunter.mCell >= 0 && !hunter.mAsleep && now.ScreenOfCell(hunter.mCell) == now.ScreenOfCell(here); });
+    const auto bombs = [&](const Flier& flier) { return flier.mAfterHim && flier.mCamera == now.ScreenOfCell(here); };
+    return here >= 0 && (std::any_of(now.Air().mFliers.begin(), now.Air().mFliers.end(), bombs) || std::any_of(now.Hunters().begin(), now.Hunters().end(), [&](const Hunter& hunter) { return hunter.mCell >= 0 && !hunter.mAsleep && now.ScreenOfCell(hunter.mCell) == now.ScreenOfCell(here); }));
 }
 
 bool WayOn::Begin(const WorldView& now)
@@ -160,6 +161,15 @@ bool WayOn::AnsweredAsItEndedThere(const WorldView& now)
     return there;
 }
 
+// Where the way on under way was to get him is a door or a well: one key more and he is gone, whatever comes to where he stands (Bonewerkz' last path: a drill comes down before the well)
+bool WayOn::GoesToAnExit() const
+{
+    const auto& all = mOffers.back()->All();
+    const auto last = std::find_if(all.begin(), all.end(), [this](const std::unique_ptr<Action>& offer) { return offer->Text() == mLast.mAction; });
+    Place place;
+    return last != all.end() && (*last)->Destination(place) && place.mKind == PlaceKind::eExit;
+}
+
 std::shared_ptr<Bot::Ask> WayOn::Next(const Bot::Answer* answer)
 {
     const std::unique_ptr<WorldView> now = mPort->Look();
@@ -179,13 +189,15 @@ std::shared_ptr<Bot::Ask> WayOn::Next(const Bot::Answer* answer)
     if (answer)
     {
         mPort->Answered(*answer);
-        if (answer->mVerdict == Bot::Verdict::eCantStay && mPort->Stays() && mLast.mAsk)
+        if (answer->mVerdict == Bot::Verdict::eCantStay && mLast.mAsk && ((mPort->Stays() && !mOnlyPastExits) || GoesToAnExit()))
         {
             mCantStay.push_back(mLast);
         }
         NoteWhoEndedHim(*answer);
         mLastEnd = std::max(mLastEnd, LastFrameOf(*answer));
-        mHarmed = mHarmed || std::any_of(answer->mStops.begin(), answer->mStops.end(), [](const Bot::Answer::Stop& stop) { return stop.Harms(); });
+        // (the body he holds is in danger there when it dies before a line of it has begun, under a drill. One that walks into its end says nothing against where it stood)
+        mHarmed = mHarmed || std::any_of(answer->mStops.begin(), answer->mStops.end(), [](const Bot::Answer::Stop& stop) { return stop.Harms() && (stop.mKind != Bot::StopKind::eDrivenDead || stop.mPrim < 0); });
+        mByASlig = mByASlig || std::any_of(answer->mStops.begin(), answer->mStops.end(), [](const Bot::Answer::Stop& stop) { return stop.Harms() && stop.mBy == ReliveTypes::eSlig; });
         mPort->Say("[core] looked from f=" + std::to_string(mPort->WorldOf()) + ": " + EndsText(*answer));
         mLooked += (mLooked.empty() ? "" : "; ") + mSaid + ": " + std::to_string(answer->mTried.size()) + " tried" + (answer->mStops.empty() ? "" : ", first stop " + std::string(ReliveTypeName(answer->mStops[0].mBy)));
     }
@@ -237,6 +249,7 @@ std::shared_ptr<Bot::Ask> WayOn::NextWithoutTheStay(const Bot::Answer* answer)
     ask->mPlayOn = mPlayedOn && !ask->mMayLeavePath;
     ask->mMakeThen = [this, action = stood.mAction](const Bot::Answer* beyond) {
         mBeyond = beyond ? std::move(mBeyond) : std::make_unique<WayOn>(mPort->Game(), mWanted, mLearned, std::vector<std::string>{action}, mPlayedOn, -1, mLink + 1);
+        mBeyond->SetOnlyPastExits(mOnlyPastExits);
         return mBeyond->Next(beyond);
     };
     mPort->Say("[core] he can not stay where " + stood.mAction + " ends: asked as far as that, and what comes after it from that moment");

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <optional>
 #include "Line.hpp"
 #include <memory>
 
@@ -41,7 +42,7 @@ public:
     // Not said when the fact is true by then
     static Step SayUnless(GlukkonWord word, const Fact& fact);
     // The same word over and over until the fact is true
-    static Step SayUntil(GlukkonWord word, const Fact& fact, s32 maxFrames);
+    static Step SayUntil(GlukkonWord word, const Fact& fact, s32 maxFrames, const std::optional<Fact>& needless = std::nullopt); // (needless: not while that is so. A word takes it ten turns, and it goes nowhere before it has said it)
     // A line of a Glukkon's as the Ask's steps: walks to a cell, jumps (Step::Kind::eRunJump: from that cell), drops (an edge of the map), words and waits.
     // Empty when it holds a step no Glukkon can do
     static std::vector<Bot::LineStep> Steps(const Line& line, const Bot::NavGraph& map, const LiveFact& live);

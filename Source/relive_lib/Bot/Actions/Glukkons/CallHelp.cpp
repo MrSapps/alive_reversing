@@ -4,7 +4,7 @@ namespace BotCore {
 
 Facts CallHelp::ExpectedResult() const
 {
-    Facts changes = {SwitchIs(mGlukkon.mHelp, 1), Changed(mSlig.StopperKey())};
+    Facts changes = {SwitchIs(mGlukkon.mHelp, 1), Changed(mSlig.StopperKey()), Fact{Dead(mSlig.mId).mKey, 0}}; // (the last one it let out may lie there yet)
     changes.insert(changes.end(), mGlukkon.mHelpFollows.begin(), mGlukkon.mHelpFollows.end());
     return changes;
 }
@@ -43,7 +43,7 @@ void CallHelp::Find(const WorldView& view, PossibleActions& offers)
         {
             const Fact out = SwitchIs(slig.mMadeBy, 1);
             const bool comes = slig.mMadeBy != 0 && (slig.mMadeBy == glukkon.mHelp || std::find(glukkon.mHelpFollows.begin(), glukkon.mHelpFollows.end(), out) != glukkon.mHelpFollows.end());
-            const GlukkonWays::Way way = comes && slig.mAlive && slig.mFloorCell >= 0 ? ways.To(ScreenOf(view, slig)) : GlukkonWays::Way();
+            const GlukkonWays::Way way = comes && (slig.mAlive || slig.mComesAgain) && slig.mFloorCell >= 0 ? ways.To(ScreenOf(view, slig)) : GlukkonWays::Way();
             if (way.mEnd >= 0)
             {
                 offers.Add<CallHelp>(glukkon, slig, way);

@@ -137,6 +137,7 @@ static void AsTheMapSays(const Bot::NavGraph& map, Line& line, const std::vector
         return;
     }
     line.push_back(Step::Edge(edges[i], gait == Bot::Gait::eRun && (edge.mKind == Bot::EdgeKind::ePortal || RunsOn(map, edges, i) || IntoWell::FromARun(map, edges, i)))), line.back().mLeft = i > 0 && map.Edges()[static_cast<std::size_t>(edges[i - 1])].mLeft; // (the way he comes to it)
+    line.back().mRunUp = gait == Bot::Gait::eRun && i > 0 && (IsNext(map, edges, i - 1, Bot::EdgeKind::eWalk, edge.mLeft) || (line.back().mLeft == edge.mLeft && RunsOn(map, edges, i - 1))) ? OutOfARoll::OnTheWayTo(map, edge) : -1;
 }
 
 // The edges of one floor in a row are ONE move by the gait, as far as the last of them; the edges of another kind are taken as the map says

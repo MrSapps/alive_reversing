@@ -98,9 +98,11 @@ void Fly::FindFor(const WorldView& view, const Flier& flier, PossibleActions& of
         {
             offer(OfALever(view, Job::eSay, lever));
         }
-        else if (lever.mKind == Lever::Kind::eLever && !set && !onFeet.ToAny(view.CellOf(Who::Abe()), stands)) // (one he has no way to himself)
+        else if (lever.mKind == Lever::Kind::eLever && !set)
         {
-            offer(OfALever(view, Job::ePull, lever));
+            Errand errand = OfALever(view, Job::ePull, lever);
+            errand.mHimself = onFeet.ToAny(view.CellOf(Who::Abe()), stands); // (Barracks, path 1: the lever is two screens up, past Sligs and a wall of current)
+            offer(errand);
         }
     }
 }

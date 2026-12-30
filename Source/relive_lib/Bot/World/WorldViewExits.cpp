@@ -183,30 +183,34 @@ static std::vector<std::vector<Cell>> StandsThatTurn(const WorldView& view, cons
 }
 
 // The things that bar the map's cheapest way from a cell to the nearest of others. A shut gate on it is no way where what opens it is the very place he goes to, or is
-// reached only through that gate: the cheapest way round the gates of its switch is looked at then, and that way's things are the ones (no way round: the first way's)
+// reached only through that gate: the cheapest way round the gates of its switch is looked at then, and that way's things are the ones (no way round: the first way's). So too a lift
+// that stands elsewhere, and who would bring it is beyond it (FeeCo Depot, path 3: the lever of the lift is up where it goes)
 std::vector<s32> WorldView::ThingsBefore(Cell from, const std::vector<Cell>& to, bool trapDoors) const
 {
     const std::vector<Bot::NavFeature>& features = mMap.Input().mFeatures;
     std::vector<s32> first;
     std::vector<s32> round;
+    std::vector<s32> lifts; // the same of lifts, by the stop
     const auto among = [](const std::vector<Cell>& cells) { return [&cells](s32 node) { return std::find(cells.begin(), cells.end(), node) != cells.end(); }; };
     const auto cost = [&, over = LineCost(false, true)](const Bot::NavEdge& edge) {
         const bool gate = edge.mFeature >= 0 && features[static_cast<std::size_t>(edge.mFeature)].mKind == Bot::FeatureKind::eBarrier;
-        return gate && std::count(round.begin(), round.end(), features[static_cast<std::size_t>(edge.mFeature)].mSwitch) != 0 ? -1 : over(edge);
+        const s32 lift = lifts.empty() || !LiftIsAway(edge) ? -1 : edge.mShaft >= 0 ? edge.mShaft : LiftStopOf(edge);
+        return lift >= 0 && std::count(lifts.begin(), lifts.end(), lift) != 0 ? -1 : gate && std::count(round.begin(), round.end(), features[static_cast<std::size_t>(edge.mFeature)].mSwitch) != 0 ? -1 : over(edge);
     };
     const auto noWay = [&](s32 thing) {
         const Bot::NavFeature& gate = features[static_cast<std::size_t>(thing)];
-        const std::vector<std::vector<Cell>> turn = gate.mKind == Bot::FeatureKind::eBarrier && gate.mSwitch > 1 ? StandsThatTurn(*this, gate) : std::vector<std::vector<Cell>>();
-        round.push_back(gate.mSwitch);
+        const bool lift = gate.mKind == Bot::FeatureKind::eLiftStop;
+        const std::vector<std::vector<Cell>> turn = lift || (gate.mKind == Bot::FeatureKind::eBarrier && gate.mSwitch > 1) ? StandsThatTurn(*this, gate) : std::vector<std::vector<Cell>>();
+        lift ? lifts.push_back(thing) : round.push_back(gate.mSwitch);
         const bool fromHere = std::any_of(turn.begin(), turn.end(), [&](const std::vector<Cell>& stands) {
             std::vector<s32> edges;
             s32 total = 0;
             return std::none_of(stands.begin(), stands.end(), among(to)) && FindWay(from, among(stands), cost, edges, total);
         });
-        round.pop_back();
-        return !turn.empty() && !fromHere;
+        lift ? lifts.pop_back() : round.pop_back();
+        return (lift || !turn.empty()) && !fromHere;
     };
-    for (std::size_t ways = 0; ways <= round.size(); ways++)
+    for (std::size_t ways = 0; ways <= round.size() + lifts.size(); ways++)
     {
         std::vector<s32> edges;
         std::vector<s32> things;
@@ -232,7 +236,7 @@ std::vector<s32> WorldView::ThingsBefore(Cell from, const std::vector<Cell>& to,
         {
             return things;
         }
-        round.push_back(features[static_cast<std::size_t>(*gate)].mSwitch);
+        features[static_cast<std::size_t>(*gate)].mKind == Bot::FeatureKind::eLiftStop ? lifts.push_back(*gate) : round.push_back(features[static_cast<std::size_t>(*gate)].mSwitch);
     }
     return first;
 }

@@ -17,6 +17,8 @@ Bot/Actions/Glukkons/OrderPull.cpp
 Bot/Actions/Glukkons/OrderPull.hpp
 Bot/Actions/Glukkons/SligOrder.cpp
 Bot/Actions/Glukkons/SligOrder.hpp
+Bot/Actions/Glukkons/SligOverMine.cpp
+Bot/Actions/Glukkons/SligOverMine.hpp
 Bot/Actions/Glukkons/StepOnMine.cpp
 Bot/Actions/Glukkons/StepOnMine.hpp
 Bot/Actions/Glukkons/TakeGlukkon.cpp
@@ -33,6 +35,8 @@ Bot/Actions/Mudokons/CallTo.hpp
 Bot/Actions/Mudokons/DropMud.cpp
 Bot/Actions/Mudokons/DropMud.hpp
 Bot/Actions/Mudokons/Gather.cpp
+Bot/Actions/Mudokons/BringUp.cpp
+Bot/Actions/Mudokons/BringUp.hpp
 Bot/Actions/Mudokons/Gather.hpp
 Bot/Actions/Mudokons/Heal.cpp
 Bot/Actions/Mudokons/Heal.hpp
@@ -92,6 +96,8 @@ Bot/Ask/TrackSurvey.cpp
 Bot/Ask/TrackSurvey.hpp
 Bot/Moves/FlyerPilot.cpp
 Bot/Moves/FlyerPilot.hpp
+Bot/Moves/NakedPilot.cpp
+Bot/Moves/NakedPilot.hpp
 Bot/Moves/GlukkonPilot.cpp
 Bot/Moves/GlukkonWords.cpp
 Bot/Moves/GlukkonPilot.hpp
@@ -113,6 +119,7 @@ Bot/World/Ae/AeBrew.cpp
 Bot/World/Ae/AeCar.cpp
 Bot/World/Ae/AeCore.cpp
 Bot/World/Ae/AeFliers.cpp
+Bot/World/Ae/AeNaked.cpp
 Bot/World/Ae/AeGlukkons.cpp
 Bot/World/Ae/AeLocks.cpp
 Bot/World/Ae/AeMudokons.cpp
@@ -128,5 +135,7 @@ Bot/World/AirThings.hpp
 Bot/World/AirWays.cpp
 Bot/World/AirWays.hpp
 Bot/World/WorldViewAir.cpp
+Bot/World/WorldViewNaked.cpp
+Bot/World/WorldViewNaked.hpp
 Bot/World/WorldViewGlukkons.cpp
 Bot/World/WorldViewGlukkons.hpp

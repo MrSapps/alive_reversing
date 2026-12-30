@@ -37,6 +37,7 @@ bool BirdsThere(const Bot::World& world, const Bot::AbeState& abe, const Bot::En
 std::vector<Cell> TakesFrom(const Bot::NavGraph& map, const Bot::Entity& portal);
 std::vector<Lever::Stand> LeverStands(const Bot::NavGraph& map, const Bot::Entity& lever);
 std::vector<Lever::Stand> SpiritLockStands(const Bot::NavGraph& map, const Bot::Entity& lock);
+std::vector<Cell> CellsOfScreen(const Bot::NavGraph& map, s32 camera, bool onHisFeet = false);
 std::vector<Lever::Stand> OnTheScreenOf(const Bot::NavGraph& map, const Bot::Entity& thing); // every cell of its screen
 // (with where that kennel is: Lever::mKennelX)
 Cell HunterAt(const Bot::World& world, const Bot::NavGraph& map, u32 id); // (WorldViewHunters.cpp)

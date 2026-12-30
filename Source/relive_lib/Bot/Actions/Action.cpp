@@ -17,6 +17,7 @@
 #include "Slogs/DrawOver.hpp"
 #include "Sligs/DropOn.hpp"
 #include "Use/AllOn.hpp"
+#include "Use/KeepAway.hpp"
 #include "Paramites/BeastErrand.hpp"
 #include "Scrabs/PutAway.hpp"
 #include "Scrabs/WalkOff.hpp"
@@ -51,6 +52,7 @@
 #include "Glukkons/OrderFire.hpp"
 #include "Glukkons/CallHelp.hpp"
 #include "Glukkons/StepOnMine.hpp"
+#include "Glukkons/SligOverMine.hpp"
 #include "Use/RunIn.hpp"
 #include "Elum/Sting.hpp"
 #include "Items/Defuse.hpp"
@@ -58,6 +60,7 @@
 #include "Use/BeShrykull.hpp"
 #include "Mudokons/Bring.hpp"
 #include "Mudokons/Gather.hpp"
+#include "Mudokons/BringUp.hpp"
 #include "Mudokons/SetToWork.hpp"
 #include "Mudokons/Work.hpp"
 #include "Mudokons/Rescue.hpp"
@@ -149,6 +152,7 @@ static void FindInExoddus(const WorldView& view, PossibleActions& offers)
 {
     Heal::Find(view, offers);
     AllOn::Find(view, offers);
+    KeepAway::Find(view, offers);
     Vanish::Find(view, offers);
     BeastErrand::Find(view, offers);
     PutAway::Find(view, offers);
@@ -177,6 +181,7 @@ static void FindInExoddus(const WorldView& view, PossibleActions& offers)
     OrderFire::Find(view, offers);
     CallHelp::Find(view, offers);
     StepOnMine::Find(view, offers);
+    SligOverMine::Find(view, offers);
     LeaveGlukkon::Find(view, offers);
 }
 
@@ -210,6 +215,7 @@ void FindAll(const WorldView& view, PossibleActions& offers)
     RingBlast::Find(view, offers);
     Bring::Find(view, offers);
     Gather::Find(view, offers);
+    BringUp::Find(view, offers);
     Work::Find(view, offers);
     SetToWork::Find(view, offers);
     FindInExoddus(view, offers);

@@ -261,6 +261,7 @@ void WorldView::NotePlaces()
     std::for_each(mHunters.begin(), mHunters.end(), [&note](const Hunter& hunter) { note(PlaceKind::eShootFrom, hunter.mId), hunter.mCanBeTaken ? note(PlaceKind::eSligScreen, hunter.mId) : void(); });
     std::for_each(mGlukkons.mAll.begin(), mGlukkons.mAll.end(), [&note](const Glukkon& glukkon) { note(PlaceKind::eSligScreen, glukkon.mId); });
     std::for_each(mKennels.begin(), mKennels.end(), [&note](const Kennel& kennel) { note(PlaceKind::eShootFrom, kennel.mId); });
+    std::for_each(mNaked.mAll.begin(), mNaked.mAll.end(), [&note](const NakedHere::One& naked) { note(PlaceKind::eSligScreen, naked.mId); });
     for (std::size_t i = 0; i < mDrops.size(); i++)
     {
         if (mDrops[i].mEdge >= 0)

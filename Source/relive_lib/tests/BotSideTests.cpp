@@ -1,5 +1,8 @@
 #include <gtest/gtest.h>
+#include "../Bot/World/Ae/AeSide.hpp"
 #include "../Bot/World/GameSide.hpp"
+#include "../Bot/World/World.hpp"
+#include "../data_conversion/relive_tlvs.hpp"
 #include "../GameType.hpp"
 #include "../Collisions.hpp"
 #include "../CollisionRaycast.hpp"
@@ -147,4 +150,53 @@ TEST(BotSide, TheClearedLineOfAPlatformIsTheFirstFreeOne)
     first->mRect = {};
     EXPECT_EQ(lines.Free_Dynamic_Collision_Line(), first);
     EXPECT_EQ(lines.Add_Dynamic_Collision_Line(700, 200, 750, 200, eLineTypes::eBackgroundDynamicCollision_36), first);
+}
+
+// Three Sligs without trousers have dressed at one locker, where five may: three of its five things stand for one each. When one dies, whichever it was, the one that is planned with first
+// is gone, and the two others go on standing for a live one (Barracks, path 7: all three stand on the door he has to leave by)
+TEST(BotSide, OfTheSligsOutOfALockerTheFirstNamedIsGoneWhenOneDies)
+{
+    const auto named = [](s32 live) {
+        std::vector<s32> out;
+        for (s32 n = 0; n < 5; n++)
+        {
+            out.push_back(Bot::AeSide::OutOfTheLocker(n, 5, live));
+        }
+        return out;
+    };
+    EXPECT_EQ(named(0), (std::vector<s32>{-1, -1, -1, -1, -1}));
+    EXPECT_EQ(named(3), (std::vector<s32>{-1, -1, 0, 1, 2}));
+    EXPECT_EQ(named(2), (std::vector<s32>{-1, -1, -1, 0, 1}));
+}
+
+// A locker and three naked Sligs: three Sligs may come out of it, with ids of their own. The world keeps its things from one frame to the next: it is asked each time, and adds them once
+TEST(BotSide, ALockerStandsForAsManySligsAsMayDressThere)
+{
+    using Bot::Entity;
+    using Bot::EntityKind;
+    using Bot::World;
+    const relive::Path_SligGetPants locker;
+    const relive::Path_CrawlingSlig naked[3];
+    World world;
+    const auto add = [&world](EntityKind kind, u32 id, const relive::Path_TLV& tlv) {
+        Entity thing;
+        thing.mKind = kind;
+        thing.mId = id;
+        thing.mCamera = 3;
+        world.mEntities.push_back(thing);
+        world.mTlvs.push_back(&tlv);
+    };
+    add(EntityKind::eSlig, 3015, locker);
+    add(EntityKind::eNakedSlig, 3016, naked[0]);
+    add(EntityKind::eNakedSlig, 3017, naked[1]);
+    add(EntityKind::eNakedSlig, 3020, naked[2]);
+    for (s32 frame = 0; frame < 3; frame++)
+    {
+        Bot::AeSide::AddThoseWhoMayDress(world);
+        ASSERT_EQ(world.mEntities.size(), 6u);
+        ASSERT_EQ(world.mTlvs.size(), 6u);
+        EXPECT_EQ(world.mEntities[4].mId, 3021u);
+        EXPECT_EQ(world.mEntities[5].mId, 3022u);
+        EXPECT_EQ(world.mEntities[5].mKind, EntityKind::eSlig);
+    }
 }

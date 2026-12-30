@@ -11,6 +11,7 @@
 #include "Bot/Actions/Glukkons/OrderLift.hpp"
 #include "Bot/Actions/Glukkons/OrderPull.hpp"
 #include "Bot/Actions/Glukkons/StepOnMine.hpp"
+#include "Bot/Actions/Glukkons/SligOverMine.hpp"
 #include "Bot/Actions/Glukkons/TakeGlukkon.hpp"
 #include "Bot/Planner/Plan.hpp"
 #include "Bot/World/WorldView.hpp"
@@ -310,6 +311,66 @@ TEST(BotCoreGlukkon, AMineIsSteppedOnFromTheCellBesideIt)
     EXPECT_EQ(on.mFact, BotCore::Dead(2000));
 }
 
+// A mine between the Slig and the Glukkon: called, the Slig walks on to it. Where both are on one side the Glukkon jumps over it first: it calls from beyond the mine
+TEST(BotCoreGlukkon, ItCallsASligOverAMine)
+{
+    const InExoddus game;
+    for (const s32 from : {300, 600})
+    {
+        World world;
+        NavGraph map;
+        map.Build(WithAMine(world, 2000));
+        AddIt(world, from, 260);
+        HeHoldsIt(world);
+        AddSlig(world, 5, 325, 260);
+        const BotCore::WorldView view(world, AbeState(), map);
+        ASSERT_EQ(view.FloorMines().size(), 1u);
+        BotCore::PossibleActions offers;
+        BotCore::SligOverMine::Find(view, offers);
+        ASSERT_EQ(offers.All().size(), 1u);
+        const BotCore::Action& calls = *offers.All()[0];
+        EXPECT_TRUE(Has(calls.ExpectedResult(), BotCore::Dead(2000)));
+        EXPECT_FALSE(Has(calls.ExpectedResult(), BotCore::HoldsNobody())); // (the Glukkon stays his)
+        const BotCore::Lines lines = calls.InputToPerform(view);
+        ASSERT_FALSE(lines.empty());
+        for (const BotCore::Line& line : lines)
+        {
+            const auto speaks = std::find_if(line.begin(), line.end(), [](const BotCore::Step& step) { return step.mKind == BotCore::Step::Kind::eFace; });
+            ASSERT_NE(speaks, line.end());
+            EXPECT_TRUE(speaks->mLeft); // (the Slig is to its left, and so is the mine)
+            const auto stands = std::find_if(std::make_reverse_iterator(speaks), line.rend(), [](const BotCore::Step& step) { return step.mKind == BotCore::Step::Kind::eMoveTo; });
+            EXPECT_TRUE(stands == line.rend() || map.Nodes()[static_cast<std::size_t>(stands->mCell)].mX > 524);
+        }
+    }
+}
+
+// The Slig that is blown up on the mine is one of many: the next can be called when the game has turned the spawner's switch off again, and the errand is over then, not at the bang (General
+// Dripik's four mines). One that nothing makes anew is the only one: nothing is waited for
+TEST(BotCoreGlukkon, AfterTheMineItWaitsUntilTheNextSligCanBeCalled)
+{
+    const InExoddus game;
+    for (const bool another : {true, false})
+    {
+        World world;
+        NavGraph map;
+        map.Build(WithAMine(world, 2000));
+        AddIt(world, 600, 260);
+        HeHoldsIt(world);
+        AddSlig(world, 5, 325, 260);
+        const auto slig = std::find_if(world.mEntities.begin(), world.mEntities.end(), [](const Entity& e) { return e.mKind == EntityKind::eSlig; });
+        slig->mSpawner = another;
+        slig->mSwitch = 33;
+        world.mSwitches[33] = 1;
+        const BotCore::WorldView view(world, AbeState(), map);
+        BotCore::PossibleActions offers;
+        BotCore::SligOverMine::Find(view, offers);
+        ASSERT_EQ(offers.All().size(), 1u);
+        const BotCore::Lines lines = offers.All()[0]->InputToPerform(view);
+        ASSERT_FALSE(lines.empty());
+        EXPECT_EQ(lines[0].back().mFact == BotCore::SwitchIs(33, 0), another);
+    }
+}
+
 // The Slig stops by the lever as it walks towards the Glukkon: so that one stands beyond it
 TEST(BotCoreGlukkon, ItCallsASligFromBeyondTheLever)
 {
@@ -339,6 +400,86 @@ TEST(BotCoreGlukkon, ItCallsASligFromBeyondTheLever)
         EXPECT_EQ(line[1].mLeft, x > 300); // (it hears who faces it)
         EXPECT_EQ(Keys(line), (std::vector<u32>{Btn::eSpeak1, Btn::eSpeak2, Btn::eSpeak4}));
     }
+}
+
+// The lever opens a kennel beyond it. The Glukkon stands behind the Slig until no Slog comes any more, and then it goes on at once: only when that does not do it waits for the Slig's last
+// shot to be over (Phleg's office: the same pull sets a drill going that comes down on the cell where it stands)
+TEST(BotCoreGlukkon, AfterTheLastSlogOfTheKennelItGoesOnAtOnce)
+{
+    const InExoddus game;
+    NavGraph map;
+    map.Build(OneFloor());
+    World world;
+    AddIt(world, 400, 260);
+    HeHoldsIt(world);
+    AddSlig(world, 5, 450, 260);
+    world.mEntities.push_back(Thing(EntityKind::eLever, 1, 565, 635, 260, 30));
+    Entity kennel = Thing(EntityKind::eSlog, 9, 780, 804, 260, 30);
+    kennel.mInputs[5] = 30; // (its switch, as the reader keeps it)
+    kennel.mSpawner = true;
+    kennel.mMore = 8;
+    world.mEntities.push_back(kennel);
+    const BotCore::WorldView view(world, AbeState(), map);
+    ASSERT_EQ(view.Kennels().size(), 1u);
+    BotCore::PossibleActions offers;
+    BotCore::OrderPull::Find(view, offers);
+    ASSERT_EQ(offers.All().size(), 1u);
+    const BotCore::Lines lines = offers.All()[0]->InputToPerform(view);
+    ASSERT_EQ(lines.size(), 2u);
+    ASSERT_EQ(lines[1].size(), lines[0].size() + 1);
+    EXPECT_FALSE(lines[0].back().mFact == BotCore::SligHears(5));
+    EXPECT_EQ(lines[1].back().mFact, BotCore::SligHears(5));
+}
+
+// A mine between the Slig and the lever: it would walk on to it on its way, so that mine goes first. One beyond the lever is no matter (General Dripik's gate behind a row of four)
+TEST(BotCoreGlukkon, TheMinesBeforeALeverAreClearedBeforeASligIsSentToIt)
+{
+    const InExoddus game;
+    for (const s32 lever : {700, 400})
+    {
+        World world;
+        NavGraph map;
+        map.Build(WithAMine(world, 2000));
+        AddIt(world, 800, 260);
+        HeHoldsIt(world);
+        AddSlig(world, 5, 325, 260);
+        world.mEntities.push_back(Thing(EntityKind::eLever, 1, lever - 35, lever + 35, 260, 30));
+        const BotCore::WorldView view(world, AbeState(), map);
+        ASSERT_EQ(view.FloorMines().size(), 1u);
+        const s32 mine = map.Nodes()[static_cast<std::size_t>(view.FloorMines()[0].mCell)].mX;
+        ASSERT_TRUE(400 < mine && mine < 700) << mine;
+        BotCore::PossibleActions offers;
+        BotCore::OrderPull::Find(view, offers);
+        ASSERT_EQ(offers.All().size(), 1u);
+        EXPECT_EQ(Has(offers.All()[0]->Preconditions(), BotCore::Dead(2000)), lever == 700);
+    }
+}
+
+// Of the two cells a lever is pulled from the first is one the Slig does not get to: it has it pull the lever from the other
+TEST(BotCoreGlukkon, ALeverIsWithinTheSligsReachWhenOneSideOfItIs)
+{
+    const InExoddus game;
+    NavInput in = OneFloor();
+    for (const s32 side : {1, 2})
+    {
+        in.mLines.push_back(Line(588, 200, 588, 260, side)); // (a wall between the lever and the cell on its left)
+    }
+    NavGraph map;
+    map.Build(in);
+    World world;
+    AddIt(world, 800, 260);
+    HeHoldsIt(world);
+    AddSlig(world, 5, 700, 260);
+    world.mEntities.push_back(Thing(EntityKind::eLever, 1, 565, 635, 260, 30));
+    const BotCore::WorldView view(world, AbeState(), map);
+    ASSERT_EQ(view.Levers().size(), 1u);
+    const std::vector<BotCore::Lever::Stand>& stands = view.Levers()[0].mStands;
+    ASSERT_EQ(stands.size(), 2u);
+    ASSERT_NE(view.Glukkons().FloorOf(stands[0].mCell), view.Glukkons().FloorOf(stands[1].mCell));
+    ASSERT_NE(view.Glukkons().FloorOf(stands[0].mCell), view.Glukkons().FloorOf(map.NodeAt(700, 260, false)));
+    BotCore::PossibleActions offers;
+    BotCore::OrderPull::Find(view, offers);
+    EXPECT_EQ(offers.All().size(), 1u);
 }
 
 // A floor with the lever on it below the end of another, where the Glukkon and the Slig are: it takes the Slig along over the end first (Bonewerkz' ender, path 9). The Slig is
@@ -505,6 +646,40 @@ TEST(BotCoreGlukkon, ItCallsTheSligOfItsSwitch)
     EXPECT_EQ(Keys(lines[0]), (std::vector<u32>{Btn::eSpeak7}));
 }
 
+// The one it has sent on to a mine lies there dead, and the game has turned the spawner's switch off: the next one can be called at once and sent on to the next mine, by one plan (General
+// Dripik's row of four). One that is not let out anew is gone for good
+TEST(BotCoreGlukkon, ASligLetOutAnewIsCalledAgainWhileTheLastOneLiesThere)
+{
+    const InExoddus game;
+    for (const bool another : {true, false})
+    {
+        World world;
+        NavGraph map;
+        map.Build(WithAMine(world, 2000));
+        AddIt(world, 600, 260);
+        HeHoldsIt(world);
+        world.mGlukkons[0].mHelp = 43;
+        Entity slig = Thing(EntityKind::eSlig, 5, 313, 337, 260, 43);
+        slig.mSpawner = another;
+        slig.mGone = true;
+        world.mEntities.push_back(slig);
+        const BotCore::WorldView view(world, AbeState(), map);
+        BotCore::PossibleActions calls;
+        BotCore::CallHelp::Find(view, calls);
+        ASSERT_EQ(calls.All().size(), another ? 1u : 0u);
+        BotCore::PossibleActions sends;
+        BotCore::SligOverMine::Find(view, sends);
+        ASSERT_EQ(sends.All().size(), another ? 1u : 0u);
+        if (another)
+        {
+            const BotCore::Fact lives{BotCore::Dead(5).mKey, 0};
+            EXPECT_FALSE(view.IsTrue(lives));
+            EXPECT_TRUE(Has(sends.All()[0]->Preconditions(), lives));
+            EXPECT_TRUE(Has(calls.All()[0]->ExpectedResult(), lives));
+        }
+    }
+}
+
 TEST(BotCoreGlukkon, WhatTheGameSaysOfItAndOfTheSligThatHearsIt)
 {
     const InExoddus game;
@@ -544,6 +719,27 @@ TEST(BotCoreGlukkon, WhatTheGameSaysOfItAndOfTheSligThatHearsIt)
     EXPECT_TRUE(live(BotCore::SligComesBy(5, 1)));
     EXPECT_FALSE(live(BotCore::SligOnItsLift(5)));
     EXPECT_FALSE(live(BotCore::WaitsForAWord(5))); // (that is a Mudokon's)
+    // (it fires by the Glukkon's word: whether another word is of any use hangs on what still comes along its floor)
+    EXPECT_FALSE(live(BotCore::FiresAtTheLast(5)));
+    world.mSligs[0].mAwaitsAWord = false;
+    world.mSligs[0].mFiresOnAWord = true;
+    SlogAt slog;
+    slog.mX = world.mSligs[0].mX + 100;
+    slog.mY = world.mSligs[0].mY;
+    world.mSlogs = {slog};
+    EXPECT_TRUE(live(BotCore::FiresAtTheLast(5)));
+    EXPECT_FALSE(live(BotCore::SligHears(5)));
+    world.mSlogs.push_back(slog);
+    EXPECT_FALSE(live(BotCore::FiresAtTheLast(5)));
+    world.mSlogs[1].mY += 200; // (another floor's)
+    EXPECT_TRUE(live(BotCore::FiresAtTheLast(5)));
+    world.mSlogSpawners.push_back({});
+    world.mSlogSpawners.back()[2] = 33;
+    world.mSlogSpawnersSpent.push_back(false);
+    world.mSwitches[33] = 1;
+    EXPECT_FALSE(live(BotCore::FiresAtTheLast(5)));
+    world.mSlogSpawnersSpent[0] = true;
+    EXPECT_TRUE(live(BotCore::FiresAtTheLast(5)));
 }
 
 static AbeState Body(s32 x, Move move, bool left = false)
@@ -592,6 +788,9 @@ TEST(BotCoreGlukkonPilot, ItWalksUntilHalfACellIsLeft)
     EXPECT_EQ(walk->Step(Body(498, Move::eWalk), bits), PilotStatus::eRunning); // (it plays its stride out)
     EXPECT_EQ(bits, 0u);
     EXPECT_EQ(walk->Step(Body(501, Move::eIdle), bits), PilotStatus::eDone);
+    // (500 lies between two places of the grid: the nearer is 13 off, and walking on it would only come to stand as far beyond)
+    EXPECT_EQ(walk->Step(Body(487, Move::eIdle), bits), PilotStatus::eDone);
+    EXPECT_EQ(walk->Step(Body(486, Move::eIdle), bits), PilotStatus::eRunning);
     walk->Start(Body(400, Move::eIdle));
     EXPECT_EQ(walk->Step(Body(420, Move::eAir), bits), PilotStatus::eFailed);
 }

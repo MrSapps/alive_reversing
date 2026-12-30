@@ -92,6 +92,7 @@ TEST(BotCoreHunt, OnePossessionKillsThoseOfEveryScreenAndLeavesItBesideTheOtherO
     const BotCore::Facts dead = all.ExpectedResult();
     EXPECT_NE(std::find(dead.begin(), dead.end(), BotCore::Dead(8)), dead.end());
     EXPECT_NE(std::find(dead.begin(), dead.end(), BotCore::Dead(9)), dead.end());
+    EXPECT_NE(std::find(dead.begin(), dead.end(), BotCore::Changed(BotCore::NumberOfGuid(paramite.mGuid))), dead.end()); // (it is beside the other one then: where it stood it is in nobody's way)
     const BotCore::Lines lines = all.InputToPerform(view);
     ASSERT_EQ(lines.size(), 4u); // (by a run and by a walk to the nearer one; first with the way to the other Paramite, then let go where the last died)
     const BotCore::Line& line = lines[0];
