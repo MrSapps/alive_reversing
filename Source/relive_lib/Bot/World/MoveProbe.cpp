@@ -345,6 +345,7 @@ void MoveProbe::Next(bool whole)
     mTurns = 0;
     mStill = 0;
     mMovedThings = false;
+    mAgain = false;
 }
 
 // He was put in the cell: once he stands there and faces the side the move is to (of a turn: the other one) it begins
@@ -367,7 +368,7 @@ void MoveProbe::Stands(const AbeState& abe)
         Note(move, n.mLow ? "cannot be put there" : "cannot stand there", abe.mX, abe.mY, abe.mHalfScale); // (under a low ceiling it is the probe that stands him up, not the game that refuses)
         Next(false);
     }
-    else if (mStill >= kAtRest)
+    else if (mStill >= kAtRest && !GameSide::Now().Abe()->GetResMan().IsLoading()) // (put back by a load he may have his pictures yet to come: a hop without them is over in a turn)
     {
         const bool faces = abe.mFacingLeft == left;
         mPlayer.Begin(faces ? LineOf(move) : std::vector<LineStep>{StepOf(Prim::Face(left))});
@@ -464,6 +465,17 @@ void MoveProbe::Watch(BaseMap& map, const AbeState& abe)
         return;
     }
     mMovedThings = mMovedThings || GameSide::Now().Abe()->BaseAliveGameObject_PlatformId.IsValid();
+    // (put back by a load he now and then has no pictures of the hop yet: it is over in a turn, and short (he crouches for longer than a key is held before he is off his cell). That is no hop of the game's: once more, from the start)
+    const bool hops = move.mKind == Kind::eHop || move.mKind == Kind::eHopLetGo;
+    if (hops && abe.mX != mMap.Nodes()[static_cast<std::size_t>(move.mFrom)].mX && mTurns < kTurnsOfAKey && !mAgain)
+    {
+        mAgain = true;
+        Input().mAutomationInput = 0;
+        mPhase = Phase::eStartAnew;
+        mTurns = 0;
+        mStill = 0;
+        return;
+    }
     u32 bits = 0;
     if (!mLineOver)
     {

@@ -208,7 +208,7 @@ std::vector<s32> WorldView::ThingsBefore(Cell from, const std::vector<Cell>& to,
             return std::none_of(stands.begin(), stands.end(), among(to)) && FindWay(from, among(stands), cost, edges, total);
         });
         lift ? lifts.pop_back() : round.pop_back();
-        return !turn.empty() && !fromHere;
+        return (lift || !turn.empty()) && !fromHere;
     };
     for (std::size_t ways = 0; ways <= round.size() + lifts.size(); ways++)
     {
