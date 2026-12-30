@@ -5725,6 +5725,61 @@ TEST(BotCoreRunner, AWayOnFromALeverHeGoesToIsAskedBeforeHeSetsOutAndWhenThereIs
     }
 }
 
+class StandThere final : public FakeAction
+{
+public:
+    explicit StandThere(const BotCore::Place& place) : FakeAction("Stand there", BotCore::Facts{}, BotCore::Facts{BotCore::In(BotCore::Who::Abe(), place)}, 3u), mPlace(place) {}
+    bool Destination(BotCore::Place& place) const override
+    {
+        place = mPlace;
+        return true;
+    }
+
+private:
+    BotCore::Place mPlace;
+};
+
+// The way on gets him to a well and he can not stay before it (a drill comes down there): it is asked once more as far as that, with the step into the well from that very moment.
+// Not where he was only to stand (Bonewerkz' last path, where he stood before the well with 40 frames to live and it was no way on)
+TEST(BotCoreRunner, AWellHeCanNotStayBeforeIsAWayOn)
+{
+    for (const BotCore::PlaceKind kind : {BotCore::PlaceKind::eExit, BotCore::PlaceKind::eHello})
+    {
+        Bot::NavInput in;
+        in.mLines.push_back(Line(250, 110, 610, 110, 0));
+        Bot::NavGraph map;
+        map.Build(in);
+        LookingPort port(map);
+        const BotCore::Place place{kind, 0};
+        const auto find = [&place](const BotCore::WorldView&, BotCore::PossibleActions& o) {
+            o.Add<StandThere>(place);
+            o.Add<FakeAction>("Leave", BotCore::Facts{BotCore::In(BotCore::Who::Abe(), place)}, BotCore::Facts{BotCore::Left(0)}, 4u);
+        };
+        BotCore::PossibleActions offers;
+        const BotCore::Runner learned(port, offers, find);
+        BotCore::WayOn on(port, {{BotCore::Left(0), find}}, learned, {}, false, -1, 1);
+        on.SetOnlyPastExits(true);
+        Bot::Answer answer;
+        answer.mVerdict = Bot::Verdict::eCantStay;
+        Bot::Answer::Stop stop;
+        stop.mKind = Bot::StopKind::eAbeDead;
+        stop.mBy = ReliveTypes::eDrill;
+        stop.mInTail = true;
+        stop.mFrame = 60;
+        answer.mStops = {stop};
+        answer.mTried = {{0, false}};
+        std::shared_ptr<Bot::Ask> ask = on.Next(nullptr);
+        ASSERT_TRUE(ask);
+        for (int asks = 0; ask && !ask->mOnlyWithThen; asks++)
+        {
+            ASSERT_LT(asks, 200);
+            ask = on.Next(&answer);
+        }
+        EXPECT_EQ(ask != nullptr, kind == BotCore::PlaceKind::eExit);
+        EXPECT_TRUE(!ask || (ask->mSafeAfter == 0 && ask->mThenAtGoal && ask->mMakeThen));
+    }
+}
+
 // The pull at the end of his way opens the trap door under him, and every way on from where he stands below is the end of him: the chain is asked again from the moment his feet
 // touch the floor. With nothing to ask from there the pull counts only with a way on (as the Oracle has it: he can not stay), so nothing is played and the pull is a never
 TEST(BotCoreRunner, ADropAmongHuntersWithNothingToAskFromWhereHeLandsIsNotPlayed)
@@ -6457,6 +6512,77 @@ TEST(BotCoreRunner, AStopBeforeWhatBeginsAsHeComesIsNotMadeInTheCellHeComesInBy)
     const auto cuts = std::count_if(port.mLogs.begin(), port.mLogs.end(), [](const std::string& line) { return line.find("its clock begins as he comes") != std::string::npos; });
     EXPECT_EQ(cuts, 1);
     EXPECT_EQ(runner.Why().find("replanned too often"), std::string::npos);
+}
+
+// ... but it is made where he comes down into it from another floor: there he stands (Bonewerkz' last path: up on a ledge, and a drill two cells further on begins)
+TEST(BotCoreRunner, WhereHeComesDownIntoTheScreenHeCanStop)
+{
+    Bot::NavInput in;
+    in.mCamW = 400;
+    in.mCamH = 240;
+    in.mLines.push_back(Line(0, 110, 380, 110, 0));
+    in.mLines.push_back(Line(380, 150, 800, 150, 0));
+    Bot::NavGraph map;
+    map.Build(in);
+    ASSERT_FALSE(map.Nodes().empty());
+    const BotCore::Cell to = static_cast<BotCore::Cell>(std::max_element(map.Nodes().begin(), map.Nodes().end(), [](const Bot::NavNode& a, const Bot::NavNode& b) { return a.mX < b.mX; }) - map.Nodes().begin());
+    TablePort port;
+    BotCore::PossibleActions offers;
+    const BotCore::Place place{BotCore::PlaceKind::eHello, 7};
+    BotCore::Runner runner(port, offers, [](const BotCore::WorldView& view, BotCore::PossibleActions& o) { BotCore::Go::Find(view, o); });
+    Bot::AbeState abe;
+    abe.mValid = true;
+    abe.mOnGround = true;
+    abe.mX = std::min_element(map.Nodes().begin(), map.Nodes().end(), [](const Bot::NavNode& a, const Bot::NavNode& b) { return a.mX < b.mX; })->mX + 50;
+    abe.mY = 110;
+    const Bot::World world;
+    BotCore::WorldView view(world, abe, map);
+    BotCore::Mudokon mud;
+    mud.mId = 7;
+    mud.mCell = to;
+    mud.mTalkCells = {to};
+    view.Add(mud);
+    view.Refresh();
+    // (the screen's first cell, and the hit two cells beyond it)
+    BotCore::Cell first = -1;
+    for (std::size_t i = 0; i < map.Nodes().size(); i++)
+    {
+        const bool there = view.ScreenOfCell(static_cast<BotCore::Cell>(i)) == view.ScreenOfCell(to);
+        first = there && (first < 0 || map.Nodes()[i].mX < map.Nodes()[static_cast<std::size_t>(first)].mX) ? static_cast<BotCore::Cell>(i) : first;
+    }
+    ASSERT_GE(first, 0);
+    const s32 hitX = map.Nodes()[static_cast<std::size_t>(first)].mX + 100;
+    const Guid ball = Guid::NewGuid();
+    port.mRespond = [&](const Bot::Ask& ask, Bot::Answer& answer) {
+        answer = {};
+        answer.mVerdict = Bot::Verdict::eNoWay;
+        for (int n = 0; n < 3; n++)
+        {
+            Bot::Answer::Stop stop;
+            stop.mStart = ask.mStarts.mFirst + n * ask.mStarts.mCoarse;
+            stop.mKind = Bot::StopKind::eAbeDead;
+            stop.mBy = ReliveTypes::eZBall;
+            stop.mById = ball;
+            stop.mByTlv = ball;
+            stop.mPrim = 0;
+            stop.mX = hitX;
+            stop.mY = 150;
+            stop.mFrame = stop.mStart + 90; // (the same time after every start)
+            answer.mStops.push_back(stop);
+            answer.mTried.push_back({stop.mStart, false});
+        }
+    };
+    runner.Begin(view, {BotCore::In(BotCore::Who::Abe(), place)});
+    for (int i = 0; i < 40 && !Logged(port, "its clock begins as he comes"); i++)
+    {
+        runner.Step(view);
+    }
+    ASSERT_TRUE(Logged(port, "its clock begins as he comes"));
+    const std::vector<BotCore::Cell> stops = view.CellsOf({BotCore::PlaceKind::eNearer, 0});
+    EXPECT_TRUE(std::any_of(map.Edges().begin(), map.Edges().end(), [&](const Bot::NavEdge& edge) {
+        const bool down = map.Nodes()[static_cast<std::size_t>(edge.mFrom)].mY < map.Nodes()[static_cast<std::size_t>(edge.mTo)].mY;
+        return down && std::find(stops.begin(), stops.end(), edge.mTo) != stops.end();
+    })) << stops.size();
 }
 
 // What was after him before he went through his portal does not come after him there: where it lets him out is the first place to stop in on a way that no start gets

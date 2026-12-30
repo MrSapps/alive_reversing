@@ -161,12 +161,12 @@ bool Runner::ComeNearer(const Action& action, const WorldView& view, const Bot::
         return false;
     }
     const auto onItsScreen = [&](Cell cell) { return view.ScreenOfCell(cell) == view.ScreenOfCell(way[hit]); };
-    std::vector<Cell> cells, near;
-    bool cameIn = false;
+    const auto line = [&view](Cell cell) { return view.Map().Nodes()[static_cast<std::size_t>(cell)].mLine; };
+    std::vector<Cell> cells, near; bool cameIn = false;
     for (std::size_t i = 0; i < hit; i++)
     {
-        // (the cell he comes in to a screen by is passed, not stood in: the game puts him down beyond it)
-        const bool comesIn = i > 0 && onItsScreen(way[i]) && !onItsScreen(way[i - 1]);
+        // (the cell he walks in to a screen by is passed, not stood in. One he jumps or climbs up to from another floor he stands in)
+        const bool comesIn = i > 0 && onItsScreen(way[i]) && !onItsScreen(way[i - 1]) && line(way[i]) == line(way[i - 1]);
         cameIn = cameIn || comesIn;
         if (onItsScreen(way[i]) && !comesIn)
         {
