@@ -29,8 +29,10 @@ std::vector<std::vector<u32>> WorldView::Crews() const
 
 bool WorldView::WantsFromElsewhere(const Works& works) const
 {
+    s32 screen = -1;
     const std::vector<std::vector<u32>> crews = Crews();
-    return works.WantsACrew() && !IsTrue(SwitchIs(works.mSwitch, 1)) && std::none_of(crews.begin(), crews.end(), [&works](const std::vector<u32>& crew) { return crew.size() + 1 >= works.mWheels.size(); });
+    // (and there is somebody to fetch: the sick are healed first, and are a crew then)
+    return works.WantsACrew() && !IsTrue(SwitchIs(works.mSwitch, 1)) && !CrewsFor(works, screen).empty() && std::none_of(crews.begin(), crews.end(), [&works](const std::vector<u32>& crew) { return crew.size() + 1 >= works.mWheels.size(); });
 }
 
 // The crews for wheels that have to be set within a moment, one for each wheel but his: those of the wheels' screen first. For one that is missing each of the others in turn, for more the nearest
