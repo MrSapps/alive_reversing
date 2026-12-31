@@ -3776,7 +3776,17 @@ s16 Slig::Brain_21_Walking()
         auto pShooter = static_cast<BaseAnimatedWithPhysicsGameObject*>(EventGet(Event::kEventShooting));
         if (pShooter && pShooter->GetSpriteScale() == GetSpriteScale() && mMap.Is_Point_In_Current_Camera(pShooter->mCurrentLevel, pShooter->mCurrentPath, pShooter->mXPos, pShooter->mYPos, 0) && pShooter == sControlledCharacter && mMap.Is_Point_In_Current_Camera(mCurrentLevel, mCurrentPath, mXPos, mYPos, 0) && !EventGet(Event::kEventResetting))
         {
-            if (VIsFacingMe(pShooter))
+            if (VIsFacingMe(pShooter) && LeavesPossessedSligAlone())
+            {
+                // It goes on walking. RespondToEnemyOrPatrol would start this brain again, which would hear the same shot
+                // again, without end: the stack ran out.
+                field_15E_spotted_possessed_slig = 1;
+                if (!TurnsAtTheEndOfItsZone())
+                {
+                    ShouldStillBeAlive();
+                }
+            }
+            else if (VIsFacingMe(pShooter))
             {
                 RespondToEnemyOrPatrol();
             }
@@ -6090,12 +6100,20 @@ BaseAliveGameObject* Slig::FindBeatTarget(s32 gridBlocks)
 
 void Slig::TurnOrWalk()
 {
+    if (!TurnsAtTheEndOfItsZone())
+    {
+        WaitOrWalk();
+    }
+}
+
+bool Slig::TurnsAtTheEndOfItsZone()
+{
     if (!GetAnimation().GetFlipX())
     {
         if (mXPos > FP_FromInteger(field_138_zone_rect.w) - (ScaleToGridSize(GetSpriteScale()) * FP_FromInteger(4)))
         {
             ToTurn();
-            return;
+            return true;
         }
     }
     else
@@ -6103,11 +6121,11 @@ void Slig::TurnOrWalk()
         if (mXPos < FP_FromInteger(field_138_zone_rect.x) + (ScaleToGridSize(GetSpriteScale()) * FP_FromInteger(4)))
         {
             ToTurn();
-            return;
+            return true;
         }
     }
 
-    WaitOrWalk();
+    return false;
 }
 
 void Slig::ToPanicRunning()
@@ -6118,22 +6136,26 @@ void Slig::ToPanicRunning()
     MusicController::static_PlayMusic(MusicController::MusicTypes::eSoftChase_8, this, 0, 0);
 }
 
+// It is set not to shoot at possessed Sligs. (Only a Slig that waits before it shoots goes by that setting.)
+bool Slig::LeavesPossessedSligAlone() const
+{
+    return (mSligTlv.mShootOnSightDelay || sControlledCharacter->GetInvisible())
+        && sControlledCharacter->Type() == ReliveTypes::eSlig
+        && !mSligTlv.mShootPossessedSligs;
+}
+
 void Slig::RespondToEnemyOrPatrol()
 {
-    if (mSligTlv.mShootOnSightDelay || sControlledCharacter->GetInvisible())
+    if (LeavesPossessedSligAlone())
     {
-        if (sControlledCharacter->Type() != ReliveTypes::eSlig ||
-            mSligTlv.mShootPossessedSligs != false)
-        {
-            SetBrain(&Slig::Brain_7_SpottedEnemy);
-            mNextMotion = eSligMotions::Motion_30_SpeakAIFreeze;
-            field_120_timer = sGnFrame + mSligTlv.mShootOnSightDelay;
-        }
-        else
-        {
-            field_15E_spotted_possessed_slig = 1;
-            TurnOrWalk();
-        }
+        field_15E_spotted_possessed_slig = 1;
+        TurnOrWalk();
+    }
+    else if (mSligTlv.mShootOnSightDelay || sControlledCharacter->GetInvisible())
+    {
+        SetBrain(&Slig::Brain_7_SpottedEnemy);
+        mNextMotion = eSligMotions::Motion_30_SpeakAIFreeze;
+        field_120_timer = sGnFrame + mSligTlv.mShootOnSightDelay;
     }
     else if (VIsFacingMe(sControlledCharacter))
     {

@@ -434,6 +434,8 @@ private:
 
     BaseAliveGameObject* FindBeatTarget(s32 gridBlocks);
     void TurnOrWalk();
+    bool TurnsAtTheEndOfItsZone();
+    bool LeavesPossessedSligAlone() const;
     void ToPanicRunning();
     void RespondToEnemyOrPatrol();
     s16 FindLever();
